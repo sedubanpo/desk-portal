@@ -404,10 +404,13 @@ test('payment append updates the ledger, indexes, and snapshot in one transactio
   assert.equal(dump['tuitionPayments/tp_append-1'].cardCompany, '현대카드');
 });
 
-test('first payment for a master-only student materializes a snapshot row', async () => {
+test('first payment before attendance materializes the registered student in the selected month', async () => {
   const seed = tuitionSeed();
+  seed.documents['students/new-registration'] = { studentName: '신유진', active: true, firstAttendanceDate: '2026-08-02' };
   const store = memoryStore(seed.documents);
   const handlers = createTuitionHandlers({ store, now: () => new Date('2026-07-15T03:30:00.000Z') });
+  const readStudent = async () => (await handlers.getTuitionMonthSummary({ monthName: seed.month, keyword: '신유진' })).rows[0];
+  assert.equal((await readStudent()).autoHiddenBeforeAttendance, true);
   const result = await handlers.appendTuitionPaymentEntry({
     monthName: seed.month, studentName: '신유진', dueDate: '26-07-01', amount: -200000,
     paidAt: '7/15', business: '반포', paymentType: '신한카드', approvalNo: '9999',
@@ -418,6 +421,10 @@ test('first payment for a master-only student materializes a snapshot row', asyn
   assert.equal(row.collectedAmount, 200000);
   assert.equal(row.paymentCount, 1);
   assert.equal(row.unpaidStatus, '납부완료');
+  const after = await readStudent();
+  assert.equal(after.hiddenFromTuition, false);
+  assert.equal(after.firstAttendanceDate, '2026-08-02');
+  assert.equal(after.collectedAmount, 200000);
 });
 
 test('payment delete writes an audit record and removes the payment everywhere atomically', async () => {

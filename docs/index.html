@@ -39546,7 +39546,9 @@
         if (hiddenIcon) hiddenIcon.setAttribute("data-lucide", state.tuition.showHiddenStudents ? "eye-off" : "eye");
       }
       var rows = allRows.filter(function(row) {
-        if (row.hiddenFromTuition && !state.tuition.showHiddenStudents) return false;
+        if (row.hiddenFromTuition && !state.tuition.showHiddenStudents) {
+          if (!keyword || !row.autoHiddenBeforeAttendance || !formatStudentName(row.studentName).toLowerCase().includes(keyword)) return false;
+        }
         if (statusFilter && row.unpaidStatus !== statusFilter) return false;
         if (window.TuitionRedesign && !TuitionRedesign.matches(row)) return false;
         if (!keyword) return true;
@@ -40106,7 +40108,7 @@
         : '<button type="button" class="tuition-inactive-chip" data-pay-inactive-manual="1">' + escapeHtml(keyword) + ' 수납 입력</button>';
       return '<tr class="tuition-inactive-search-row"><td colspan="9">' +
         '<div class="tuition-inactive-search">' +
-          '<span class="muted">표시할 재원생이 없습니다. 중지생 중에서 입력하시겠습니까?</span>' +
+          '<span class="muted">' + (matches.length ? '중지·퇴원 학생 검색 결과' : '현재 조건에 맞는 재원생이 없습니다.') + '</span>' +
           chips +
         '</div>' +
       '</td></tr>';
@@ -40648,7 +40650,7 @@
         '<div class="tuition-student-text">' +
           '<div class="tuition-student-primary-line">' + tuitionBlacklistIcon_(row.studentName) + '<button type="button" class="tuition-student-name tuition-name-link" data-student-history="' + escapeHtml(formatStudentName(row.studentName)) + '">' + tuitionActionName_(row.studentName) + '</button>' + tuitionDifficultyBadge_(row.studentName) + buildTuitionPreviousMethod_(row.previousPaymentMethod) + buildTuitionStudentMemoWarning_(row.studentName, row.tuitionMemoWarning) +
             '<button type="button" class="tuition-student-hide-btn" data-toggle-tuition-hidden="' + escapeHtml(formatStudentName(row.studentName)) + '" data-hidden-next="' + (row.hiddenFromTuition ? 'false' : 'true') + '" title="' + (row.hiddenFromTuition ? '정산 상세에 다시 표시' : '정산 상세에서 숨기기') + '" aria-label="' + escapeHtml(formatStudentName(row.studentName)) + (row.hiddenFromTuition ? ' 정산 상세에 다시 표시' : ' 정산 상세에서 숨기기') + '"><i data-lucide="' + (row.hiddenFromTuition ? 'eye' : 'eye-off') + '" aria-hidden="true"></i></button></div>' +
-          carryHtml +
+          (row.autoHiddenBeforeAttendance ? '<small>첫 등원 예정 · ' + escapeHtml(row.firstAttendanceDate) + '</small>' : '') + carryHtml +
         '</div>' +
       '</div>';
     }
@@ -43147,7 +43149,7 @@
 	            res && res.indexWarning ? ("읽기 인덱스 확인 필요: " + res.indexWarning) : "",
 	            res && res.snapshotWarning ? res.snapshotWarning : ""
 	          ].filter(Boolean).join(" · ");
-	          if (isEdit || duplicate) {
+          if (isEdit || duplicate || target.autoHiddenBeforeAttendance) {
 	            state.tuition.monthlySales = null;
 	            state.tuition.guideDashboard = null;
 	            state.tuition.studentHistoryCache = {};
