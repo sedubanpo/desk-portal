@@ -44,7 +44,7 @@ const PATHS = Object.freeze({
 });
 
 export const DESK_READ_METHODS = new Set([
-  'getDeskRoutineBoard', 'getDeskOfficeHistory', 'getDeskOffice', 'getDeskRewards', 'getDeskRewardStudents',
+  'getDeskBreakDay', 'getDeskRoutineBoard', 'getDeskOfficeHistory', 'getDeskOffice', 'getDeskRewards', 'getDeskRewardStudents',
   'getHubNotifications',
   'getDeskScheduleMonthData',
   'getDeskScheduleDayHistory',
@@ -63,7 +63,7 @@ export const DESK_READ_METHODS = new Set([
 ]);
 
 export const DESK_WRITE_METHODS = new Set([
-  'saveDeskRoutineTemplate','deleteDeskRoutineTemplate','prepareDeskRoutineDay','updateDeskRoutineDay', 'saveDeskOffice', 'saveDeskReward',
+  'saveDeskRoutineTemplate','deleteDeskRoutineTemplate','prepareDeskRoutineDay','updateDeskRoutineDay', 'saveDeskBreak', 'saveDeskOffice', 'saveDeskReward',
   'saveDeskScheduleEntry', 'deleteDeskScheduleEntry', 'batchUpdateDeskScheduleEntries',
   'saveDeskAttendancePunch', 'saveDeskAttendanceCorrectionRequest', 'saveDeskAttendanceCorrectionDecision',
   'saveDeskDailyJournalTask', 'deleteDeskDailyJournalTask', 'saveDeskDailyJournalMemo', 'deleteDeskDailyJournalMemo',

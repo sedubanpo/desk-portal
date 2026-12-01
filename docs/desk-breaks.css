@@ -1,0 +1,41 @@
+.mo-head-tools button,body.desk-daily-journal-mode .journal-header-tools button {font-weight:700}
+.mo-head-tools button {display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.mo-head-tools button svg {width:16px;height:16px}
+.mo-head-tools [aria-expanded="false"] svg {transform:rotate(180deg)}
+.br-dialog {box-sizing:border-box;width:min(590px,calc(100% - 24px));max-height:88vh;overflow:auto;margin:auto;padding:22px;border:1px solid #cbd5be;border-radius:14px;color:#27382c;background:#fff;font:inherit;font-variant-numeric:tabular-nums;box-shadow:0 16px 56px #26332433}
+.br-dialog::backdrop {background:#202e276b}
+.br-dialog [hidden] {display:none!important}
+.br-dialog header,.br-board-title,.br-own,.br-dialog li {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.br-dialog header small,.br-dialog small,.br-dialog [data-balance] {color:#52624e}
+.br-dialog h2 {margin:3px 0 0;font-size:22px}
+.br-dialog h3 {font-size:16px;margin:0}
+.br-dialog button,.br-dialog input {box-sizing:border-box;min-height:40px;border:1px solid #cbd5be;border-radius:7px;background:white;color:inherit;font:inherit;padding:6px 10px}
+.br-dialog button {font-weight:700;cursor:pointer}
+.br-dialog button:hover:not(:disabled) {background:#edf3df}
+.br-dialog button:disabled {opacity:.55;cursor:default}
+.br-dialog :focus-visible {outline:2px solid #52712d;outline-offset:2px}
+.br-board {background:#f4f7ed;border:1px solid #dde5d0;border-radius:10px;padding:16px;margin:18px 0 22px}
+.br-board-title b {font-size:18px;color:#405722}
+.br-scale {position:relative;margin:16px 0 8px 68px;display:flex;justify-content:space-between;color:#59664d;font-size:11px}
+.br-scale small {position:absolute;transform:translateX(-50%);font-size:inherit}
+.br-lane {display:grid;grid-template-columns:60px 1fr;gap:8px;align-items:start;padding:6px 0;font-size:13px}
+.br-lane small {display:block;margin-top:4px;font-size:12px}
+.br-track {position:relative;height:12px;overflow:hidden;border-radius:4px;background:#e9eddf}
+.br-bar {position:absolute;inset-block:0;border-radius:3px;background:#c2cfac}
+.br-bar.rest {background:#506f30}
+.br-entry form {display:flex;align-items:end;flex-wrap:wrap;gap:10px}
+.br-entry label {display:grid;gap:4px;font-size:12px;font-weight:700}
+.br-entry input {width:132px;font-size:15px}
+.br-dialog .br-primary {background:#405724;color:white}
+.br-dialog .br-primary:hover:not(:disabled) {background:#30441a}
+.br-own {justify-content:start;margin-top:8px;font-size:14px}
+.br-own button {margin-left:auto}
+.br-message {margin:12px 0;font-size:14px;min-height:1.4em}
+.br-dialog details {border-top:1px solid #dce3d4;padding-top:12px}
+.br-dialog summary {cursor:pointer;font-weight:700}
+.br-dialog summary span {font-size:12px;color:#5c6b50}
+.br-dialog ol {list-style:none;padding:0;margin:8px 0 0}
+.br-dialog li {padding:8px 0;border-bottom:1px solid #ecefe7;font-size:14px}
+@media(max-width:480px){.br-dialog{padding:16px}.br-board{padding:12px}.br-scale small{display:none}.br-entry form button{width:100%}.br-lane{grid-template-columns:48px 1fr}.br-scale{margin-left:56px}}
+.br-policy {display:block;margin:4px 0 12px}
+.br-entry [data-balance] {margin:8px 0 0;font-weight:700}

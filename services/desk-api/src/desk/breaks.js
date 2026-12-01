@@ -1,0 +1,88 @@
+import { officeToday, validOfficeDate } from './office.js';
+
+const DAY = 1440;
+const fail = message => ({ success: false, message });
+const validId = id => typeof id === 'string' && /^[a-zA-Z0-9-]{16,80}$/.test(id);
+const offsetDate = (date, days) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
+
+function minute(value) {
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) return null;
+  return Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
+}
+
+export function breakRoster(people) {
+  return people.flatMap(({ uid, name, shifts }) => {
+    const ranges = [];
+    for (const shift of shifts || []) {
+      const start = minute(shift.start), end = minute(shift.end);
+      if (start !== null && end !== null && start !== end) ranges.push({ start, end: end < start ? end + DAY : end });
+    }
+    const merged = [];
+    for (const range of ranges.sort((a, b) => a.start - b.start)) {
+      const last = merged.at(-1);
+      if (last && range.start <= last.end) last.end = Math.max(last.end, range.end);
+      else merged.push(range);
+    }
+    const total = merged.reduce((sum, r) => sum + r.end - r.start, 0);
+    return total ? [{ uid, name, shifts: merged, allowance: total >= 480 ? 60 : total >= 240 ? 30 : 0 }] : [];
+  });
+}
+
+export function createBreakHandlers({ firestore, roster, now = () => new Date() }) {
+  const day = date => firestore.collection('deskBreakDays').doc(date);
+  const refs = date => [-1, 0, 1].map(n => day(offsetDate(date, n)));
+  // A shift can end the next morning. Express adjacent reservations on the selected day's axis.
+  function intervals(snapshots) {
+    return snapshots.flatMap((snap, i) => (snap.data()?.slots || []).map(slot => ({
+      ...slot, dateKey: snap.id, start: slot.start + (i - 1) * DAY, end: slot.end + (i - 1) * DAY
+    })));
+  }
+  return {
+    async getDeskBreakDay({ dateKey }) {
+      if (!validOfficeDate(dateKey)) return fail('날짜를 확인해 주세요.');
+      const [people, snapshots, log] = await Promise.all([
+        roster(dateKey), firestore.getAll(...refs(dateKey)), day(dateKey).collection('history').get()
+      ]);
+      const workers = breakRoster(people);
+      const last = Math.max(DAY, ...workers.flatMap(p => p.shifts.map(s => s.end)));
+      const slots = intervals(snapshots).filter(s => s.dateKey === dateKey || (s.end > 0 && s.start < last));
+      const history = log.docs.map(doc => doc.data()).sort((a, b) => b.at.localeCompare(a.at));
+      return { success: true, dateKey, today: officeToday(now()), workers, slots, history };
+    },
+    async saveDeskBreak(p, actor) {
+      const { dateKey, action, start, end, clientRequestId } = p;
+      if (!actor?.uid || !['ADMIN', 'STAFF', 'DESK'].includes(actor.role)) return fail('데스크 근무자 권한이 필요합니다.');
+      if (!validOfficeDate(dateKey) || dateKey !== officeToday(now())) return fail('오늘 근무일의 휴게만 등록하거나 취소할 수 있습니다.');
+      if (!validId(clientRequestId) || !['add', 'cancel'].includes(action)) return fail('휴게 요청을 다시 확인해 주세요.');
+      if (action === 'cancel' && !validId(p.slotId)) return fail('취소할 휴게를 선택해 주세요.');
+      const person = breakRoster(await roster(dateKey)).find(w => w.uid === actor.uid);
+      const days = refs(dateKey), target = days[1], audit = target.collection('history').doc(clientRequestId);
+      const slotId = action === 'add' ? clientRequestId : p.slotId;
+      return firestore.runTransaction(async tx => {
+        const [event, ...snapshots] = await tx.getAll(audit, ...days);
+        if (event.exists) {
+          const e = event.data();
+          return e.uid === actor.uid && e.action === action && e.id === slotId &&
+            (action === 'cancel' || (e.start === start && e.end === end)) ? { success: true } : fail('이미 사용된 요청입니다.');
+        }
+        const slots = snapshots[1].data()?.slots || [];
+        let slot;
+        if (action === 'add') {
+          if (!person || !Number.isInteger(start) || !Number.isInteger(end) || end <= start ||
+              !person.shifts.some(s => start >= s.start && end <= s.end)) return fail('본인의 근무시간 안에서 휴게 구간을 선택해 주세요.');
+          const conflict = intervals(snapshots).find(s => start < s.end && end > s.start);
+          if (conflict) return fail(conflict.name + '님의 휴게와 겹칩니다. 다른 시간대를 선택해 주세요.');
+          const used = slots.filter(s => s.uid === actor.uid).reduce((n, s) => n + s.end - s.start, 0);
+          if (used + end - start > person.allowance) return fail('배정된 휴게시간을 초과합니다.');
+          slot = { id: slotId, uid: actor.uid, name: person.name, start, end };
+        } else {
+          slot = slots.find(s => s.id === slotId && s.uid === actor.uid);
+          if (!slot) return fail('본인이 등록한 휴게만 취소할 수 있습니다.');
+        }
+        tx.set(target, { slots: action === 'add' ? [...slots, slot] : slots.filter(s => s.id !== slotId) });
+        tx.create(audit, { ...slot, action, at: now().toISOString() });
+        return { success: true };
+      });
+    }
+  };
+}

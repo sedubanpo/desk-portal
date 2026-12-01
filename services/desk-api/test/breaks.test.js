@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { breakRoster, createBreakHandlers } from '../src/desk/breaks.js';
+
+const dateKey = '2026-12-01';
+const shift = (start, end) => ({ start, end });
+const person = (uid, ...shifts) => ({ uid, name: '근무자'+uid, shifts });
+const actor = uid => ({ uid, role: 'STAFF' });
+
+function fixture() {
+  const docs = new Map();
+  function collection(path) {
+    return {
+      doc(id) { return { id, path: path+'/'+id, collection: sub => collection(path+'/'+id+'/'+sub) }; },
+      get() { return { docs: [...docs].filter(([k]) => k.startsWith(path+'/')).map(([,v]) => ({data:()=>v})) }; }
+    };
+  }
+  function getAll(...refs) {
+    return refs.map(r=>({id:r.id,exists:docs.has(r.path),data:()=>structuredClone(docs.get(r.path))}));
+  }
+  let queue = Promise.resolve();
+  const firestore = { collection, getAll, runTransaction(fn) {
+    queue = queue.then(()=> fn({getAll, set:(r,v)=>docs.set(r.path,v), create:(r,v)=>{assert.ok(!docs.has(r.path));docs.set(r.path,v);}}));
+    return queue;
+  }};
+  let day = dateKey;
+  const handlers = createBreakHandlers({ firestore, now:()=>new Date(day+'T12:00:00+09:00'),
+    roster:async()=>[person('a',shift('09:00','17:00')),person('b',shift('09:00','13:00')),
+      person('c',shift('22:00','06:00')),person('d',shift('00:00','08:00'))] });
+  let i=0;
+  const add = (uid,start,end,id) => handlers.saveDeskBreak({action:'add',dateKey:day,start,end,clientRequestId:id||'test-reservation-'+(++i)},actor(uid));
+  const cancel = (uid,slotId) => handlers.saveDeskBreak({action:'cancel',dateKey:day,slotId,clientRequestId:'test-cancel-slot-'+(++i)},actor(uid));
+  return {add,cancel,read:()=>handlers.getDeskBreakDay({dateKey:day}),next:()=>{day='2026-12-02';}};
+}
+
+test('assigns threshold minutes from the union of scheduled shifts and excludes untimed entries',()=>{
+  const rows=breakRoster([person('a',shift('09:00','12:59')),person('b',shift('09:00','13:00')),
+    person('c',shift('09:00','13:30'),shift('13:00','16:59')),person('d',shift('09:00','13:00'),shift('14:00','18:00')),
+    person('r',shift('',''))]);
+  assert.deepEqual(rows.map(w=>w.allowance),[0,30,30,60]);
+});
+
+test('competing overlapping requests, adjacent slots, split allowance, replay and cancellation history',async()=>{
+  const f=fixture(), id='test-reservation-fixed';
+  const [one,two]=await Promise.all([f.add('a',600,625,id),f.add('b',610,620)]);
+  assert.equal(one.success,true);assert.match(two.message,/겹칩니다/);
+  assert.equal((await f.add('a',600,625,id)).success,true);
+  assert.match((await f.add('a',599,625,id)).message,/사용된/);
+  assert.equal((await f.add('b',625,655)).success,true);
+  assert.equal((await f.add('a',655,690)).success,true);
+  assert.match((await f.add('b',690,691)).message,/초과/);
+  assert.match((await f.add('b',780,790)).message,/근무시간/);
+  assert.match((await f.cancel('b',id)).message,/본인/);
+  assert.equal((await f.cancel('a',id)).success,true);
+  const state=await f.read();
+  assert.equal(state.slots.length,2);assert.equal(state.history.length,4);
+  assert.equal(state.history.filter(e=>e.id===id).length,2);
+});
+
+test('an overnight reservation conflicts with the following day and remains visible',async()=>{
+  const f=fixture();
+  assert.equal((await f.add('c',1470,1500)).success,true);
+  f.next();assert.match((await f.add('d',45,60)).message,/겹칩니다/);
+  assert.equal((await f.add('d',60,75)).success,true);
+  const board=await f.read();assert.equal(board.slots.find(s=>s.uid==='c').start,30);
+});

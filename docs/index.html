@@ -19767,7 +19767,7 @@
             </div>
           </section>
 
-          <section class="desk-panel" data-desk-panel="dailyJournal"><button type="button" onclick="state.desk.activeTab='routines';renderDeskLayout_();">내 루틴 · 오늘의 업무 분배 열기</button>
+          <section class="desk-panel" data-desk-panel="dailyJournal">
             <header class="desk-panel-head">
               <div>
                 <h2 class="desk-panel-title">일일 업무일지</h2>
@@ -19779,12 +19779,13 @@
                 <button class="desk-nav-btn" id="deskJournalPrevDateBtn" type="button"><i data-lucide="chevron-left"></i><span>전날</span></button>
                 <input id="deskJournalDateInput" class="desk-month-input" type="date">
                 <button class="desk-nav-btn" id="deskJournalNextDateBtn" type="button"><span>다음날</span><i data-lucide="chevron-right"></i></button>
-                <button class="desk-nav-btn accent" id="deskJournalTodayBtn" type="button">오늘</button>
+                <button class="desk-nav-btn accent" id="deskJournalTodayBtn" type="button"><i data-lucide="calendar-check" aria-hidden="true"></i>오늘</button>
               </div>
             <section class="desk-attendance-strip" id="deskAttendanceStrip">
 
               <div class="desk-attendance-actions">
                 <button class="desk-attendance-btn primary" id="deskClockInBtn" type="button"><i data-lucide="log-in"></i> 출근</button>
+                <button class="desk-attendance-btn" id="deskBreakBtn" type="button" aria-haspopup="dialog"><i data-lucide="coffee"></i> 휴게</button>
                 <button class="desk-attendance-btn" id="deskClockOutBtn" type="button"><i data-lucide="log-out"></i> 퇴근</button>
                 <button class="desk-attendance-btn" id="openDeskAttendanceCorrectionBtn" type="button"><i data-lucide="clock-arrow-up"></i> 출퇴근 정정 요청</button>
               </div>
@@ -21030,7 +21031,7 @@
       getDeskPortalConfig: true, saveDeskPortalConfig: true, getDeskSubscriptionSyncCapabilities: true, saveDeskSubscriptionSync: true,
       getDeskSuppliesData: true, adjustDeskSupplyConsumable: true, saveDeskSupplyConsumable: true, deleteDeskSupplyConsumable: true, saveDeskSupplyAsset: true, deleteDeskSupplyAsset: true, saveDeskSupplyPurchaseState: true, saveDeskSuppliesSnapshot: true,
       getDeskRecruitingApplicantsData: true, saveDeskRecruitingApplicant: true, addDeskRecruitingApplicantComment: true, deleteDeskRecruitingApplicant: true,
-      getDeskOfficeHistory: true, getDeskOffice: true, saveDeskOffice: true, getDeskRewards: true, getDeskRewardStudents: true, saveDeskReward: true,
+      getDeskBreakDay: true, saveDeskBreak: true, getDeskOfficeHistory: true, getDeskOffice: true, saveDeskOffice: true, getDeskRewards: true, getDeskRewardStudents: true, saveDeskReward: true,
       getTuitionDifficulty: true, getTuitionIdentityLinks: true, saveTuitionIdentityLink: true, getTuitionBootstrapData: true, getTuitionMonthSummary: true, getTuitionStudentMonthlyHistory: true, getTuitionStudentMemoNotes: true, getTuitionGuideDashboard: true, getTuitionMonthlySalesOverview: true, getTuitionTeacherSales: true, getTuitionInactiveStudentCandidates: true, getTuitionPaymentHistory: true, previewTuitionPaymentLink: true, getTuitionPaymentLinkHistory: true, importTuitionPaymentLink: true,
       createTuitionMonth: true, saveTuitionStatusOnly: true, saveTuitionFollowup: true, saveTuitionStudentMemo: true, saveTuitionAmountAdjustment: true, appendTuitionPaymentEntry: true, updateTuitionPaymentEntry: true, deleteTuitionPaymentEntry: true,
       savePayrollCenterVisit: true, getPayrollCenterHistory: true, getPayrollStaffMonth: true, savePayrollStaffTimes: true, savePayrollStaffFinalization: true, getPayrollFinalizations: true, savePayrollFinalization: true, getPayrollBootstrapData: true, getPayrollMonthSummary: true, getPayrollWorkbookExport: true, getPayrollMonthlyAnalysis: true, getPayrollSettings: true, savePayrollSettings: true, savePayrollOverrides: true
@@ -46342,8 +46343,14 @@ window.SeduHubAdapter={
 <script src="./subscription-details.js?v=20261106"></script>
 <script src="./student-rewards.js?v=20261013"></script>
 <script src="./journal-layout.js?v=20261017-tabs"></script>
-<script src="./mini-office.js?v=20261028-office-cost"></script>
+<link rel="stylesheet" href="./desk-breaks.css?v=20261201">
+<script src="./desk-breaks.js?v=20261201"></script>
+<script src="./mini-office.js?v=20261201-journal-tools"></script>
 <script>
+DeskBreaks.init({
+ context: function() { return { date: state.desk.daily.dateKey || getDeskDateKey_(new Date()), uid: state.cloudIdentity && state.cloudIdentity.uid, active: state.activeModule === "expense" && state.desk.activeTab === "dailyJournal" }; },
+ call: runDeskCloudApi_
+});
 DeskMiniOffice.init({
  base: DESK_CLOUD_API_BASE,
  context: function() { return {active:state.activeModule === 'expense' && state.desk.activeTab === 'dailyJournal' && state.cloudApiReady, dateKey:state.desk.daily.dateKey || getDeskDateKey_(new Date()), identity:state.cloudIdentity}; },

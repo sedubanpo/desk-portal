@@ -1,3 +1,4 @@
+import { createBreakHandlers } from './desk/breaks.js';
 import {createOffice} from './desk/office.js';
 import { createFollowupJournalSync } from './followup/journal-sync.js';
 import { createPayrollExportHandler } from './payroll/export-handler.js';
@@ -57,6 +58,7 @@ export function createFirebaseDependencies({ projectId, checkRevokedTokens, lega
       };
     },
     deskHandlers: {
+      ...createBreakHandlers({ firestore, roster: office.roster }),
       getDeskOfficeHistory: p=>office.history(p),
       getDeskOffice: p=>office.snapshot(p.dateKey),
       saveDeskOffice: (p,actor)=>office.mutate(p,actor),
