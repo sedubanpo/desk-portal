@@ -43,7 +43,15 @@ window.DeskBreaks = (() => {
         return '<div class="br-lane"><b>'+escape(p.name)+'</b><div><div class="br-track" aria-hidden="true">'+p.shifts.map(s=>bar(s,'shift')).join('')+slots.map(s=>bar(s,'rest')).join('')+nowMark+'</div><small>근무 '+(p.shifts.map(range).join(' · ') || '미등록')+'</small>'+details+'</div></div>';
       }).join('');
   }
-  function init({context, call}) {
+  function reportSummary(day, worker, sameName) {
+    const person = day.workers.find(w => sameName(w.name, worker));
+    const slots = day.slots.filter(s => s.dateKey === day.dateKey &&
+      (person ? s.uid === person.uid : sameName(s.name, worker))).sort((a,b) => a.start-b.start);
+    if (!slots.length) return '등록 없음';
+    const total = slots.reduce((minutes,s) => minutes+s.end-s.start, 0);
+    return slots.map(range).join(' / ')+' (총 '+total+'분)';
+  }
+  function init({context, call, onDayLoaded}) {
     const button = document.getElementById('deskBreakBtn');
     const dialog = document.createElement('dialog');
     dialog.className = 'br-dialog';
@@ -119,7 +127,7 @@ window.DeskBreaks = (() => {
         if (id!==request || !current()) return;
         if (!result?.success) throw Error(result?.message || '휴게시간 조회에 실패했습니다.');
         const initial = !data;
-        data=result; reload.hidden=true; render(first || initial);
+        data=result; onDayLoaded?.(result); reload.hidden=true; render(first || initial);
         if (initial) status.textContent='';
       } catch(e) {
         if (id===request && current()) {data=null;form.hidden=true;find('[data-target-label]').hidden=true;for (const sel of ['.br-board','[data-balance]','[data-mine]','[data-count]','[data-history]']) find(sel).replaceChildren();status.textContent=e.message+' 다시 조회해 주세요.';find('[data-reload]').hidden=false;}
@@ -161,5 +169,5 @@ window.DeskBreaks = (() => {
     };
     dialog.onclose=()=>{clearInterval(poll);request++;session=null;button.focus();};
   }
-  return {init};
+  return {init, reportSummary};
 })();

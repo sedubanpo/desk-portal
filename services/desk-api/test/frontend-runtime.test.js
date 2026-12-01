@@ -1154,7 +1154,8 @@ test('personal report excludes all shared notices and summarizes worker hours an
     formatDeskHours_:v=>v+'시간', getDeskCountedHours_:i=>i.hours, sumDeskCountedHours_:items=>items.reduce((sum,i)=>sum+i.hours,0),
     getDeskTaskMeta_:i=>({label:i.category}), getDeskMemoType_:i=>i.category,
     getDeskMemoDisplayParts_:i=>i, formatDeskReportTimeFromStamp_:s=>s.slice(11,16),
-  })();
+  })("15:00–15:30 (총 30분)");
+  assert.match(report, /등록 휴게시간 15:00–15:30 \(총 30분\)/);
   assert.doesNotMatch(report, /노출 공지|숨긴 공지|다른 작업|\[공동\]/);
   assert.match(report, /총 근무시간\(등록 근무표 기준\): 6.5시간/);
   assert.match(report, /총 처리 기록 2건/);
@@ -1190,6 +1191,43 @@ test('new journal form persists a leading 01:30 time rather than the input wall 
   context.saveDeskDailyMemoFromForm_();
   assert.equal(saved,undefined);
   assert.equal(context.deskJournalMemoInputEl.value,'잘못된 시간');
+});
+
+test('daily report uses the selected worker’s uncancelled slots on the shift date, including overnight and delegated breaks', async () => {
+  const context = vm.createContext({ window:{} });
+  vm.runInContext(await readFile(new URL('../../../docs/desk-breaks.js',import.meta.url),'utf8'),context);
+  const format=context.window.DeskBreaks.reportSummary, dateKey='2026-12-01';
+  const slot=(uid,start,end,date=dateKey)=>({uid, name:'담당자', start,end,dateKey:date});
+  const day={dateKey,workers:[{uid:'a',name:'담당자'}],slots:[
+    {...slot('a',1430,1450),actorUid:'manager'},slot('a',780,810),slot('b',900,930),slot('a',0,10,'2026-11-30')
+  ],history:[{...slot('a',850,860),action:'cancel'}]};
+  assert.equal(format(day,'담당자',(a,b)=>a===b),'13:00–13:30 / 23:50–익일 00:10 (총 50분)');
+  assert.equal(format(day,'다른 사람',(a,b)=>a===b),'등록 없음');
+  assert.equal(format({...day,slots:[]},'담당자',(a,b)=>a===b),'등록 없음');
+});
+
+test('report shares pending reads, ignores a previous date response and retries a failed export', async () => {
+  const page=await readFile(frontendPath,'utf8'), requests=[], line={};
+  const daily={dateKey:'2026-12-01',reportWorker:'가',workerDetailTab:'report'};
+  const context=vm.createContext({
+    state:{cloudIdentity:{uid:'self'},desk:{daily}}, document:{getElementById:()=>line},
+    deskReportBreakRead_:null,isSameDeskWorkerName_:(a,b)=>a===b,
+    DeskBreaks:{reportSummary:(day,name)=>day.dateKey+' '+name},
+    runDeskCloudApi_:(_,p)=>new Promise((resolve,reject)=>requests.push({resolve,reject,...p})),
+  });
+  for(const name of ['deskReportBreakContext_','updateDeskReportBreakLine_','loadDeskReportBreakDay_','getDeskBreakSummaryForCopy_']){
+    vm.runInContext((name==='getDeskBreakSummaryForCopy_'?'async ':'')+extractFunction(page,name),context);
+  }
+  const run=()=>context.getDeskBreakSummaryForCopy_();
+  const finish=req=>req.resolve({success:true,dateKey:req.dateKey,workers:[],slots:[]});
+  const old=run(), alsoOld=run();assert.equal(requests.length,1);
+  daily.dateKey='2026-12-02';daily.reportWorker='나';
+  const fresh=run();finish(requests[1]);assert.equal(await fresh,'2026-12-02 나');
+  finish(requests[0]);await assert.rejects(old,/바뀌었습니다/);await assert.rejects(alsoOld,/바뀌었습니다/);
+  assert.match(line.textContent,/2026-12-02 나/);
+  const failed=run();requests[2].reject(new Error('연결 실패'));
+  await assert.rejects(failed,/연결 실패/);assert.match(line.textContent,/조회 실패/);
+  const retried=run();finish(requests[3]);assert.equal(await retried,'2026-12-02 나');
 });
 
 test('report activity timeline preserves gaps, early hours, overnight dates and empty states', async () => {

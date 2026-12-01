@@ -34994,6 +34994,83 @@
       }).join("");
     }
 
+    // Keep only the active account and report date. An older request may finish after either changes.
+    var deskReportBreakRead_;
+    function deskReportBreakContext_() {
+      return {
+        uid: state.cloudIdentity && state.cloudIdentity.uid,
+        date: state.desk.daily.dateKey || getDeskDateKey_(new Date()),
+        worker: state.desk.daily.reportWorker
+      };
+    }
+
+    function updateDeskReportBreakLine_() {
+      var el = document.getElementById("deskReportBreakLine");
+      if (!el) return;
+      var ctx = deskReportBreakContext_();
+      var read = deskReportBreakRead_;
+      var summary = "조회 중…";
+      if (read && ctx.uid === read.uid && ctx.date === read.date) {
+        if (read.day) summary = DeskBreaks.reportSummary(read.day, ctx.worker, isSameDeskWorkerName_);
+        else if (read.error) summary = "조회 실패 · 보고 복사를 다시 누르면 재조회합니다.";
+      }
+      el.textContent = "등록 휴게시간 " + summary;
+    }
+
+    function acceptDeskReportBreakDay_(day) {
+      var ctx = deskReportBreakContext_();
+      if (day.dateKey !== ctx.date || !ctx.uid) return;
+      deskReportBreakRead_ = {uid:ctx.uid, date:ctx.date, day:day, checkedAt:Date.now()};
+      updateDeskReportBreakLine_();
+    }
+
+    function loadDeskReportBreakDay_(ctx, force) {
+      var read = deskReportBreakRead_;
+      if (read && read.uid === ctx.uid && read.date === ctx.date) {
+        if (read.pending) return read.pending;
+        if (!force && Date.now()-read.checkedAt < 30000) {
+          return read.error ? Promise.reject(read.error) : Promise.resolve(read.day);
+        }
+      }
+      read = {uid:ctx.uid, date:ctx.date};
+      deskReportBreakRead_ = read;
+      read.pending = runDeskCloudApi_("getDeskBreakDay", {dateKey:ctx.date}).then(function(day) {
+        if (!day || !day.success || day.dateKey !== ctx.date || !Array.isArray(day.slots) || !Array.isArray(day.workers)) {
+          throw new Error("휴게시간을 조회하지 못했습니다.");
+        }
+        read.day = day;
+        return day;
+      }).catch(function(err) {
+        read.error = err;
+        throw err;
+      }).finally(function() {
+        read.pending = null;
+        read.checkedAt = Date.now();
+        if (deskReportBreakRead_ === read) updateDeskReportBreakLine_();
+      });
+      return read.pending;
+    }
+
+    function refreshDeskReportBreakLine_(force) {
+      var ctx = deskReportBreakContext_();
+      if (!ctx.worker || state.desk.daily.workerDetailTab !== "report") return;
+      loadDeskReportBreakDay_(ctx, force).catch(function() { /* The preview shows the read error. */ });
+      updateDeskReportBreakLine_();
+    }
+
+    async function getDeskBreakSummaryForCopy_() {
+      var ctx = deskReportBreakContext_();
+      var day = await loadDeskReportBreakDay_(ctx, true);
+      var current = deskReportBreakContext_();
+      if (current.uid !== ctx.uid || current.date !== ctx.date || current.worker !== ctx.worker) {
+        throw new Error("보고 날짜나 근무자가 바뀌었습니다. 다시 복사해 주세요.");
+      }
+      // A break dialog refresh may have supplied newer data while this read was in flight.
+      var latest = deskReportBreakRead_;
+      if (latest && latest.uid === ctx.uid && latest.date === ctx.date && latest.day) day = latest.day;
+      return DeskBreaks.reportSummary(day, ctx.worker, isSameDeskWorkerName_);
+    }
+
     function renderDeskDailyReportPanel_(tasks, memos, workers) {
       if (!deskJournalReportPreviewEl) return;
       var dateKey = state.desk.daily.dateKey || getDeskDateKey_(new Date());
@@ -35018,6 +35095,7 @@
       var pending = reportTasks.filter(function(item) { return !item.completed; });
       var timeline = workerMemos.slice().sort(compareDeskDailyMemo_);
       deskJournalReportPreviewEl.innerHTML = buildDeskDailyReportHtml_(dateKey, worker, workerShifts, workerTasks, completed, pending, timeline);
+      refreshDeskReportBreakLine_(false);
     }
 
     function getDeskReportTypeStyle_(type) {
@@ -35146,6 +35224,7 @@
           '<div class="desk-mobile-report-meta">' +
             '<div>' + escapeHtml(dateLabel) + ' · ' + escapeHtml(weekLabel) + '</div>' +
             '<div>근무 시간 ' + escapeHtml(shiftText) + '</div>' +
+            '<div id="deskReportBreakLine">등록 휴게시간 조회 중…</div>' +
             '<div>기록 항목 ' + escapeHtml(String(timeline.length)) + '건</div>' +
           '</div>' +
           (shifts.length ? '<div class="desk-report-shift-list">' + shifts.map(renderDeskReportShiftPill_).join("") + '</div>' : '') +
@@ -35186,7 +35265,7 @@
       return formatKoreanTime(date.getHours() * 60 + date.getMinutes());
     }
 
-    function buildDeskDailyReportText_() {
+    function buildDeskDailyReportText_(breakSummary) {
       var dateKey = state.desk.daily.dateKey || getDeskDateKey_(new Date());
       var worker = state.desk.daily.reportWorker || "";
       if (!worker) return "";
@@ -35221,6 +35300,7 @@
         lines.push("- 등록된 근무시간 없음");
       }
       if (shifts.length) lines.push("- 총 근무시간(등록 근무표 기준): " + formatDeskHours_(sumDeskCountedHours_(shifts)));
+      lines.push("- 등록 휴게시간 " + breakSummary);
       lines.push("");
       lines.push("2. 업무 요약");
       var byType = Object.create(null);
@@ -35269,7 +35349,7 @@
     }
 
     async function copyDeskDailyReportText_() {
-      var text = buildDeskDailyReportText_();
+      var text = buildDeskDailyReportText_(await getDeskBreakSummaryForCopy_());
       if (!text) {
         showDeskCopyStatus_("복사할 보고 내용이 없습니다.", true);
         return;
@@ -35279,6 +35359,8 @@
     }
 
     async function copyDeskDailyReportImage_() {
+      await getDeskBreakSummaryForCopy_();
+      updateDeskReportBreakLine_();
       var node = document.getElementById("deskJournalReportCard");
       if (!node) {
         showDeskCopyStatus_("복사할 보고 화면이 없습니다.", true);
@@ -35369,6 +35451,7 @@
     function setDeskWorkerDetailTab_(tab) {
       state.desk.daily.workerDetailTab = tab === "report" ? "report" : "memos";
       syncDeskWorkerDetailTabs_();
+      refreshDeskReportBreakLine_(true);
       refreshLucideIcons_();
     }
 
@@ -46344,12 +46427,13 @@ window.SeduHubAdapter={
 <script src="./student-rewards.js?v=20261013"></script>
 <script src="./journal-layout.js?v=20261017-tabs"></script>
 <link rel="stylesheet" href="./desk-breaks.css?v=20261201-assignment">
-<script src="./desk-breaks.js?v=20261201-assignment"></script>
+<script src="./desk-breaks.js?v=20261202-report"></script>
 <script src="./mini-office.js?v=20261201-seat-breaks"></script>
 <script>
 DeskBreaks.init({
  context: function() { return { date: state.desk.daily.dateKey || getDeskDateKey_(new Date()), uid: state.cloudIdentity && state.cloudIdentity.uid, active: state.activeModule === "expense" && state.desk.activeTab === "dailyJournal" }; },
- call: runDeskCloudApi_
+ call: runDeskCloudApi_,
+ onDayLoaded: acceptDeskReportBreakDay_
 });
 DeskMiniOffice.init({
  base: DESK_CLOUD_API_BASE,
