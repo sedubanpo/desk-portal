@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { breakRoster, createBreakHandlers } from '../src/desk/breaks.js';
+import { breakRoster, createBreakHandlers, watchOfficeBreaks } from '../src/desk/breaks.js';
 
 const dateKey = '2026-12-01';
 const shift = (start, end) => ({ start, end });
@@ -63,4 +63,30 @@ test('an overnight reservation conflicts with the following day and remains visi
   f.next();assert.match((await f.add('d',45,60)).message,/겹칩니다/);
   assert.equal((await f.add('d',60,75)).success,true);
   const board=await f.read();assert.equal(board.slots.find(s=>s.uid==='c').start,30);
+});
+
+test('office receives only seat timing and includes breaks continuing across midnight', () => {
+  let publish;
+  const stop = () => {};
+  const query = { onSnapshot(callback) { publish = callback; return stop; } };
+  const firestore = { collection(name) {
+    assert.equal(name, 'deskBreakDays');
+    return { where(field, operator, dates) {
+      assert.equal(operator, 'in');
+      assert.deepEqual(dates, ['2026-11-30', '2026-12-01']);
+      return query;
+    }};
+  }};
+  let latest;
+  assert.equal(watchOfficeBreaks(firestore, dateKey, slots => latest = slots, assert.fail), stop);
+  const doc = (id, slots) => ({ id, data: () => ({ slots }) });
+  publish({ docs: [doc('2026-11-30', [{ uid:'ended', start:1380, end:1440 },
+    { uid:'night', start:1435, end:1450 }]), doc(dateKey, [{uid:'day', start:900, end:930, id:'private'}])] });
+  const midnight = Date.parse('2026-12-01T00:00:00+09:00');
+  assert.deepEqual(latest, [
+    {uid:'night', start:midnight-5*60000, end:midnight+10*60000},
+    {uid:'day', start:midnight+900*60000, end:midnight+930*60000}
+  ]);
+  publish({docs:[]});
+  assert.deepEqual(latest, []);
 });

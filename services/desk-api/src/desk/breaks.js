@@ -1,9 +1,25 @@
+import { FieldPath } from 'firebase-admin/firestore';
 import { officeToday, validOfficeDate } from './office.js';
 
 const DAY = 1440;
 const fail = message => ({ success: false, message });
 const validId = id => typeof id === 'string' && /^[a-zA-Z0-9-]{16,80}$/.test(id);
 const offsetDate = (date, days) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
+
+// One listener per open office date, shared across clients by officeStream.
+export function watchOfficeBreaks(firestore, date, onChange, onError) {
+  const dates = [offsetDate(date, -1), date];
+  return firestore.collection('deskBreakDays').where(FieldPath.documentId(), 'in', dates)
+    .onSnapshot(snapshot => {
+      const slots = snapshot.docs.flatMap(doc => {
+        const midnight = Date.parse(doc.id + 'T00:00:00+09:00');
+        return (doc.data().slots || []).filter(s => doc.id === date || s.end > DAY).map(s => ({
+          uid: s.uid, start: midnight + s.start * 60000, end: midnight + s.end * 60000
+        }));
+      });
+      onChange(slots);
+    }, onError);
+}
 
 function minute(value) {
   if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) return null;

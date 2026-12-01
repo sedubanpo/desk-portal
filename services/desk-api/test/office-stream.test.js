@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {officeStream} from '../src/desk/office-stream.js';
 const wait=()=>new Promise(r=>setTimeout(r,90));
-function fixture(snapshot=async date=>({success:true,dateKey:date})){
+function fixture(snapshot=async date=>({success:true,dateKey:date}),watchBreaks){
  let reads=0,watches=0,stops=0;const callbacks=new Map(),responses=[];
- const handler=officeStream({snapshot:async d=>{reads++;return snapshot(d);},watch(d,change,error){watches++;callbacks.set(d,{change,error});for(let i=0;i<4;i++)change();return ()=>{stops++;callbacks.delete(d);};}});
+ const handler=officeStream({watchBreaks,snapshot:async d=>{reads++;return snapshot(d);},watch(d,change,error){watches++;callbacks.set(d,{change,error});for(let i=0;i<4;i++)change();return ()=>{stops++;callbacks.delete(d);};}});
  function connect(date='2026-10-28'){
   const res=new EventEmitter();Object.assign(res,{events:[],closed:false,set(){},flushHeaders(){},write(e){this.events.push(e);return true;},end(){if(!this.closed){this.closed=true;this.emit('close');}}});responses.push(res);handler({query:{dateKey:date}},res);return res;
  }
@@ -45,4 +45,18 @@ test('stream lifetime remains 22 seconds independently of Cloud Run timeout',asy
  t.mock.timers.enable({apis:['setTimeout','setInterval']});const f=fixture();t.after(f.close);const a=f.connect();
  t.mock.timers.tick(21999);assert.equal(a.closed,false);t.mock.timers.tick(1);assert.equal(a.closed,true);assert.equal(f.stats().stops,1);
  const b=f.connect();assert.equal(b.closed,false);assert.equal(f.stats().watches,2);b.end();assert.equal(f.stats().stops,2);
+});
+
+test('break changes and cancellations reach all clients through one shared subscription', async t=>{
+ let publish, starts=0, stops=0;
+ const f=fixture(undefined,(date,fn)=>{starts++;publish=fn;return ()=>{stops++;};});
+ t.after(f.close);
+ const a=f.connect(), b=f.connect();
+ const slots=[{uid:'a',start:100,end:200}];
+ publish(slots);await wait();
+ const last=res=>JSON.parse(res.events.at(-1).slice(6)).breakSlots;
+ assert.deepEqual(last(a),slots);assert.deepEqual(last(b),slots);
+ a.end();assert.equal(stops,0);
+ publish([]);await wait();assert.deepEqual(last(b),[]);
+ b.end();assert.equal(starts,1);assert.equal(stops,1);
 });

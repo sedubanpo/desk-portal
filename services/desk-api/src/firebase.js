@@ -1,4 +1,4 @@
-import { createBreakHandlers } from './desk/breaks.js';
+import { createBreakHandlers, watchOfficeBreaks } from './desk/breaks.js';
 import {createOffice} from './desk/office.js';
 import { createFollowupJournalSync } from './followup/journal-sync.js';
 import { createPayrollExportHandler } from './payroll/export-handler.js';
@@ -42,7 +42,7 @@ export function createFirebaseDependencies({ projectId, checkRevokedTokens, lega
   const tuitionStore=createTuitionStore(firestore);
   const office=createOffice({store:createDeskStore(legacyDatabase),loadStaffDirectory:()=>loadStaffDirectory(firestore,['ADMIN','STAFF','DESK'])});
   return {
-    office,
+    office: { ...office, watchBreaks: (date, changed, failed) => watchOfficeBreaks(firestore, date, changed, failed) },
     followup: { firestore, token: notionFollowupToken, sourceId: notionFollowupSourceId, loadStaffDirectory: () => loadStaffDirectory(firestore), journalSync: createFollowupJournalSync({store:createDeskStore(legacyDatabase),loadStaffDirectory:()=>loadStaffDirectory(firestore)}) },
     inquiries: { firestore, token: notionInquiryToken, sourceId: notionInquirySourceId, historySourceId: notionInquiryHistoryId, syncKey: notionInquirySyncKey },
     training: { firestore, bucket: getStorage(app).bucket('fir-lms-prod-training-evidence') },

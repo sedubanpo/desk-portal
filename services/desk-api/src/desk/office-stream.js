@@ -6,15 +6,16 @@ export function officeStream(office){
  function channel(date){
   if(channels.has(date))return channels.get(date);
   const clients=new Set();
-  let closed=false,busy=false,dirty=false,pending,stop=()=>{};
-  const dispose=()=>{if(closed)return;closed=true;clearTimeout(pending);channels.delete(date);stop();};
+  let closed=false,busy=false,dirty=false,pending,stop=()=>{},stopBreaks=()=>{};
+  let breakSlots;
+  const dispose=()=>{if(closed)return;closed=true;clearTimeout(pending);channels.delete(date);stop();stopBreaks();};
   const finish=()=>{dispose();for(const res of [...clients])res.end();};
   const schedule=()=>{if(closed)return;dirty=true;if(!busy&&!pending)pending=setTimeout(send,50);};
   const send=async()=>{
    pending=null;if(closed)return;busy=true;dirty=false;
    try{
     const data=await office.snapshot(date);
-    if(!closed){const event='data: '+JSON.stringify(data)+'\n\n';for(const res of [...clients]){
+    if(!closed){const event='data: '+JSON.stringify({...data,breakSlots})+'\n\n';for(const res of [...clients]){
      // Disconnect slow clients instead of retaining an unbounded response buffer.
      if(!res.write(event))res.end();
     }}
@@ -23,7 +24,8 @@ export function officeStream(office){
   };
   const group={add(res){clients.add(res);schedule();},remove(res){clients.delete(res);if(!clients.size)dispose();}};
   channels.set(date,group);
-  try{stop=office.watch(date,schedule,finish);if(closed){stop();throw Error('Office subscription unavailable');}}
+  try{stop=office.watch(date,schedule,finish);if (office.watchBreaks && !closed) stopBreaks=office.watchBreaks(date, slots=>{breakSlots=slots;schedule();},finish);
+   if(closed){stop();stopBreaks();throw Error('Office subscription unavailable');}}
   catch(error){dispose();throw error;}
   return group;
  }
