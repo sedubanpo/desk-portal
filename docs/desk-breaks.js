@@ -22,18 +22,25 @@ window.DeskBreaks = (() => {
     if (!people.size) return '<p>이날 근무표에 등록된 근무시간이 없습니다.</p>';
     const all = [...shifts, ...data.slots];
     const from = Math.min(...all.map(s => s.start)), to = Math.max(...all.map(s => s.end));
+    const position = n => (n-from)*100/(to-from);
+    const now = (Date.now()-Date.parse(data.dateKey+'T00:00:00+09:00'))/60000;
+    const nowMark = now >= from && now < to ? '<i class="br-now" style="left:'+position(now)+'%" title="현재 '+time(Math.floor(now))+'"></i>' : '';
     function bar(s, kind) {
-      return '<i class="br-bar '+kind+'" style="left:'+((s.start-from)*100/(to-from))+'%;width:'+((s.end-s.start)*100/(to-from))+'%" title="'+range(s)+'"></i>';
+      return '<i class="br-bar '+kind+'" style="left:'+position(s.start)+'%;width:'+(position(s.end)-position(s.start))+'%" title="'+range(s)+'"></i>';
     }
-    let ticks = '';
-    for (let n = Math.ceil((from+40)/120)*120; n < to-40; n+=120) {
-      ticks += '<small style="left:'+((n-from)*100/(to-from))+'%">'+time(n)+'</small>';
+    let ticks = '', lastTick = 0;
+    for (let n = Math.ceil(from/60)*60; n < to; n+=60) {
+      const x = position(n);
+      if (x-lastTick < 20 || x > 80) continue;
+      ticks += '<small style="left:'+x+'%">'+time(n)+'</small>';
+      lastTick=x;
     }
     const hours = shifts.length ? range({start:Math.min(...shifts.map(s=>s.start)), end:Math.max(...shifts.map(s=>s.end))}) : '근무시간 미등록';
-    return '<div class="br-board-title"><strong>학원 운영시간</strong><b>'+hours+'</b></div><div class="br-scale" aria-hidden="true"><span>'+label(from)+'</span>'+ticks+'<span>'+label(to)+'</span></div>'+
+    return '<div class="br-board-title"><div><strong>학원 운영시간</strong><b>'+hours+'</b></div><div class="br-legend"><span>근무</span><span>휴게</span>'+(nowMark?'<span>현재</span>':'')+'</div></div><div class="br-scale" aria-hidden="true"><span>'+label(from)+'</span>'+ticks+'<span>'+label(to)+'</span></div>'+
       [...people.values()].map(p => {
         const slots = p.slots.sort((a,b)=>a.start-b.start);
-        return '<div class="br-lane"><b>'+escape(p.name)+'</b><div><div class="br-track" aria-hidden="true">'+p.shifts.map(s=>bar(s,'shift')).join('')+slots.map(s=>bar(s,'rest')).join('')+'</div><small>'+ (slots.length ? slots.map(s=>phase(s,data.dateKey)+' '+range(s)).join(' · ') : '근무 '+(p.shifts.map(range).join(' · ') || '미등록'))+'</small></div></div>';
+        const details = slots.map(s=>'<span class="br-slot-label">'+phase(s,data.dateKey)+' <b>'+range(s)+'</b></span>').join(' ');
+        return '<div class="br-lane"><b>'+escape(p.name)+'</b><div><div class="br-track" aria-hidden="true">'+p.shifts.map(s=>bar(s,'shift')).join('')+slots.map(s=>bar(s,'rest')).join('')+nowMark+'</div><small>근무 '+(p.shifts.map(range).join(' · ') || '미등록')+'</small>'+details+'</div></div>';
       }).join('');
   }
   function init({context, call}) {
@@ -41,13 +48,15 @@ window.DeskBreaks = (() => {
     const dialog = document.createElement('dialog');
     dialog.className = 'br-dialog';
     dialog.setAttribute('aria-labelledby','deskBreakTitle');
-    dialog.innerHTML = '<header><div><small data-date></small><h2 id="deskBreakTitle">근무자 휴게시간</h2></div><button type="button" data-close>닫기</button></header><section class="br-board" aria-label="운영시간과 근무자별 휴게 구간"></section><section class="br-entry"><h3>내 휴게시간</h3><p data-balance></p><small class="br-policy">근무표 기준 · 4시간 이상 30분, 8시간 이상 60분</small><form><label>시작 시각<input type="time" name="start" required></label><label>휴게 시간(분)<input type="number" name="duration" min="1" max="60" step="1" required></label><button class="br-primary">휴게 등록</button></form><div data-mine></div></section><p class="br-message" role="status" aria-live="polite"></p><details><summary>휴게 기록 <span data-count></span></summary><ol data-history></ol></details>';
+    dialog.innerHTML = '<header><div><small data-date></small><h2 id="deskBreakTitle">근무자 휴게시간</h2></div><button type="button" data-close>닫기</button></header><section class="br-board" aria-label="운영시간과 근무자별 휴게 구간"></section><section class="br-entry"><div class="br-entry-head"><h3>내 휴게시간</h3><label data-target-label hidden>휴게 대상자<select data-target></select></label></div><p data-balance></p><small class="br-policy">근무표 기준 · 4시간 이상 30분, 8시간 이상 60분</small><form><label>시작 시각<input type="time" name="start" required></label><label>휴게 시간(분)<input type="number" name="duration" min="1" max="60" step="1" required></label><button class="br-primary">휴게 등록</button></form><div data-mine></div></section><p class="br-message" role="status" aria-live="polite"></p><details><summary>휴게 기록 <span data-count></span></summary><ol data-history></ol></details>';
     document.body.append(dialog);
     const find = selector => dialog.querySelector(selector);
     const form = find('form'), start = form.elements.start, duration = form.elements.duration, status = find('[role=status]');
+    const picker = find('[data-target]');
+    let targetUid;
     let data, session, busy, pending, poll, request = 0;
-    const ownSlots = () => data.slots.filter(s => s.uid === session.uid && s.dateKey === session.date);
-    const worker = () => data.workers.find(w => w.uid === session.uid);
+    const ownSlots = () => data.slots.filter(s => s.uid === targetUid && s.dateKey === session.date);
+    const worker = () => data.workers.find(w => w.uid === targetUid);
     const remaining = () => (worker()?.allowance || 0) - ownSlots().reduce((n,s)=>n+s.end-s.start,0);
     const current = () => {
       const ctx = context();
@@ -62,7 +71,7 @@ window.DeskBreaks = (() => {
       if (!start.value || !duration.value) return '시작 시각과 휴게 시간을 입력해 주세요.';
       if (!Number.isInteger(duration.valueAsNumber) || duration.valueAsNumber <= 0 || duration.valueAsNumber > remaining()) return '남은 휴게시간 안에서 분 단위로 입력해 주세요.';
       const slot = proposal();
-      if (slot.start === undefined) return '본인의 근무시간 안에서 선택해 주세요.';
+      if (slot.start === undefined) return '선택한 근무자의 근무시간 안에서 선택해 주세요.';
       const other = data.slots.find(s => overlap(slot,s));
       return other ? other.name+'님의 휴게('+range(other)+')와 겹칩니다.' : '';
     }
@@ -72,10 +81,20 @@ window.DeskBreaks = (() => {
       if (announce && editable) status.textContent = issue() || ('등록 가능 · '+range(proposal()));
     }
     function render(first) {
-      const me = worker(), left = remaining();
+      if (!data.canAssignOthers || !data.workers.some(w=>w.uid===targetUid)) targetUid=session.uid;
+      find('[data-target-label]').hidden=!data.canAssignOthers;
+      if (data.canAssignOthers) {
+        const others=data.workers.filter(w=>w.uid!==session.uid);
+        const options='<option value="'+escape(session.uid)+'">본인</option>'+others.map(w=>'<option value="'+escape(w.uid)+'">'+escape(w.name)+'</option>').join('');
+        if(picker.innerHTML!==options)picker.innerHTML=options;
+        picker.value=targetUid;
+      }
+      const me = worker(), left = remaining(), own = targetUid===session.uid;
+      find('.br-entry h3').textContent=own?'내 휴게시간':me.name+' 휴게시간';
       find('.br-board').innerHTML = board(data);
       find('[data-balance]').textContent = me ? '배정 '+me.allowance+'분 · 남은 휴게 '+Math.max(0,left)+'분' : '이날 근무표에 등록된 본인 근무시간이 없습니다.';
       form.hidden = session.date !== data.today || !me?.allowance;
+      if (first) {start.value='';duration.value='';}
       if (first && me && left > 0) {
         duration.value = Math.min(30,left);
         const local = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()).split(':').map(Number);
@@ -88,9 +107,9 @@ window.DeskBreaks = (() => {
           if (n+Number(duration.value)<=s.end) {start.value=time(n);break;}
         }
       }
-      find('[data-mine]').innerHTML = ownSlots().sort((a,b)=>a.start-b.start).map(s=>'<div class="br-own"><b>'+range(s)+'</b><span>'+(s.end-s.start)+'분</span>'+(data.today===session.date?'<button type="button" data-cancel="'+escape(s.id)+'" aria-label="'+range(s)+' 휴게 취소">취소</button>':'')+'</div>').join('');
+      find('[data-mine]').innerHTML = ownSlots().sort((a,b)=>a.start-b.start).map(s=>'<div class="br-own"><b>'+range(s)+'</b><span>'+(s.end-s.start)+'분</span>'+(own && data.today===session.date?'<button type="button" data-cancel="'+escape(s.id)+'" aria-label="'+range(s)+' 휴게 취소">취소</button>':'')+'</div>').join('');
       find('[data-count]').textContent = data.history.length+'건';
-      find('[data-history]').innerHTML = data.history.map(e=>'<li><div><b>'+escape(e.name)+'</b> · '+(e.action==='add'?'등록':'취소')+'<br>'+range(e)+'</div><small>'+escape(new Date(e.at).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit'}))+'</small></li>').join('') || '<li>등록된 휴게 기록이 없습니다.</li>';
+      find('[data-history]').innerHTML = data.history.map(e=>'<li><div><b>'+escape(e.name)+'</b> · '+(e.actorUid && e.actorUid!==e.uid?'대리 등록 ('+escape(e.actorName)+')':e.action==='add'?'등록':'취소')+'<br>'+range(e)+'</div><small>'+escape(new Date(e.at).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit'}))+'</small></li>').join('') || '<li>등록된 휴게 기록이 없습니다.</li>';
       diagnose(false);
     }
     async function refresh(first=false) {
@@ -103,7 +122,7 @@ window.DeskBreaks = (() => {
         data=result; reload.hidden=true; render(first || initial);
         if (initial) status.textContent='';
       } catch(e) {
-        if (id===request && current()) {data=null;form.hidden=true;for (const sel of ['.br-board','[data-balance]','[data-mine]','[data-count]','[data-history]']) find(sel).replaceChildren();status.textContent=e.message+' 다시 조회해 주세요.';find('[data-reload]').hidden=false;}
+        if (id===request && current()) {data=null;form.hidden=true;find('[data-target-label]').hidden=true;for (const sel of ['.br-board','[data-balance]','[data-mine]','[data-count]','[data-history]']) find(sel).replaceChildren();status.textContent=e.message+' 다시 조회해 주세요.';find('[data-reload]').hidden=false;}
       }
     }
     const reload=document.createElement('button');
@@ -114,22 +133,26 @@ window.DeskBreaks = (() => {
       const activeSession = session;
       const key=JSON.stringify(fields);
       if (pending?.key!==key) pending={key,id:crypto.randomUUID()};
-      busy=true;request++;dialog.setAttribute('aria-busy','true');diagnose(false);
+      busy=true;picker.disabled=true;request++;dialog.setAttribute('aria-busy','true');diagnose(false);
       try {
         const result=await call('saveDeskBreak',{...fields,dateKey:session.date,clientRequestId:pending.id});
         if(session!==activeSession || !current()) return;
         if (!result?.success) {pending=null;throw Error(result?.message || '휴게시간을 저장하지 못했습니다.');}
-        pending=null;status.textContent=fields.action==='add'?'휴게시간을 등록했습니다.':'휴게시간을 취소했습니다.';
+        pending=null;status.textContent=fields.action==='add'?(targetUid===session.uid?'휴게시간을 등록했습니다.':worker().name+'님의 휴게시간을 등록했습니다.'):'휴게시간을 취소했습니다.';
       } catch(e) {if(session===activeSession && current())status.textContent=e.message;}
-      finally {if(session===activeSession && current()) {await refresh();busy=false;dialog.removeAttribute('aria-busy');if(data) diagnose(false);}}
+      finally {if(session===activeSession && current()) {await refresh();busy=false;picker.disabled=false;dialog.removeAttribute('aria-busy');if(data) diagnose(false);}}
     }
+    picker.onchange=()=>{
+      if (!data || busy || !data.canAssignOthers) return;
+      targetUid=picker.value;pending=null;status.textContent='';render(true);
+    };
     form.oninput=()=>{if(data)diagnose(true);};
-    form.onsubmit=e=>{e.preventDefault();if(data && !issue())save({action:'add',...proposal()});};
+    form.onsubmit=e=>{e.preventDefault();if(data && !issue())save({action:'add',targetUid,...proposal()});};
     find('[data-mine]').onclick=e=>{const target=e.target.closest('[data-cancel]');if(target)save({action:'cancel',slotId:target.dataset.cancel});};
     find('[data-close]').onclick=()=>dialog.close();
     button.onclick=()=>{
       if(dialog.open)return;
-      session=context();data=null;pending=null;busy=false;request++;
+      session=context();targetUid=session.uid;picker.disabled=false;find('[data-target-label]').hidden=true;find('.br-entry h3').textContent='내 휴게시간';data=null;pending=null;busy=false;request++;
       dialog.removeAttribute('aria-busy');find('details').open=false;form.reset();form.hidden=true;
       for(const sel of ['.br-board','[data-balance]','[data-mine]','[data-count]','[data-history]'])find(sel).replaceChildren();
       reload.hidden=true;find('[data-date]').textContent=session.date;status.textContent='휴게시간을 불러오는 중입니다.';

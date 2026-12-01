@@ -44,7 +44,8 @@ export function breakRoster(people) {
   });
 }
 
-export function createBreakHandlers({ firestore, roster, now = () => new Date() }) {
+export function createBreakHandlers({ firestore, roster, managementUids = async () => [], now = () => new Date() }) {
+  const canAssign = async actor => actor?.role === 'ADMIN' || (!!actor?.uid && (await managementUids()).includes(actor.uid));
   const day = date => firestore.collection('deskBreakDays').doc(date);
   const refs = date => [-1, 0, 1].map(n => day(offsetDate(date, n)));
   // A shift can end the next morning. Express adjacent reservations on the selected day's axis.
@@ -54,16 +55,16 @@ export function createBreakHandlers({ firestore, roster, now = () => new Date() 
     })));
   }
   return {
-    async getDeskBreakDay({ dateKey }) {
+    async getDeskBreakDay({ dateKey }, actor) {
       if (!validOfficeDate(dateKey)) return fail('날짜를 확인해 주세요.');
-      const [people, snapshots, log] = await Promise.all([
-        roster(dateKey), firestore.getAll(...refs(dateKey)), day(dateKey).collection('history').get()
+      const [people, snapshots, log, canAssignOthers] = await Promise.all([
+        roster(dateKey), firestore.getAll(...refs(dateKey)), day(dateKey).collection('history').get(), canAssign(actor)
       ]);
       const workers = breakRoster(people);
       const last = Math.max(DAY, ...workers.flatMap(p => p.shifts.map(s => s.end)));
       const slots = intervals(snapshots).filter(s => s.dateKey === dateKey || (s.end > 0 && s.start < last));
       const history = log.docs.map(doc => doc.data()).sort((a, b) => b.at.localeCompare(a.at));
-      return { success: true, dateKey, today: officeToday(now()), workers, slots, history };
+      return { success: true, dateKey, today: officeToday(now()), workers, slots, history, canAssignOthers };
     },
     async saveDeskBreak(p, actor) {
       const { dateKey, action, start, end, clientRequestId } = p;
@@ -71,32 +72,34 @@ export function createBreakHandlers({ firestore, roster, now = () => new Date() 
       if (!validOfficeDate(dateKey) || dateKey !== officeToday(now())) return fail('오늘 근무일의 휴게만 등록하거나 취소할 수 있습니다.');
       if (!validId(clientRequestId) || !['add', 'cancel'].includes(action)) return fail('휴게 요청을 다시 확인해 주세요.');
       if (action === 'cancel' && !validId(p.slotId)) return fail('취소할 휴게를 선택해 주세요.');
-      const person = breakRoster(await roster(dateKey)).find(w => w.uid === actor.uid);
+      const targetUid = p.targetUid ?? actor.uid;
+      if (targetUid !== actor.uid && (action !== 'add' || !await canAssign(actor))) return fail('다른 근무자의 휴게를 처리할 권한이 없습니다.');
+      const person = breakRoster(await roster(dateKey)).find(w => w.uid === targetUid);
       const days = refs(dateKey), target = days[1], audit = target.collection('history').doc(clientRequestId);
       const slotId = action === 'add' ? clientRequestId : p.slotId;
       return firestore.runTransaction(async tx => {
         const [event, ...snapshots] = await tx.getAll(audit, ...days);
         if (event.exists) {
           const e = event.data();
-          return e.uid === actor.uid && e.action === action && e.id === slotId &&
+          return (e.actorUid ?? e.uid) === actor.uid && e.uid === targetUid && e.action === action && e.id === slotId &&
             (action === 'cancel' || (e.start === start && e.end === end)) ? { success: true } : fail('이미 사용된 요청입니다.');
         }
         const slots = snapshots[1].data()?.slots || [];
         let slot;
         if (action === 'add') {
           if (!person || !Number.isInteger(start) || !Number.isInteger(end) || end <= start ||
-              !person.shifts.some(s => start >= s.start && end <= s.end)) return fail('본인의 근무시간 안에서 휴게 구간을 선택해 주세요.');
+              !person.shifts.some(s => start >= s.start && end <= s.end)) return fail('대상자의 근무시간 안에서 휴게 구간을 선택해 주세요.');
           const conflict = intervals(snapshots).find(s => start < s.end && end > s.start);
           if (conflict) return fail(conflict.name + '님의 휴게와 겹칩니다. 다른 시간대를 선택해 주세요.');
-          const used = slots.filter(s => s.uid === actor.uid).reduce((n, s) => n + s.end - s.start, 0);
+          const used = slots.filter(s => s.uid === targetUid).reduce((n, s) => n + s.end - s.start, 0);
           if (used + end - start > person.allowance) return fail('배정된 휴게시간을 초과합니다.');
-          slot = { id: slotId, uid: actor.uid, name: person.name, start, end };
+          slot = { id: slotId, uid: targetUid, name: person.name, start, end };
         } else {
           slot = slots.find(s => s.id === slotId && s.uid === actor.uid);
-          if (!slot) return fail('본인이 등록한 휴게만 취소할 수 있습니다.');
+          if (!slot) return fail('본인의 휴게만 취소할 수 있습니다.');
         }
         tx.set(target, { slots: action === 'add' ? [...slots, slot] : slots.filter(s => s.id !== slotId) });
-        tx.create(audit, { ...slot, action, at: now().toISOString() });
+        tx.create(audit, { ...slot, action, actorUid: actor.uid, actorName: actor.name || (targetUid === actor.uid && slot.name) || actor.uid, at: now().toISOString() });
         return { success: true };
       });
     }

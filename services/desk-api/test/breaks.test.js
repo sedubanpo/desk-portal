@@ -24,13 +24,13 @@ function fixture() {
     return queue;
   }};
   let day = dateKey;
-  const handlers = createBreakHandlers({ firestore, now:()=>new Date(day+'T12:00:00+09:00'),
+  const handlers = createBreakHandlers({ firestore, managementUids:async()=>['manager-an','manager-hong'], now:()=>new Date(day+'T12:00:00+09:00'),
     roster:async()=>[person('a',shift('09:00','17:00')),person('b',shift('09:00','13:00')),
       person('c',shift('22:00','06:00')),person('d',shift('00:00','08:00'))] });
   let i=0;
   const add = (uid,start,end,id) => handlers.saveDeskBreak({action:'add',dateKey:day,start,end,clientRequestId:id||'test-reservation-'+(++i)},actor(uid));
   const cancel = (uid,slotId) => handlers.saveDeskBreak({action:'cancel',dateKey:day,slotId,clientRequestId:'test-cancel-slot-'+(++i)},actor(uid));
-  return {add,cancel,read:()=>handlers.getDeskBreakDay({dateKey:day}),next:()=>{day='2026-12-02';}};
+  return {handlers,add,cancel,read:()=>handlers.getDeskBreakDay({dateKey:day}),next:()=>{day='2026-12-02';}};
 }
 
 test('assigns threshold minutes from the union of scheduled shifts and excludes untimed entries',()=>{
@@ -89,4 +89,28 @@ test('office receives only seat timing and includes breaks continuing across mid
   ]);
   publish({docs:[]});
   assert.deepEqual(latest, []);
+});
+
+test('delegates record against the selected worker and retain the authenticated recorder', async () => {
+  for (const recorder of [{uid:'manager-an',name:'안종성',role:'STAFF'}, {uid:'manager-hong',name:'홍성우',role:'DESK'}, {uid:'admin',name:'관리자',role:'ADMIN'}]) {
+    const {handlers} = fixture();
+    const read = user => handlers.getDeskBreakDay({dateKey}, user);
+    const payload = {dateKey, action:'add', start:570, end:600, targetUid:'b', clientRequestId:'delegate-operation-01'};
+    const save = (change={}, user=recorder) => handlers.saveDeskBreak({...payload,...change},user);
+    assert.equal((await read(recorder)).canAssignOthers,true);
+    assert.equal((await read(actor('a'))).canAssignOthers,false);
+    assert.equal((await save({}, {...actor('a'), name:'홍성우'})).success,false);
+    assert.equal((await save()).success,true);
+    assert.equal((await save()).success,true);
+    assert.equal((await save({targetUid:'a'})).success,false);
+    assert.equal((await save({},actor('b'))).success,false);
+    const state=await read(recorder);
+    assert.equal(state.slots.length,1);assert.equal(state.slots[0].uid,'b');
+    assert.equal(state.history.length,1);
+    assert.equal(state.history[0].actorUid,recorder.uid);assert.equal(state.history[0].actorName,recorder.name);
+    assert.match((await save({start:600,end:601,clientRequestId:'delegate-operation-02'})).message,/초과/);
+    assert.match((await save({targetUid:'a',clientRequestId:'delegate-operation-03'})).message,/겹칩니다/);
+    assert.equal((await save({targetUid:'missing',clientRequestId:'delegate-operation-04'})).success,false);
+    assert.equal((await save({action:'cancel',slotId:payload.clientRequestId,clientRequestId:'delegate-operation-05'},actor('b'))).success,true);
+  }
 });

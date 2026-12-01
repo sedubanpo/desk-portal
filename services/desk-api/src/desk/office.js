@@ -145,5 +145,5 @@ export function createOffice({store,loadStaffDirectory,now=()=>new Date().toISOS
   catch(error){stops.forEach(fn=>fn());throw error;}
   return ()=>stops.forEach(fn=>fn());
  }
- return {snapshot,history,mutate,watch,roster};
+ return {snapshot,history,mutate,watch,roster,managementUids};
 }

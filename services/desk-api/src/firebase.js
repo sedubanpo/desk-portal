@@ -58,7 +58,7 @@ export function createFirebaseDependencies({ projectId, checkRevokedTokens, lega
       };
     },
     deskHandlers: {
-      ...createBreakHandlers({ firestore, roster: office.roster }),
+      ...createBreakHandlers({ firestore, roster: office.roster, managementUids: office.managementUids }),
       getDeskOfficeHistory: p=>office.history(p),
       getDeskOffice: p=>office.snapshot(p.dateKey),
       saveDeskOffice: (p,actor)=>office.mutate(p,actor),
