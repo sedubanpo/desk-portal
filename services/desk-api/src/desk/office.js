@@ -24,7 +24,7 @@ function visibleWorkers(workers={},attendance={},people=[],date='',stamp=''){
  return Object.fromEntries(Object.entries(workers).map(([key,w])=>{
   const out=Math.max(Date.parse(attendance?.[w.uid]?.clockOut)||0,shiftEnd(w)||0);
   const released=out>0&&!(Date.parse(w.seatSelectedAt)>out);
-  return [key,released?{...w,seat:'',checkedOut:true}:w];
+  return [key,released?{...w,seat:'',presence:'',checkedOut:true}:w];
  }));
 }
 export function createOffice({store,loadStaffDirectory,now=()=>new Date().toISOString()}){
@@ -63,11 +63,12 @@ export function createOffice({store,loadStaffDirectory,now=()=>new Date().toISOS
  async function mutate(p={},actor={}){
   if(!['ADMIN','STAFF','DESK'].includes(actor.role))return fail('데스크 근무자 권한이 필요합니다.');
   const date=p.dateKey;
-  if(!validOfficeDate(date)||!['seat','move','progress','start','edit','select','complete','cancel'].includes(p.action))return fail('작업 정보를 확인해 주세요.');
+  if(!validOfficeDate(date)||!['presence','seat','move','progress','start','edit','select','complete','cancel'].includes(p.action))return fail('작업 정보를 확인해 주세요.');
   if(!/^[a-zA-Z0-9-]{16,80}$/.test(p.operationId||'')||!Number.isSafeInteger(p.version)||p.version<0)return fail('저장 정보를 다시 불러와 주세요.');
   if(typeof p.workerKey!=='string'||!/^\w{24}$/.test(p.workerKey))return fail('근무자를 선택해 주세요.');
   if((['seat','move'].includes(p.action)||(p.action==='start'&&p.seat!==undefined))&&p.seat!==''&&!OFFICE_SEATS.includes(p.seat))return fail('자리를 선택해 주세요.');
   if((['start','edit'].includes(p.action)||(p.action==='complete'&&p.text!==undefined))&&(typeof p.text!=='string'||!p.text.trim()||p.text.length>500))return fail('업무 내용을 500자 이내로 입력해 주세요.');
+  if(p.action==='presence'&&(typeof p.text!=='string'||p.text.length>60))return fail('현재 상태를 60자 이내로 입력해 주세요.');
   if(p.progress!==undefined&&(!Number.isInteger(p.progress)||p.progress<0||p.progress>100))return fail('진행률은 0~100 사이로 입력해 주세요.');
   if(p.classroom!==undefined&&(typeof p.classroom!=='string'||p.classroom.length>30))return fail('강의실은 30자 이내로 입력해 주세요.');
   if(p.taskId!==undefined&&(typeof p.taskId!=='string'||!/^[a-zA-Z0-9-]{16,80}$/.test(p.taskId)))return fail('업무를 다시 선택해 주세요.');
@@ -113,6 +114,8 @@ export function createOffice({store,loadStaffDirectory,now=()=>new Date().toISOS
     if(Object.keys(tasks).length>=20)return reject('진행 업무는 최대 20개입니다. 마친 업무를 완료해 주세요.');
     tasks[p.operationId]={id:p.operationId,text:p.text.trim(),progress:p.progress??0,startedAt:stamp,startedBy:actor.name||'근무자',startedByUid:actor.uid};
     next.selectedTaskId=p.operationId;
+   }else if(p.action==='presence'){
+    next.presence=p.text.trim();
    }else if(!['seat','move'].includes(p.action)){
     if(!task)return reject('진행 중인 업무가 없습니다. 최신 내용을 확인해 주세요.');
     if(p.action==='select')next.selectedTaskId=taskId;

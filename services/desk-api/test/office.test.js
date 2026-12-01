@@ -177,3 +177,21 @@ test('overnight and split shifts remain seated until the final shift ends',async
  f.tick('2026-10-16T16:59:00.000Z');assert.equal((await f.office.snapshot('2026-10-16')).workers[key].seat,'main-1');
  f.tick('2026-10-16T17:00:00.000Z');assert.equal((await f.office.snapshot('2026-10-16')).workers[key].seat,'');
 });
+
+test('presence is independent of seat, tasks, completed journal and task history',async()=>{
+ const f=fixture(),date='2026-10-16',key=(await f.office.snapshot(date)).people[0].key;
+ const presence={action:'presence',text:' 커피 픽업하러 가는 중 ',operationId:'presence-request-12345'};
+ assert.equal((await f.mutate(presence,{role:'STAFF',uid:'b'})).success,false);
+ assert.equal((await f.mutate({...presence,text:'가'.repeat(61)})).success,false);
+ assert.equal((await f.mutate(presence)).success,true);
+ assert.equal((await f.mutate(presence)).replayed,true);
+ await f.mutate({action:'start',seat:'main-1',text:'수납 확인',version:1});
+ const person=(await f.office.snapshot(date)).workers[key];
+ assert.equal(person.presence,'커피 픽업하러 가는 중');
+ assert.equal((await f.mutate({action:'presence',text:'',version:1})).success,false);
+ assert.equal((await f.mutate({action:'presence',text:'',version:2})).success,true);
+ const updated=(await f.office.snapshot(date)).workers[key];
+ assert.equal(updated.presence,'');assert.deepEqual(updated.tasks,person.tasks);assert.equal(updated.seat,'main-1');
+ assert.deepEqual((await f.office.history({dateKey:date,workerKey:key})).events.map(e=>e.action),['start']);
+ assert.equal(f.records['desk_portal/daily_journal/'+date].memos,undefined);
+});

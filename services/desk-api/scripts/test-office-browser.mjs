@@ -13,6 +13,8 @@ put('desk_portal/monthly_schedule/'+date.slice(0,7),{entries:Object.fromEntries(
 const store={get:async p=>structuredClone(get(p)),transaction:async(p,fn)=>{const result=fn(structuredClone(get(p)));if(result!==undefined)put(p,result);},subscribe:(p,f)=>{if(!listeners.has(p))listeners.set(p,new Set());listeners.get(p).add(f);return ()=>listeners.get(p).delete(f);}};
 const office=createOffice({store,loadStaffDirectory:async()=>staff});const snapshot=await office.snapshot(date);
 for(let i=0;i<5;i++){await office.mutate({dateKey:date,workerKey:snapshot.people[i].key,action:'seat',seat:['main-1','main-2','main-3','annex-2','annex-3'][i],version:0,operationId:'seed-operation-seat-'+i},{role:'ADMIN',uid:'admin',name:'관리자'});if(i===1||i===3)await office.mutate({dateKey:date,workerKey:snapshot.people[i].key,action:'start',text:i===1?'학부모 상담 일정 확인':'강의실 점검 및 청소',version:1,operationId:'seed-operation-task-'+i},{role:'ADMIN',uid:'admin',name:'관리자'});}
+let breakListener;
+office.watchBreaks=(_date,listener)=>{breakListener=listener;listener([]);return ()=>{if(breakListener===listener)breakListener=null;};};
 let app;
 const styles=[...fs.readFileSync('docs/index.html','utf8').matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m=>m[1]).join('\n');
 const source=fs.readFileSync('docs/index.html','utf8');
@@ -33,10 +35,33 @@ await context.route('**/*',route=>new URL(route.request().url()).hostname==='127
 try{
  await a.goto(base+'/?user=u0');await b.goto(base+'/?user=admin');await a.locator('[data-connected=true]').waitFor();await b.locator('[data-connected=true]').waitFor();
  assert.equal(await a.locator('.mo-name .mo-position').first().innerText(),'대리');assert.equal(await a.locator('.mo-unseated').isVisible(),false);assert.equal(await a.locator('.mo-previous').isVisible(),false);assert.equal(await a.locator('.mo-principal .mo-rank-icon svg').count(),1);assert.equal(await a.locator('.mo-deputy .mo-position').innerText(),'부원장');
+ const portrait=a.locator('.mo-roster-person').filter({hasText:'홍성우'});
+ assert.equal(await a.locator('.mo-roster-person').count(),7);
+ const emptyDesk=a.locator('[data-seat-id="main-director"] .mo-name');
+ await portrait.scrollIntoViewIfNeeded();await emptyDesk.scrollIntoViewIfNeeded();
+ const points=await Promise.all([portrait.boundingBox(),emptyDesk.boundingBox()]);
+ await a.mouse.move(points[0].x+12,points[0].y+15);await a.mouse.down();
+ await a.mouse.move(points[1].x+16,points[1].y+12,{steps:15});await a.mouse.up();
+ const liveDesk=b.locator('[data-seat-id="main-director"]');
+ await liveDesk.locator('.mo-name').filter({hasText:'홍성우'}).waitFor();
+ await portrait.click();await a.locator('[name=text]').fill('업무 초안');
+ await a.locator('[name=presence]').fill('커피 픽업하러 가는 중');
+ await a.getByRole('button',{name:'상태 저장'}).click();
+ await liveDesk.locator('.mo-presence [data-icon=coffee]').waitFor();
+ assert.equal(await a.locator('[name=text]').inputValue(),'업무 초안');
+ assert.equal(get('desk_portal/daily_journal/'+date+'/memos'),null);
+ breakListener([{uid:'u5',start:Date.now()-1000,end:Date.now()+60000}]);
+ await liveDesk.locator('.mo-break-indicator').waitFor();
+ assert.match(await liveDesk.locator('.mo-break-indicator').innerText(),/복귀 예정/);
+ assert.ok(!await liveDesk.locator('.mo-presence').isVisible());
+ await b.locator('.mo-roster-person.on-break').filter({hasText:'홍성우'}).waitFor();
+ breakListener([]);await liveDesk.locator('.mo-presence [data-icon=coffee]').waitFor();
+ await a.locator('[name=seat]').selectOption('');await a.getByRole('button',{name:'자리 저장',exact:true}).click();
+ await liveDesk.locator('[aria-label="본관 원장실 자리 선택"]').waitFor();await a.keyboard.press('Escape');
  assert.equal(await a.locator('.mo-board details').count(),2);await a.locator('.mo-board summary').first().click();await a.getByText('본관 · 2관 · 3관 모두 확인해 주세요.',{exact:true}).waitFor();await a.getByRole('button',{name:'읽음 서명',exact:true}).first().click();await a.locator('.mo-signature').filter({hasText:'안종성'}).waitFor();await a.getByRole('button',{name:'서명 취소',exact:true}).click();await a.getByRole('button',{name:'읽음 서명',exact:true}).first().waitFor();await a.evaluate(()=>{testNotices[0].text='수정된 전체 공지';DeskMiniOffice.sync();});await a.getByText('수정된 전체 공지',{exact:true}).waitFor();assert.equal(await a.locator('.mo-board details[open]').count(),1);await a.locator('.mo-board summary').first().click();assert.equal(await a.locator('.mo-seat').count(),7);assert.equal(await a.getByRole('heading',{name:'오늘의 사무실',exact:true}).count(),0);assert.equal(await a.locator('.journal-header-tools > .mo-head-tools').count(),1);await a.getByRole('button',{name:'본관 원장실 자리 선택',exact:true}).click();assert.equal(await a.locator('[name=seat]').inputValue(),'main-director');await a.locator('[name=text]').fill('학생 시간표 변경 확인');assert.match(await a.locator('.mo-icon-preview').innerText(),/시간표·일정/);await a.getByRole('button',{name:'업무 시작',exact:true}).click();await b.getByText('학생 시간표 변경 확인',{exact:true}).waitFor({timeout:6000});
  await a.getByRole('tab',{name:'공동 업무 공지',exact:true}).click();assert.ok(await a.locator('#journalNoticesPanel').isVisible());await a.keyboard.press('ArrowLeft');assert.ok(await a.locator('#journalTasksPanel').isVisible());assert.equal(await a.locator('.mo-scene .journal-worker-picker').count(),1);await a.locator('#deskJournalWorkerTabs button').first().click();assert.equal(await a.evaluate(()=>pickerClicks),1);await a.getByRole('button',{name:'접기',exact:true}).click();assert.ok(await a.locator('.journal-worker-picker').isVisible());await a.getByRole('button',{name:'펼치기',exact:true}).click();
  assert.equal(await a.locator('.mo-classroom').count(),1);assert.ok(await a.locator('.mo-task-icon[data-task-icon="시간표·일정"]').count());
- await a.locator('.mo-routine-list article').first().waitFor();assert.equal(await a.locator('.mo-routine-list article').count(),1);assert.equal(await a.locator('.mo-routine-list').getByText('제외된 테스트').count(),0);assert.match(await a.locator('.mo-routine-counts').innerText(),/대기\s+1/);assert.match(await a.locator('.mo-routine-workers').innerText(),/안종성/);await a.locator('[data-routine-open]').click();assert.equal(await a.evaluate(()=>routineOpenClicks),1);
+ await a.locator('.mo-routine-list article').first().waitFor();assert.equal(await a.locator('.mo-routine-list article').count(),1);assert.equal(await a.locator('.mo-routine-list').getByText('제외된 테스트').count(),0);assert.match(await a.locator('.mo-routine-counts').innerText(),/대기\s+1/);assert.match(await a.locator('.mo-routine-workers').innerText(),/안종성/);await a.locator('.mo-routines [data-routine-open]').click();assert.equal(await a.evaluate(()=>routineOpenClicks),1);
  const stationTops=await a.locator('.mo-main-floor > .mo-station').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().top));assert.equal(stationTops.length,5);assert.ok(Math.max(...stationTops)-Math.min(...stationTops)<2);
  const panels=await a.evaluate(()=>{const r=document.querySelector('.mo-routines').getBoundingClientRect(),p=document.querySelector('.journal-worker-picker').getBoundingClientRect();return {sameRow:Math.abs(r.top-p.top)<2,left:r.right<p.left};});assert.ok(panels.sameRow&&panels.left);
  await a.locator('.mo-board summary').first().click();await a.getByRole('button',{name:'읽음 서명',exact:true}).first().click();await a.locator('.mo-signature').waitFor();await a.evaluate(()=>document.fonts.ready);await a.locator('#deskMiniOffice').screenshot({path:'/private/tmp/office-dashboard-desktop.png'});await a.setViewportSize({width:390,height:844});await a.locator('#deskMiniOffice').screenshot({path:'/private/tmp/office-dashboard-mobile.png'});assert.ok(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await a.setViewportSize({width:1440,height:900});await a.getByRole('button',{name:'서명 취소',exact:true}).click();await a.locator('.mo-signature').waitFor({state:'detached'});
