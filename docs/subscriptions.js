@@ -9,6 +9,33 @@
     ['notion', '노션', '문서 · 협업', 'notion.svg'],
     ['baemin', '배민클럽', '배달 멤버십', 'baemin.png']
   ];
+  const billingDestinations = {
+    google: ['https://admin.google.com/ac/billing/accounts', '결제 계정'],
+    chatgpt: ['https://chatgpt.com/#settings/Billing', '청구 내역'],
+    firebase: ['https://console.cloud.google.com/billing?project=fir-lms-prod', 'Cloud Billing'],
+    supabase: ['https://supabase.com/dashboard/org/_/billing', '조직 결제'],
+    notion: ['https://www.notion.com/ko/help/invoices', '청구서 확인 방법'],
+    baemin: ['https://www.baemin.com/', '배민 앱 · My배민'],
+    '미리캔버스': ['https://www.miricanvas.com/workspace', '워크스페이스 · 결제 내역'],
+    '족보닷컴': ['https://www.zocbo.com/', '마이페이지 · 이용권 내역']
+  };
+  function defaultBillingLink(s) {
+    return Object.hasOwn(billingDestinations, s.id) ? billingDestinations[s.id]
+      : Object.hasOwn(billingDestinations, s.name.trim()) ? billingDestinations[s.name.trim()] : null;
+  }
+  function validBillingUrl(input) {
+    try {
+      const url = new URL(input);
+      return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
+    } catch { return ''; }
+  }
+  function billingLinkHTML(s) {
+    const custom = validBillingUrl(s.billingUrl);
+    const destination = custom ? [custom, '결제 내역'] : defaultBillingLink(s);
+    if (!destination) return '<button type="button" class="sub-set-link" data-sub-set-link="' + esc(s.id) + '" aria-label="' + esc(s.name) + ' 결제 링크 등록">링크 등록</button>';
+    const [url, label] = destination;
+    return '<a class="sub-billing-link" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" aria-label="' + esc(s.name + ' ' + label + ' (새 탭)') + '">' + esc(label) + '<span aria-hidden="true"> ↗</span></a>';
+  }
   const details = window.SubscriptionDetails;
   let fx=null, fxLoading=false, selectedService='';
   const el = id => document.getElementById(id);
@@ -61,7 +88,7 @@
       return filter === 'all' || payment.status === filter;
     });
     el('subResultCount').textContent = '전체 ' + list.length + '개 · 조회 ' + visible.length + '개';
-    el('subList').innerHTML=visible.map(s=>{const p=entry(s),cap=provider(s),linkedMode=['google-cloud-billing-export','supabase-management-estimate'].includes(s.integrationMode),canSync=linkedMode&&cap.configured;return '<tr><th scope="row"><div class="sub-brand">'+logoHTML(s)+'<div><strong>'+esc(s.name)+'</strong><small>'+esc(s.plan || s.description || '직접 등록한 구독')+(s.active === false ? ' · 사용 중지' : '')+'</small></div></div></th><td class="sub-date">'+esc(p.date || '미입력')+'<small>'+esc(details.cycleLabel(p.billingCycle))+'</small></td><td class="sub-amount">'+esc(money(p.amount,p.currency))+(p.billingCycle==='yearly'?'<small class="sub-monthly">월 '+esc(money(details.monthlyAmount(p),p.currency))+' · 연간 ÷ 12</small>':'')+(p.currency==='USD'&&p.amount!=null?'<small>'+esc(fxText(p))+'</small>':'')+'</td><td><span class="sub-state '+(p.status === 'paid'?'sub-paid':'')+'">'+details.icon(p.status)+(p.status === 'paid'?'결제 완료':p.status === 'scheduled'?'결제 예정':'미확인')+'</span></td><td>'+cardHTML(p.paymentCard)+'</td><td class="sub-note">'+esc(p.note || '—')+'</td><td><div class="sub-row-actions"><button type="button" data-sub-edit="'+esc(s.id)+'" aria-label="'+esc(s.name)+' 결제 기록 입력">기록 입력</button>'+(linkedMode?'<button type="button" data-sub-sync="'+esc(s.id)+'" '+(canSync?'':'disabled')+' aria-label="'+esc(s.name)+' 공식 비용 동기화">'+(canSync?'비용 동기화':'연동 설정 필요')+'</button>':'')+'</div></td></tr>';}).join('') || '<tr><td colspan="7">' + (list.length ? '조건에 맞는 구독이 없습니다. <button type="button" data-sub-clear>필터 초기화</button>' : '표시할 구독이 없습니다. 구독 설정에서 추가해 주세요.') + '</td></tr>';
+    el('subList').innerHTML=visible.map(s=>{const p=entry(s),cap=provider(s),linkedMode=['google-cloud-billing-export','supabase-management-estimate'].includes(s.integrationMode),canSync=linkedMode&&cap.configured;return '<tr><th scope="row"><div class="sub-brand">'+logoHTML(s)+'<div><strong>'+esc(s.name)+'</strong><small>'+esc(s.plan || s.description || '직접 등록한 구독')+(s.active === false ? ' · 사용 중지' : '')+'</small>'+billingLinkHTML(s)+'</div></div></th><td class="sub-date">'+esc(p.date || '미입력')+'<small>'+esc(details.cycleLabel(p.billingCycle))+'</small></td><td class="sub-amount">'+esc(money(p.amount,p.currency))+(p.billingCycle==='yearly'?'<small class="sub-monthly">월 '+esc(money(details.monthlyAmount(p),p.currency))+' · 연간 ÷ 12</small>':'')+(p.currency==='USD'&&p.amount!=null?'<small>'+esc(fxText(p))+'</small>':'')+'</td><td><span class="sub-state '+(p.status === 'paid'?'sub-paid':'')+'">'+details.icon(p.status)+(p.status === 'paid'?'결제 완료':p.status === 'scheduled'?'결제 예정':'미확인')+'</span></td><td>'+cardHTML(p.paymentCard)+'</td><td class="sub-note">'+esc(p.note || '—')+'</td><td><div class="sub-row-actions"><button type="button" data-sub-edit="'+esc(s.id)+'" aria-label="'+esc(s.name)+' 결제 기록 입력">기록 입력</button>'+(linkedMode?'<button type="button" data-sub-sync="'+esc(s.id)+'" '+(canSync?'':'disabled')+' aria-label="'+esc(s.name)+' 공식 비용 동기화">'+(canSync?'비용 동기화':'연동 설정 필요')+'</button>':'')+'</div></td></tr>';}).join('') || '<tr><td colspan="7">' + (list.length ? '조건에 맞는 구독이 없습니다. <button type="button" data-sub-clear>필터 초기화</button>' : '표시할 구독이 없습니다. 구독 설정에서 추가해 주세요.') + '</td></tr>';
     const clear = el('subList').querySelector('[data-sub-clear]');
     if (clear) clear.onclick = () => {
       el('subFilter').value = 'all';
@@ -69,6 +96,9 @@
       renderList(included());
       el('subQuery').focus();
     };
+    el('subList').querySelectorAll('[data-sub-set-link]').forEach(button => {
+      button.onclick = () => { openSettings(button.dataset.subSetLink); el('subBillingUrl').focus(); };
+    });
     el('subList').querySelectorAll('[data-sub-edit]').forEach(b=>b.onclick=()=>openEditor(b.dataset.subEdit));
     el('subList').querySelectorAll('[data-sub-sync]').forEach(b=>b.onclick=()=>syncRecord(b.dataset.subSync));
   }
@@ -122,6 +152,10 @@
     if(!loaded || busy) return;
     logoRequest++; logoLoading=false; document.querySelectorAll('[data-sub-save]').forEach(b=>b.disabled=false);
     editing=id || ''; const s=services().find(s=>s.id===id) || {name:'',plan:'',active:true}; draftLogo=s.logo || '';
+    const billingInput = el('subBillingUrl');
+    billingInput.value = validBillingUrl(s.billingUrl);
+    billingInput.placeholder = defaultBillingLink(s)?.[0] || 'https://';
+    billingInput.setCustomValidity('');
     el('subName').value=s.name; el('subPlan').value=s.plan || ''; el('subActive').checked=s.active!==false; el('subLogo').value=''; el('subIntegrationMode').value=s.integrationMode || 'manual'; if(!['firebase','supabase'].includes(s.id))el('subIntegrationMode').value='manual'; renderIntegrationInfo({...s,id:id || ''});
     el('subLogoPreview').innerHTML=logoHTML(s); el('subSettingsStatus').textContent='PNG, JPG, WebP · 최대 2MB. 보고서에도 함께 표시됩니다.';
     el('subServiceSelect').innerHTML='<option value="">새 구독 추가</option>'+services().map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+(x.active===false?' (사용 중지)':'')+'</option>').join('');
@@ -182,8 +216,14 @@
     el('subServiceSelect').onchange=e=>{if(busy){e.target.value=editing;return;}openSettings(e.target.value);}; el('subIntegrationMode').onchange=()=>renderIntegrationInfo(services().find(s=>s.id===editing) || {id:''});
     el('subLogoReset').onclick=()=>{logoRequest++;logoLoading=false;document.querySelectorAll('[data-sub-save]').forEach(b=>b.disabled=false);draftLogo='';el('subLogo').value='';el('subLogoPreview').innerHTML=logoHTML({...services().find(s=>s.id===editing),name:el('subName').value,logo:''});};
     el('subLogo').onchange=async e=>{const f=e.target.files[0];if(!f)return;const request=++logoRequest;logoLoading=true;document.querySelectorAll('[data-sub-save]').forEach(b=>b.disabled=true);try{if(!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>2*1024*1024)throw new Error('2MB 이하 PNG, JPG, WebP 파일을 선택해 주세요.');const img=await createImageBitmap(f);if(request!==logoRequest){img.close();return;}const c=document.createElement('canvas');const scale=Math.min(1,128/img.width,128/img.height);c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));c.getContext('2d').drawImage(img,0,0,c.width,c.height);img.close();draftLogo=c.toDataURL('image/png');el('subLogoPreview').innerHTML=logoHTML({name:el('subName').value,logo:draftLogo});el('subSettingsStatus').textContent='로고가 준비되었습니다. 저장하면 반영됩니다.';}catch(err){if(request===logoRequest)el('subSettingsStatus').textContent=err.message;}finally{if(request===logoRequest){logoLoading=false;document.querySelectorAll('[data-sub-save]').forEach(b=>b.disabled=busy);}}};
+    el('subBillingUrl').oninput = event => event.target.setCustomValidity('');
     el('subSettingsForm').onsubmit=async e=>{e.preventDefault();if(busy || logoLoading)return;const name=el('subName').value.trim();if(!name)return;const id=editing || 'custom-'+crypto.randomUUID(),s=services().find(s=>s.id===editing) || {id,payments:{}};
-      try{const mode=['firebase','supabase'].includes(id)?el('subIntegrationMode').value:'manual';await saveRecord(id,{...s,id,name,plan:el('subPlan').value.trim(),logo:draftLogo,active:el('subActive').checked,integrationMode:mode});el('subSettingsDialog').close();status('구독 설정을 저장했습니다.');}catch(err){el('subSettingsStatus').textContent=err.message+' · 창을 닫고 새로고침 후 다시 시도하세요.';}};
+      const input = el('subBillingUrl'), billingUrl = validBillingUrl(input.value.trim());
+      if (input.value.trim() && !billingUrl) {
+        input.setCustomValidity('로그인 정보가 들어 있지 않은 https 주소를 입력해 주세요.');
+        input.reportValidity(); return;
+      }
+      try{const mode=['firebase','supabase'].includes(id)?el('subIntegrationMode').value:'manual';await saveRecord(id,{...s,id,name,billingUrl,plan:el('subPlan').value.trim(),logo:draftLogo,active:el('subActive').checked,integrationMode:mode});el('subSettingsDialog').close();status('구독 설정을 저장했습니다.');}catch(err){el('subSettingsStatus').textContent=err.message+' · 창을 닫고 새로고침 후 다시 시도하세요.';}};
   }
   init();
 })();
