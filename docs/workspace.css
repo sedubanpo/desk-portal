@@ -846,3 +846,29 @@ body.desk-daily-journal-mode .desk-task-queue-card .desk-task-actions .modal-act
 body.desk-daily-journal-mode .desk-task-queue-card .desk-task-actions .modal-action :is(svg,i){display:block;width:16px;height:16px;flex:0 0 16px}
 body.desk-daily-journal-mode .desk-task-queue-card .desk-task-actions .modal-action span{display:block;line-height:1}
 @media(max-width:600px){body.desk-daily-journal-mode .desk-task-queue-card .desk-queue-detail{padding:12px}body.desk-daily-journal-mode .desk-task-queue-card .desk-task-save-indicator{margin-top:2px}}
+
+/* Keep the work area within reach on a phone, including in the hub frame. */
+#workspaceMenu { display: contents; }
+.workspace-menu-toggle { display: none; }
+@media screen and (max-width: 760px) {
+  body .sidebar .brand-kicker { width: 100%; }
+  .workspace-menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin-inline-start: auto;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid #c7d4b4;
+    border-radius: 7px;
+    background: #fff;
+    color: #435a20;
+    font: inherit;
+    cursor: pointer;
+  }
+  .workspace-menu-toggle svg { width: 17px; height: 17px; }
+  .workspace-menu-toggle[aria-expanded="true"] { background: #e5efc7; }
+  #workspaceMenu:not(.expanded) { display: none; }
+  body .sidebar .workspace-nav :is(.desk-subtab, .module-tab) { min-height: 44px; }
+}

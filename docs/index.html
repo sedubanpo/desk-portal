@@ -2104,12 +2104,6 @@
       .desk-supply-grid {
         grid-template-columns: minmax(0, 1fr);
       }
-      .desk-hr-layout {
-        grid-template-columns: minmax(0, 1fr);
-      }
-      .desk-hr-bulk-layout {
-        grid-template-columns: minmax(0, 1fr);
-      }
     }
     @media (max-width: 960px) {
       .global-topbar {
@@ -2150,13 +2144,6 @@
       }
       .desk-supply-matrix-table {
         min-width: 1040px;
-      }
-      .desk-hr-summary,
-      .desk-hr-form-grid {
-        grid-template-columns: minmax(0, 1fr);
-      }
-      .desk-hr-form-grid .field.wide {
-        grid-column: 1 / -1;
       }
       .desk-hr-calendar-grid,
       .desk-hr-calendar-head {
@@ -2680,6 +2667,23 @@
       -webkit-line-clamp: 3;
       -webkit-box-orient: vertical;
       overflow: hidden;
+    }
+    @media (max-width: 1360px) {
+      .desk-hr-layout,
+      .desk-hr-bulk-layout {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    @media (max-width: 640px) {
+      .desk-hr-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .desk-hr-form-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .desk-hr-form-grid .field.wide {
+        grid-column: 1 / -1;
+      }
     }
     .desk-hr-table-wrap {
       overflow: auto;
@@ -5300,6 +5304,7 @@
       gap: 6px;
     }
     .desk-day-num {
+      border: 0; padding: 0; background: transparent; font-family: inherit; cursor: pointer;
       font-size: 18px;
       font-weight: 900;
       color: #173042;
@@ -17665,7 +17670,7 @@
     .desk-attendance-btn { min-height:32px; padding:0 11px; border:1px solid #b7d2c7; border-radius:6px; background:#fff; color:#245346; font-weight:700; font-size:12px; cursor:pointer; }
     .desk-attendance-btn.primary { border-color:#0c6b4d; background:#0c6b4d; color:#fff; }
     .desk-attendance-btn:disabled { opacity:.48; cursor:not-allowed; }
-    .desk-attendance-admin { display:grid; gap:12px; }
+    .desk-attendance-admin { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
     .desk-attendance-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border:1px solid #d7e2dd; }
     .desk-attendance-summary article { padding:12px; border-right:1px solid #d7e2dd; background:#fff; }
     .desk-attendance-summary article:last-child { border-right:0; }
@@ -17763,17 +17768,15 @@
     .desk-report-activity-range { position: absolute; height: 8px; top: -2.5px; border-radius: 4px; opacity: .4; }
     #deskJournalReportCard .desk-report-duration { display: inline-block; margin-left: 6px; color: #28765e; font-size: 11px; background: #edf6f1; padding: 1px 5px; border-radius: 4px; }
 </style>
-  <link rel="stylesheet" href="./workspace.css?v=20261001-personal-tasks-polish">
+  <link rel="stylesheet" href="./workspace.css?v=20261202-menu-ux">
   <link rel="stylesheet" href="./login.css">
 <link rel="stylesheet" href="./tuition-import.css?v=20260915-payments">
-<link rel="stylesheet" href="./tuition-redesign.css?v=20261121-contact">
+<link rel="stylesheet" href="./tuition-redesign.css?v=20261202-menu-ux">
 <link rel="stylesheet" href="./tuition-groups.css?v=20261110-difficulty">
 <link rel="stylesheet" href="./mini-office.css?v=20261202-office-studio">
 <link rel="stylesheet" href="./student-rewards.css?v=20261013">
 <link rel="stylesheet" href="./subscriptions.css?v=20260925-chart">
 <link rel="stylesheet" href="./training.css?v=20260926-five">
-<link rel="stylesheet" href="./work-followup.css?v=20261013-followup">
-<link rel="stylesheet" href="./inquiries.css?v=20261003-inquiry-insights">
   <link rel="stylesheet" href="./desk-refinements.css">
 <link rel="stylesheet" href="./message-templates.css?v=20261003">
 <link rel="stylesheet" href="./payroll-settlement.css?v=20261009">
@@ -17808,17 +17811,20 @@
         <div class="brand-kicker">
           <img class="brand-logo" src="./assets/desk-portal-logo.svg" alt="데스크 포털 로고">
           <span>데스크 포털</span>
+          <button id="workspaceMenuToggle" class="workspace-menu-toggle" type="button" aria-expanded="false" aria-controls="workspaceMenu">
+            <i data-lucide="menu" aria-hidden="true"></i>업무 메뉴
+          </button>
         </div>
         <h1 class="brand-title" id="brandTitle">데스크 관리</h1>
         <p class="brand-sub" id="brandSub">근무표와 데스크 운영 기록을 한 화면에서 관리</p>
       </section>
 
+      <div id="workspaceMenu">
       <nav class="workspace-nav" aria-label="주요 업무">
         <p class="workspace-nav-label">데스크 업무</p>
           <section class="desk-subtabs">
             <button class="desk-subtab active" type="button" data-desk-tab="dailyJournal"><i data-lucide="notebook-pen" aria-hidden="true"></i><span>일일 업무일지</span></button>
-            <button class="desk-subtab" type="button" data-desk-tab="routines"><span>루틴 업무 분배</span></button><button class="desk-subtab" type="button" data-desk-tab="workFollowup"><i data-lucide="list-checks" aria-hidden="true"></i><span>업무 팔로우</span></button>
-            <button class="desk-subtab" type="button" data-desk-tab="inquiries"><i data-lucide="user-round-search" aria-hidden="true"></i><span>신규문의 관리센터</span></button>
+            <button class="desk-subtab" type="button" data-desk-tab="routines"><i data-lucide="list-checks" aria-hidden="true"></i><span>루틴 업무 분배</span></button>
             <button class="desk-subtab" type="button" data-desk-tab="responseCenter"><i data-lucide="headphones" aria-hidden="true"></i><span>응대 센터</span></button>
             <button class="desk-subtab" type="button" data-desk-tab="monthlySchedule"><i data-lucide="calendar-days" aria-hidden="true"></i><span>월별 근무표</span></button>
             <button class="desk-subtab" type="button" data-desk-tab="supplies"><i data-lucide="package-check" aria-hidden="true"></i><span>물품 관리</span></button>
@@ -17841,20 +17847,9 @@
       <details class="workspace-support">
         <summary>업무 도움말</summary>
       <div class="sidebar-section hidden" id="sidebarDailyAuxSection">
-        <section class="sidebar-card desk-daily-user-card">
-          <div class="desk-daily-user-avatar">안</div>
-          <div>
-            <h3>안정성</h3>
-            <p>업무 관리자</p>
-          </div>
-        </section>
         <section class="sidebar-card">
-          <h3>일일 업무일지</h3>
-          <ul class="bullet-list">
-            <li>상단 탭에서 근무자를 선택합니다.</li>
-            <li>업무 이슈는 Enter로 즉시 저장합니다.</li>
-            <li>보고용 미리보기에서 바로 복사합니다.</li>
-          </ul>
+          <h3 id="deskHelpTitle"></h3>
+          <p id="deskHelpText"></p>
         </section>
       </div>
 
@@ -17883,23 +17878,23 @@
           <ul class="bullet-list">
             <li>월 변경 시 `프리` 수동인정 체크는 초기화됩니다.</li>
             <li>테이블에서 `프리 인정` 체크 후 바로 재계산됩니다.</li>
-            <li>다음 달 수강료는 월 선택 옆 `다음 달 시작`에서 생성합니다.</li>
           </ul>
         </section>
       </div>
 
       </details>
       <button class="sidebar-action" id="openSettingsBtn" type="button">
-        <span class="sidebar-gear">⚙</span>
+        <span class="sidebar-gear"><i data-lucide="settings" aria-hidden="true"></i></span>
         <span>설정 센터</span>
       </button>
       <button class="sidebar-action" id="openPasswordChangeBtn" type="button" style="display:none;">
         <span class="sidebar-gear"><i data-lucide="key-round" aria-hidden="true"></i></span>
         <span>내 비밀번호 변경</span>
       </button>
+      </div>
     </aside>
 
-    <main class="main" id="mainShell">
+    <main class="main" id="mainShell" tabindex="-1">
       <section class="global-topbar"></section>
       <section class="module-tabs">
         <div class="workspace-heading"><span>반포관</span><span aria-hidden="true"> / </span><span id="workspaceCurrentPage">일일 업무일지</span></div>
@@ -18447,7 +18442,7 @@
                 <div class="desk-toolbar-left">
                   <div class="desk-month-nav">
                     <button class="desk-nav-btn" id="deskPrevMonthBtn" type="button"><i data-lucide="chevron-left"></i><span>이전 월</span></button>
-                    <input id="deskMonthInput" class="desk-month-input" type="month">
+                    <input id="deskMonthInput" class="desk-month-input" type="month" aria-label="근무표 조회 월">
                     <button class="desk-nav-btn" id="deskNextMonthBtn" type="button"><span>다음 월</span><i data-lucide="chevron-right"></i></button>
                     <button class="desk-nav-btn accent" id="deskFocusTodayBtn" type="button"><i data-lucide="refresh-cw"></i><span>오늘로 이동</span></button>
                   </div>
@@ -19106,7 +19101,7 @@
               <section class="desk-hr-toolbar">
                 <div class="desk-hr-month-nav">
                   <button class="desk-nav-btn" id="deskHrPrevMonthBtn" type="button"><i data-lucide="chevron-left"></i><span>이전 월</span></button>
-                  <input id="deskHrMonthInput" class="desk-month-input" type="month">
+                  <input id="deskHrMonthInput" aria-label="면접 일정 월" class="desk-month-input" type="month">
                   <button class="desk-nav-btn" id="deskHrNextMonthBtn" type="button"><span>다음 월</span><i data-lucide="chevron-right"></i></button>
                   <button class="desk-nav-btn accent" id="deskHrTodayBtn" type="button"><i data-lucide="calendar-check"></i><span>오늘</span></button>
                 </div>
@@ -19126,8 +19121,8 @@
                     <option value="조교 지원자">조교 지원자</option>
                     <option value="데스크 직원">데스크 직원</option>
                   </select>
-                  <input id="deskHrPlatformFilter" class="desk-inline-input" type="search" placeholder="플랫폼 검색">
-                  <input id="deskHrKeywordFilter" class="desk-inline-input" type="search" placeholder="이름, 학교, 전공 검색">
+                  <input id="deskHrPlatformFilter" aria-label="채용 플랫폼 검색" class="desk-inline-input" type="search" placeholder="플랫폼 검색">
+                  <input id="deskHrKeywordFilter" aria-label="지원자 검색" class="desk-inline-input" type="search" placeholder="이름, 학교, 전공 검색">
                 </div>
               </section>
 
@@ -19194,7 +19189,7 @@
                       </select>
                       <span class="desk-hr-muted">과목/직무/채용 단계 기준으로 추천됩니다.</span>
                     </div>
-                    <textarea id="deskHrReportPreview" class="desk-hr-report-box" readonly></textarea>
+                    <textarea id="deskHrReportPreview" aria-label="보고용 브리핑 미리보기" class="desk-hr-report-box" readonly></textarea>
                     <div class="desk-supply-copy-status" id="deskHrCopyStatus"></div>
                   </article>
                 </aside>
@@ -19209,7 +19204,7 @@
                 </div>
                 <div class="desk-hr-bulk-layout">
                   <div>
-                    <textarea id="deskHrBulkResumeInput" class="desk-hr-bulk-input" placeholder="예:&#10;과학 김지원 강사&#10;- 98년생 여&#10;- 서울대학교 물리교육과 / 교육대학원 재학&#10;- 대치동 과학학원 경력 외 3년&#10;- 설명이 차분하고 내신 경험 있음&#10;- 근무 가능 월수금 저녁&#10;&#10;수학 이민수 강사&#10;- 97년생 남&#10;- 연세대학교 수학과&#10;- 고등부 수학 경력 4년&#10;- 꼼꼼하고 테스트 제작 가능&#10;- 화목토 가능"></textarea>
+                    <textarea id="deskHrBulkResumeInput" aria-label="지원자 이력서 일괄 입력" class="desk-hr-bulk-input" placeholder="예:&#10;과학 김지원 강사&#10;- 98년생 여&#10;- 서울대학교 물리교육과 / 교육대학원 재학&#10;- 대치동 과학학원 경력 외 3년&#10;- 설명이 차분하고 내신 경험 있음&#10;- 근무 가능 월수금 저녁&#10;&#10;수학 이민수 강사&#10;- 97년생 남&#10;- 연세대학교 수학과&#10;- 고등부 수학 경력 4년&#10;- 꼼꼼하고 테스트 제작 가능&#10;- 화목토 가능"></textarea>
                     <div class="desk-hr-bulk-actions">
                       <span class="desk-hr-bulk-status" id="deskHrBulkStatus">빈 줄로 지원자를 구분합니다.</span>
                       <div class="desk-inline-actions">
@@ -19460,7 +19455,7 @@
                   <span class="desk-count-pill" id="deskHrApplicantCount">0명</span>
                 </div>
                 <div class="desk-hr-list-tools">
-                  <input id="deskHrApplicantListSearch" class="desk-inline-input desk-hr-list-search" type="search" placeholder="지원자명, 과목, 학교, 전공, 플랫폼, 메모 검색">
+                  <input id="deskHrApplicantListSearch" aria-label="지원자 목록 검색" class="desk-inline-input desk-hr-list-search" type="search" placeholder="지원자명, 과목, 학교, 전공, 플랫폼, 메모 검색">
                   <span class="desk-hr-muted"><i data-lucide="search"></i>현재 필터와 함께 적용됩니다.</span>
                 </div>
                 <div class="desk-hr-subject-tabs" id="deskHrSubjectTabs" role="tablist" aria-label="지원 과목 필터"></div>
@@ -19485,8 +19480,7 @@
             </div>
           </section>
 
-          <section class="desk-panel hidden" data-desk-panel="routines"></section><section class="desk-panel hidden" data-desk-panel="workFollowup"></section>
-          <section class="desk-panel hidden" data-desk-panel="inquiries"></section>
+          <section class="desk-panel hidden" data-desk-panel="routines"></section>
           <section class="desk-panel hidden" data-desk-panel="responseCenter">
             <div class="desk-response-shell">
               <header class="desk-response-topbar">
@@ -19495,9 +19489,8 @@
                   <p class="desk-response-sub">상황을 입력하면 바로 쓸 수 있는 대응 절차와 안내 문구를 준비합니다.</p>
                 </div>
                 <div class="desk-response-badges">
-                  <span class="desk-response-status-pill"><i data-lucide="circle"></i>가이드 동기화 정상</span>
                   <button class="desk-response-admin-btn" id="deskResponseAdminToggleBtn" type="button"><i data-lucide="layout-dashboard"></i>질문 관리</button>
-                  <span class="desk-response-count-pill"><i data-lucide="clipboard-list"></i>저장 문구 <strong id="deskResponseSavedCount">128개</strong></span>
+                  <span class="desk-response-count-pill"><i data-lucide="clipboard-list"></i>저장 문구 <strong id="deskResponseSavedCount">—</strong></span>
                 </div>
               </header>
 
@@ -19526,27 +19519,27 @@
                 </div>
               </section>
 
-              <div class="desk-response-section-title">
+              <div data-response-results class="desk-response-section-title hidden">
                 <h3>상황별 액션</h3>
                 <p>필요한 문구를 바로 복사하거나 메모에 추가하세요.</p>
               </div>
 
-              <section class="desk-response-summary">
+              <section data-response-results class="desk-response-summary hidden">
                 <div class="desk-response-summary-head">
                   <span class="desk-response-summary-icon"><i data-lucide="clipboard-check"></i></span>
                   <div>
                     <strong id="deskResponseSummaryTitle">추천 대응 요약</strong>
                     <div class="desk-response-summary-meta">
-                      <span id="deskResponseMatchedTitle">예상 상황: 시간표 미등록 등원</span>
-                      <span class="warn" id="deskResponseUrgency">긴급도: 보통</span>
-                      <span id="deskResponseConfidence">매칭 100%</span>
+                      <span id="deskResponseMatchedTitle" role="status"></span>
+                      <span class="warn" id="deskResponseUrgency"></span>
+                      <span id="deskResponseConfidence"></span>
                     </div>
                   </div>
                 </div>
                 <div class="desk-response-steps" id="deskResponseSteps"></div>
               </section>
 
-              <section class="desk-response-message-grid" id="deskResponseMessageGrid"></section>
+              <section data-response-results class="desk-response-message-grid hidden" id="deskResponseMessageGrid"></section>
 
               <section class="desk-response-frequent">
                 <div class="desk-response-frequent-title">자주 쓰는 상황</div>
@@ -19656,7 +19649,7 @@
                 </div>
                 <div class="desk-template-sort">
                   <span>정렬</span>
-                  <select id="deskTemplateSortSelect" class="desk-template-select">
+                  <select id="deskTemplateSortSelect" aria-label="문구 정렬" class="desk-template-select">
                     <option value="recent">최근 수정순</option>
                     <option value="title">제목순</option>
                     <option value="target">대상순</option>
@@ -19775,9 +19768,10 @@
               <div class="desk-attendance-status"><i data-lucide="scan-line"></i><div><strong id="deskAttendanceTodayTitle">오늘 근태를 확인하는 중입니다.</strong><span id="deskAttendanceTodayMeta">출퇴근 기록은 로그인 계정 기준으로 저장됩니다.</span></div></div>
               </div>
               <div class="journal-header-tools">
+              <button class="desk-nav-btn" id="deskJumpToMemoBtn" type="button"><i data-lucide="square-pen" aria-hidden="true"></i><span>빠른 기록으로 이동</span></button>
               <div class="desk-journal-date-nav">
                 <button class="desk-nav-btn" id="deskJournalPrevDateBtn" type="button"><i data-lucide="chevron-left"></i><span>전날</span></button>
-                <input id="deskJournalDateInput" class="desk-month-input" type="date">
+                <input id="deskJournalDateInput" class="desk-month-input" type="date" aria-label="업무일지 날짜">
                 <button class="desk-nav-btn" id="deskJournalNextDateBtn" type="button"><span>다음날</span><i data-lucide="chevron-right"></i></button>
                 <button class="desk-nav-btn accent" id="deskJournalTodayBtn" type="button"><i data-lucide="calendar-check" aria-hidden="true"></i>오늘</button>
               </div>
@@ -21015,7 +21009,7 @@
   </div>
 
   <script src="./student-gender-icons.js"></script>
-<script defer src="./payroll-controls.js"></script>
+<script defer src="./payroll-controls.js?v=20261202-menu-ux"></script>
 <script>
     var DESK_CLOUD_API_BASE = "https://desk-portal-api-furtzykzmq-du.a.run.app";
     var DESK_FIREBASE_CONFIG = {
@@ -22285,7 +22279,7 @@
         }
       };
       var config = configMap[state.activeModule] || configMap.expense;
-      var pageNames = { routines:"루틴 업무 분배", workFollowup: "업무 팔로우", inquiries: "신규문의 관리센터", dailyJournal: "일일 업무일지", responseCenter: "응대 센터", monthlySchedule: "월별 근무표", supplies: "물품 관리", recruiting: "인사 관리", messageTemplates: "메시지 템플릿" };
+      var pageNames = { routines:"루틴 업무 분배", dailyJournal: "일일 업무일지", responseCenter: "응대 센터", monthlySchedule: "월별 근무표", supplies: "물품 관리", recruiting: "인사 관리", messageTemplates: "메시지 템플릿" };
       var currentPage = document.getElementById("workspaceCurrentPage");
       if (currentPage) currentPage.textContent = state.activeModule === "expense" ? (pageNames[state.desk.activeTab] || config.title) : config.title;
       Array.prototype.forEach.call(deskTabEls, function(btn) {
@@ -22301,8 +22295,24 @@
       var isDailyJournal = state.activeModule === "expense" && state.desk.activeTab === "dailyJournal";
       document.body.classList.toggle("desk-daily-journal-mode", isDailyJournal);
       if (sidebarDeskSectionEl) sidebarDeskSectionEl.classList.toggle("hidden", state.activeModule !== "expense");
-      if (sidebarDailyAuxSectionEl) sidebarDailyAuxSectionEl.classList.add("hidden");
-      if (sidebarPayrollSectionEl) sidebarPayrollSectionEl.classList.toggle("hidden", state.activeModule === "expense");
+      var deskHelp = {
+        dailyJournal: "근무자를 선택한 뒤 업무를 기록하세요. 보고 복사 탭에서 해당 근무자의 일일 보고를 확인할 수 있습니다.",
+        routines: "오늘의 업무에서 책임·보조 근무자를 지정하고, 반복할 업무는 루틴 보관함에서 관리하세요.",
+        responseCenter: "문의 상황에 맞는 안내 문구를 찾고, 필요한 문구를 복사해 응대하세요.",
+        monthlySchedule: "달력에서 날짜를 선택하면 그날의 근무자와 근무 시간을 확인할 수 있습니다.",
+        supplies: "재고 상태를 ‘보충 필요’로 선택해 부족한 소모품을 찾고, 구매 요청에서 관별 수량을 선택하세요.",
+        recruiting: "면접 날짜를 선택해 일일 브리핑을 복사하거나, 지원자를 선택해 개인별 보고를 준비하세요.",
+        messageTemplates: "이름을 입력하고 문구를 선택하면 완성된 메시지에서 치환된 내용을 확인하고 복사할 수 있습니다.",
+        tuition: "수납 원장은 납부일 기준으로 확인하고, 월별 수납 엑셀에서 학생별 대조표를 함께 확인하세요."
+      };
+      var helpKey = state.activeModule === "expense" ? state.desk.activeTab : state.activeModule;
+      var help = deskHelp[helpKey];
+      if (sidebarDailyAuxSectionEl) {
+        sidebarDailyAuxSectionEl.classList.toggle("hidden", !help);
+        document.getElementById("deskHelpTitle").textContent = pageNames[helpKey] || config.title;
+        document.getElementById("deskHelpText").textContent = help || "";
+      }
+      if (sidebarPayrollSectionEl) sidebarPayrollSectionEl.classList.toggle("hidden", state.activeModule !== "teacher");
       if (deskWorkerDateLabelEl) deskWorkerDateLabelEl.textContent = formatDeskTodayLabel_();
     }
 
@@ -24088,7 +24098,9 @@
       if (!deskSupplyInventoryBodyEl) return;
       var visibleItems = getDeskVisibleSupplyItems_();
       if (!visibleItems.length) {
-        deskSupplyInventoryBodyEl.innerHTML = '<tr><td colspan="5">검색 조건에 맞는 소모품이 없습니다.</td></tr>';
+        deskSupplyInventoryBodyEl.innerHTML = (state.desk.supplies.consumables || []).length
+          ? '<tr><td colspan="5">검색 조건에 맞는 소모품이 없습니다. <button class="desk-ghost-btn" type="button" data-supply-reset-filters>필터 초기화</button></td></tr>'
+          : '<tr><td colspan="5">등록된 소모품이 없습니다. 아래에서 첫 품목을 추가하세요.</td></tr>';
       } else {
         deskSupplyInventoryBodyEl.innerHTML = visibleItems.map(function(item) {
           var status = getDeskSupplyItemStatus_(item);
@@ -25303,7 +25315,8 @@
         if (String(dateKey).slice(0, 7) !== monthKey) classes.push("outside");
         if (dateKey === todayKey) classes.push("today");
         if (dateKey === selectedKey) classes.push("selected");
-        cells.push('<button class="' + classes.join(" ") + '" type="button" data-desk-hr-date="' + escapeHtml(dateKey) + '">' +
+        cells.push('<button class="' + classes.join(" ") + '" type="button" data-desk-hr-date="' + escapeHtml(dateKey) + '" aria-pressed="' + (dateKey === selectedKey) + '"' +
+          (dateKey === todayKey ? ' aria-current="date"' : '') + ' title="' + escapeHtml(formatDeskDateLabel_(dateKey)) + '">' +
           '<span class="desk-hr-day-top"><span>' + date.getDate() + '</span>' +
           (items.length ? '<span class="desk-hr-day-count">' + items.length + '건</span>' : '') + '</span>' +
           '<span class="desk-hr-event-list">' + items.slice(0, 3).map(function(item) {
@@ -27164,17 +27177,6 @@
       };
     }
 
-    function renderDeskResponseSummaryLoading_() {
-      if (deskResponseSummaryTitleEl) deskResponseSummaryTitleEl.textContent = "대응을 찾는 중입니다";
-      if (deskResponseMatchedTitleEl) deskResponseMatchedTitleEl.textContent = "입력한 상황과 저장된 가이드를 비교하고 있어요.";
-      if (deskResponseUrgencyEl) deskResponseUrgencyEl.textContent = "잠시만 기다려 주세요.";
-      if (deskResponseConfidenceEl) deskResponseConfidenceEl.textContent = "분석 중";
-      if (deskResponseStepsEl) {
-        deskResponseStepsEl.className = "desk-response-steps is-loading";
-        deskResponseStepsEl.innerHTML = '<div class="desk-response-piano-dots" aria-label="대응 찾는 중"><i></i><i></i><i></i></div>';
-      }
-    }
-
     function getDeskResponseTargetIcon_(target) {
       if (target === "강사") return "user-round-cog";
       if (target === "내부 업무") return "settings-2";
@@ -27867,6 +27869,9 @@
       var match = matchDeskResponseGuide_(situationText);
       var guide = match.guide || getDeskResponseGuides_()[0];
       var hasQuery = !!normalizeDeskResponseText_(situationText);
+      document.querySelectorAll("[data-response-results]").forEach(function(section) {
+        section.classList.toggle("hidden", !hasQuery);
+      });
       var isNoMatch = hasQuery && !match.confidence;
       var panel = document.querySelector('[data-desk-panel="responseCenter"] .desk-response-shell');
       if (panel) {
@@ -27911,19 +27916,14 @@
     }
 
     function runDeskResponseSearch_() {
-      var panel = document.querySelector('[data-desk-panel="responseCenter"] .desk-response-shell');
-      state.desk.responseCenter.situationText = (deskResponseSituationInputEl && !isDeskResponseExampleVisible_()) ? String(deskResponseSituationInputEl.value || "") : "";
-      if (panel) {
-        panel.classList.remove("is-low-match");
-        panel.classList.add("is-thinking");
+      var query = deskResponseSituationInputEl && !isDeskResponseExampleVisible_() ? deskResponseSituationInputEl.value : "";
+      state.desk.responseCenter.situationText = query;
+      if (normalizeDeskResponseText_(query)) {
+        recordDeskResponseQuestionLog_(query, matchDeskResponseGuide_(query));
+      } else if (deskResponseSituationInputEl) {
+        deskResponseSituationInputEl.focus();
       }
-      renderDeskResponseSummaryLoading_();
-      window.clearTimeout(state.desk.responseCenter.thinkingTimer);
-      state.desk.responseCenter.thinkingTimer = window.setTimeout(function() {
-        if (panel) panel.classList.remove("is-thinking");
-        recordDeskResponseQuestionLog_(state.desk.responseCenter.situationText, matchDeskResponseGuide_(state.desk.responseCenter.situationText));
-        renderDeskResponseCenter_();
-      }, 900);
+      renderDeskResponseCenter_();
     }
 
     function renderDeskMessageTemplates_() {
@@ -27948,7 +27948,9 @@
       if (deskTemplateSortSelectEl) deskTemplateSortSelectEl.value = current.sortOrder || "recent";
       if (deskTemplateTargetFilterEl) {
         Array.prototype.forEach.call(deskTemplateTargetFilterEl.querySelectorAll("[data-desk-template-target]"), function(btn) {
-          btn.classList.toggle("active", (btn.getAttribute("data-desk-template-target") || "전체") === current.targetFilter);
+          var selected = (btn.getAttribute("data-desk-template-target") || "전체") === current.targetFilter;
+          btn.classList.toggle("active", selected);
+          btn.setAttribute("aria-pressed", String(selected));
         });
       }
       if (deskTemplateTagListEl) {
@@ -27968,8 +27970,9 @@
           '<dl><dt>대상</dt><dd>' + escapeHtml(selectedTag.target) + '</dd><dt>설명</dt><dd>' + escapeHtml(selectedTag.description || "-") + '</dd><dt>기본 절차</dt><dd>' + escapeHtml(selectedTag.procedure || "-") + '</dd></dl>' +
           '<button type="button" data-desk-template-view-procedure="' + escapeHtml(selectedTag.id) + '">절차 보기 <i data-lucide="external-link"></i></button>';
       }
-      if (deskTemplateListTitleEl) deskTemplateListTitleEl.textContent = current.searchKeyword ? '전체 태그 검색 결과' : (selectedTag ? selectedTag.label : "메시지") + " 문구";
-      if (deskTemplateListSubEl) deskTemplateListSubEl.textContent = (selectedTag ? selectedTag.target : "전체") + " 대상 · " + filtered.length + "개 문구";
+      var searching = Boolean((current.searchKeyword || '').trim());
+      if (deskTemplateListTitleEl) deskTemplateListTitleEl.textContent = searching ? '전체 태그 검색 결과' : (selectedTag ? selectedTag.label : "메시지") + " 문구";
+      if (deskTemplateListSubEl) deskTemplateListSubEl.textContent = (searching ? (current.targetFilter || "전체") : (selectedTag ? selectedTag.target : "전체")) + " 대상 · " + filtered.length + "개 문구";
       if (deskTemplateTagSelectEl && !current.editorDirty) {
         deskTemplateTagSelectEl.innerHTML = tags.map(function(tag) {
           return '<option value="' + escapeHtml(tag.id) + '">' + escapeHtml(tag.label) + '</option>';
@@ -27987,7 +27990,7 @@
         deskTemplateMessageListEl.innerHTML = '<div class="desk-template-empty">조건에 맞는 메시지 문구가 없습니다.</div>';
         return;
       }
-      var visibleItems = filtered.slice(0, DESK_MESSAGE_TEMPLATE_RENDER_LIMIT);
+      var visibleItems = filtered.slice(0, state.desk.messageTemplates.listLimit || DESK_MESSAGE_TEMPLATE_RENDER_LIMIT);
       var selectedId = state.desk.messageTemplates.selectedTemplateId;
       if (selectedId && !visibleItems.some(function(item) { return item.id === selectedId; })) {
         var selectedItem = filtered.filter(function(item) { return item.id === selectedId; })[0];
@@ -28009,7 +28012,7 @@
         '</article>';
       }).join("") +
         (filtered.length > visibleItems.length
-          ? '<div class="desk-template-empty compact">상위 ' + escapeHtml(String(visibleItems.length)) + '개 문구만 표시 중입니다. 검색어나 태그를 선택하면 더 빠르게 찾을 수 있습니다.</div>'
+          ? '<div class="desk-template-empty compact">전체 ' + filtered.length + '개 중 ' + visibleItems.length + '개 표시 <button type="button" class="desk-template-secondary-btn" data-template-show-more>문구 더 보기</button></div>'
           : "");
     }
 
@@ -28069,8 +28072,6 @@
       if (state.desk.activeTab === "dailyJournal") renderDeskDailyJournal_();
       if (state.desk.activeTab === "recruiting") renderDeskRecruiting_();
       if (state.desk.activeTab === "routines" && window.renderDeskRoutines_) window.renderDeskRoutines_();
-      if (state.desk.activeTab === "workFollowup" && window.renderDeskWorkFollowup_) window.renderDeskWorkFollowup_();
-      if (state.desk.activeTab === "inquiries" && window.renderDeskInquiries_) window.renderDeskInquiries_();
       if (state.desk.activeTab === "responseCenter") renderDeskResponseCenter_();
       if (state.desk.activeTab === "messageTemplates") renderDeskMessageTemplates_();
       renderDeskLiveFeed_();
@@ -28546,7 +28547,7 @@
               (isSelectedCell ? ' selected' : '') +
               '" data-desk-date="' + escapeHtml(cell.date) + '">' +
               '<div class="desk-day-head">' +
-                '<div class="desk-day-num">' + escapeHtml(dayTitle) + (isTodayCell ? '<span class="desk-day-today-label">오늘</span>' : '') + '</div>' +
+                '<button type="button" class="desk-day-num" data-desk-day-select="' + escapeHtml(cell.date) + '" aria-label="' + escapeHtml(cell.date) + ' 근무표 선택" aria-pressed="' + isSelectedCell + '">' + escapeHtml(dayTitle) + (isTodayCell ? '<span class="desk-day-today-label">오늘</span>' : '') + '</button>' +
                 '<div class="desk-day-head-tools"><button type="button" class="desk-day-copy" data-desk-day-copy="' + escapeHtml(cell.date) + '" data-copy-hide-manager="' + (hideManager ? 'true' : 'false') + '" aria-label="' + escapeHtml(cell.date) + ' 근무표 이미지 복사" title="이 날짜 근무표 이미지 복사"><i data-lucide="clipboard"></i></button><span class="desk-day-count">' + dayItems.length + '건</span></div>' +
               '</div>' +
               '<div class="desk-day-shifts">' +
@@ -28591,9 +28592,9 @@
               '</div>' +
               '<div class="desk-calendar-week-head-actions">' +
                 renderDeskWeekSummaryTrigger_(week + 1, weekSummary, weekSummaryKey) +
-                (weekShiftCount ? '<button type="button" class="desk-week-delete-btn" data-desk-week-delete="' + escapeHtml(weekSummaryKey) + '"><i data-lucide="trash-2"></i><span>이 주 전체 삭제</span></button>' : '') +
+                (weekShiftCount && canManageDeskSchedule_() ? '<button type="button" class="desk-week-delete-btn" data-desk-week-delete="' + escapeHtml(weekSummaryKey) + '"><i data-lucide="trash-2"></i><span>이 주 전체 삭제</span></button>' : '') +
                 '<button type="button" class="desk-manager-toggle" data-desk-manager-toggle="' + escapeHtml(weekSummaryKey) + '" aria-pressed="' + (!!(state.desk.hiddenManagerWeeks || {})[weekSummaryKey]) + '" title="홍성우 부원장 일정 표시 전환 · 저장된 일정은 유지됩니다"><i data-lucide="' + ((state.desk.hiddenManagerWeeks || {})[weekSummaryKey] ? 'eye' : 'eye-off') + '"></i><span>' + ((state.desk.hiddenManagerWeeks || {})[weekSummaryKey] ? '관리자 표시' : '관리자 숨기기') + '</span></button>' +
-                '<button type="button" class="desk-week-collapse-btn" data-desk-week-toggle="' + escapeHtml(weekSummaryKey) + '">' + (isCollapsed ? '펼치기' : '접기') + '</button>' +
+                '<button type="button" class="desk-week-collapse-btn" aria-label="' + (week + 1) + '주차 ' + (isCollapsed ? '펼치기' : '접기') + '" aria-expanded="' + !isCollapsed + '" data-desk-week-toggle="' + escapeHtml(weekSummaryKey) + '">' + (isCollapsed ? '펼치기' : '접기') + '</button>' +
               '</div>' +
             '</div>' +
             (isCollapsed ? '' : '<div class="desk-calendar-week-row">' + weekCellHtml.join("") + '</div>') +
@@ -36612,10 +36613,30 @@
     }
 
     function bindEvents() {
+      var menuToggle = document.getElementById("workspaceMenuToggle");
+      var workspaceMenu = document.getElementById("workspaceMenu");
+      function setMenuExpanded(expanded) {
+        menuToggle.setAttribute("aria-expanded", String(expanded));
+        workspaceMenu.classList.toggle("expanded", expanded);
+      }
+      menuToggle.addEventListener("click", function() {
+        setMenuExpanded(menuToggle.getAttribute("aria-expanded") !== "true");
+      });
+      workspaceMenu.addEventListener("keydown", function(event) {
+        if (event.key === "Escape" && menuToggle.offsetWidth && !event.defaultPrevented) {
+          setMenuExpanded(false);
+          menuToggle.focus();
+        }
+      });
+      function enterWorkspace() {
+        if (!menuToggle.offsetWidth) return;
+        setMenuExpanded(false);
+        mainShellEl.focus();
+      }
       Array.prototype.forEach.call(moduleTabEls, function(btn) {
         btn.addEventListener("click", function() {
           var nextModule = btn.dataset.module || "tuition";
-          if (nextModule === state.activeModule) return;
+          if (nextModule === state.activeModule) { enterWorkspace(); return; }
           if (nextModule === "teacher") {
             if (!canManageTeacherPayroll_()) {
               showClientMessage("강사 시수 정산 권한이 없습니다.");
@@ -36624,22 +36645,25 @@
             requestPrivilegedAccess_("강사 시수 정산", function() {
               state.activeModule = "teacher";
               renderModuleLayout();
+              enterWorkspace();
               ensurePayrollLoaded_();
             });
             return;
           }
           state.activeModule = nextModule;
           renderModuleLayout();
+          enterWorkspace();
         });
       });
 
       Array.prototype.forEach.call(deskTabEls, function(btn) {
         btn.addEventListener("click", function() {
           var nextTab = btn.getAttribute("data-desk-tab") || "monthlySchedule";
-          if (nextTab === state.desk.activeTab && state.activeModule === "expense") return;
+          if (nextTab === state.desk.activeTab && state.activeModule === "expense") { enterWorkspace(); return; }
           state.desk.activeTab = nextTab;
           state.activeModule = "expense";
           renderModuleLayout();
+          enterWorkspace();
         });
       });
 
@@ -36672,7 +36696,8 @@
       if (deskResponseResetBtnEl) {
         deskResponseResetBtnEl.addEventListener("click", function() {
           state.desk.responseCenter.situationText = "";
-          setDeskResponseInputDisplay_(true);
+          renderDeskResponseCenter_();
+          deskResponseSituationInputEl.focus();
         });
       }
       if (deskResponseFindBtnEl) {
@@ -36804,6 +36829,7 @@
       if (deskTemplateSearchInputEl) {
         deskTemplateSearchInputEl.addEventListener("input", function() {
           state.desk.messageTemplates.searchKeyword = String(deskTemplateSearchInputEl.value || "");
+          state.desk.messageTemplates.listLimit = DESK_MESSAGE_TEMPLATE_RENDER_LIMIT;
           renderDeskMessageTemplates_();
         });
       }
@@ -36812,12 +36838,14 @@
           var btn = event.target.closest("[data-desk-template-target]");
           if (!btn) return;
           state.desk.messageTemplates.targetFilter = btn.getAttribute("data-desk-template-target") || "전체";
+          state.desk.messageTemplates.listLimit = DESK_MESSAGE_TEMPLATE_RENDER_LIMIT;
           renderDeskMessageTemplates_();
         });
       }
       if (deskTemplateSortSelectEl) {
         deskTemplateSortSelectEl.addEventListener("change", function() {
           state.desk.messageTemplates.sortOrder = deskTemplateSortSelectEl.value || "recent";
+          state.desk.messageTemplates.listLimit = DESK_MESSAGE_TEMPLATE_RENDER_LIMIT;
           renderDeskMessageTemplates_();
         });
       }
@@ -36846,6 +36874,7 @@
           var row = event.target.closest("[data-desk-template-tag]");
           if (!row) return;
           state.desk.messageTemplates.selectedTagId = row.getAttribute("data-desk-template-tag") || "";
+          state.desk.messageTemplates.listLimit = DESK_MESSAGE_TEMPLATE_RENDER_LIMIT;
           var first = getFilteredDeskMessageTemplates_()[0];
           state.desk.messageTemplates.selectedTemplateId = first ? first.id : "";
           renderDeskMessageTemplates_();
@@ -36853,6 +36882,17 @@
       }
       if (deskTemplateMessageListEl) {
         deskTemplateMessageListEl.addEventListener("click", function(event) {
+          if (event.target.closest("[data-template-show-more]")) {
+            var current = state.desk.messageTemplates;
+            var filtered = getFilteredDeskMessageTemplates_();
+            var previousLimit = current.listLimit || DESK_MESSAGE_TEMPLATE_RENDER_LIMIT;
+            current.listLimit = previousLimit + DESK_MESSAGE_TEMPLATE_RENDER_LIMIT;
+            renderDeskMessageTemplateList_(filtered);
+            refreshLucideIcons_();
+            var next = deskTemplateMessageListEl.querySelectorAll("[data-desk-template-open-message]")[previousLimit];
+            if (next) next.focus();
+            return;
+          }
           var copyBtn = event.target.closest("[data-desk-template-copy-message]");
           if (copyBtn) {
             var copyItem = findDeskMessageTemplate_(copyBtn.getAttribute("data-desk-template-copy-message") || "");
@@ -36956,6 +36996,16 @@
 
       if (deskSupplyInventoryBodyEl) {
         deskSupplyInventoryBodyEl.addEventListener("click", function(event) {
+          if (event.target.closest("[data-supply-reset-filters]")) {
+            Object.assign(state.desk.supplies, { searchText: "", tagSearch: "", stockFilter: "전체", favoriteOnly: false });
+            deskSupplySearchEl.value = "";
+            deskSupplyTagSearchEl.value = "";
+            deskSupplyStatusFilterEl.value = "전체";
+            deskSupplyFavoriteFilterEl.setAttribute("aria-pressed", "false");
+            renderDeskSupplyInventory_();
+            deskSupplySearchEl.focus();
+            return;
+          }
           var favoriteBtn = event.target.closest("[data-desk-supply-favorite]");
           if (favoriteBtn) {
             toggleDeskSupplyFavorite_(favoriteBtn.getAttribute("data-desk-supply-favorite") || "");
@@ -37271,6 +37321,8 @@
           state.desk.recruiting.currentMonth = state.desk.recruiting.selectedDateKey.slice(0, 7);
           state.desk.recruiting.selectedApplicantId = "";
           renderDeskRecruiting_();
+          var selectedDateButton = deskHrCalendarGridEl.querySelector('[aria-pressed="true"]');
+          if (selectedDateButton) selectedDateButton.focus({ preventScroll: true });
         });
       }
       if (deskHrSelectedDateListEl) {
@@ -37655,9 +37707,14 @@
           }
           var dayCell = event.target.closest("[data-desk-date]");
           if (dayCell) {
+            var focusDay = event.target.closest("[data-desk-day-select]");
             state.desk.selectedDateKey = dayCell.getAttribute("data-desk-date") || state.desk.selectedDateKey;
             state.desk.selectedShiftId = "";
             renderDeskMonthlySchedule_();
+            if (focusDay) {
+              var selectedDay = deskCalendarGridEl.querySelector("[data-desk-day-select][aria-pressed=true]");
+              if (selectedDay) selectedDay.focus({ preventScroll: true });
+            }
           }
         });
       }
@@ -38453,6 +38510,13 @@
         state.desk.daily.memoTypeSettingsOpen = false;
         renderDeskMemoTypes_();
         if (deskMemoTypeSettingsBtnEl) deskMemoTypeSettingsBtnEl.focus();
+      });
+      document.getElementById("deskJumpToMemoBtn").addEventListener("click", function() {
+        var target = deskJournalMemoInputEl.disabled ? deskJournalWorkerTabsEl.querySelector("button.active, button") : deskJournalMemoInputEl;
+        if (target) {
+          target.scrollIntoView({ block: "center" });
+          target.focus({ preventScroll: true });
+        }
       });
       if (deskJournalMemoInputEl) {
         deskJournalMemoInputEl.addEventListener("input", function() {
@@ -44079,6 +44143,7 @@ window.SeduHubAdapter={
         if(btn.dataset.settingsTab==="profile") btn.style.display=canEditPayrollRates_()?"":"none";
         var on = (btn.getAttribute("data-settings-tab") || "") === state.settingsTab;
         btn.classList.toggle("active", on);
+        btn.setAttribute("aria-pressed", String(on));
       });
       document.getElementById("settingsSectionProfile").classList.toggle("active", state.settingsTab === "profile");
       document.getElementById("settingsSectionSuspicion").classList.toggle("active", state.settingsTab === "suspicion");
@@ -46419,7 +46484,7 @@ window.SeduHubAdapter={
 <script src="./payment-link-parser.js?v=20261121-due-month"></script>
 <script src="./payment-link-upload.js?v=20261121-due-month"></script>
 <script src="./tuition-blacklist.js?v=20261121-contact"></script>
-<script src="./tuition-redesign.js?v=20261121-contact"></script>
+<script src="./tuition-redesign.js?v=20261202-menu-ux"></script>
 <link rel="stylesheet" href="./tuition-sales.css?v=20261104-3">
 <script src="./tuition-sales.js?v=20261104-3"></script>
 <script src="./tuition-groups.js?v=20261104-grade"></script>
@@ -46459,10 +46524,7 @@ DeskMiniOffice.init({
 <script type="module" src="hub-start.mjs?v=20261023-background"></script>
 <script src="./training.js?v=20260926-five"></script>
 <script src="./training-hr.js?v=20260925"></script>
-<script src="./inquiry-analytics.js?v=20261003-inquiry-insights"></script>
-<script src="./work-followup.js?v=20261013-followup"></script>
-<script src="./inquiries.js?v=20261003-inquiry-insights"></script>
 <script src="./payroll-settlement.js?v=20261009"></script>
 <script src="./payroll-export.js?v=20261009"></script>
-<link rel="stylesheet" href="./routine-distribution.css?v=20261024-routine-board-actor"><script src="./routine-distribution.js?v=20261025-routine-bulk-status"></script></body>
+<link rel="stylesheet" href="./routine-distribution.css?v=20261024-routine-board-actor"><script src="./routine-distribution.js?v=20261202-menu-ux"></script></body>
 </html>

@@ -127,6 +127,16 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright"),
     await page.locator(".rd-task").first().waitFor();
     assert.equal(await page.locator(".rd-task").count(), 4);
     const originalDay = await page.evaluate(() => structuredClone(routineFixture.day));
+    await page.evaluate(() => { routineFixture.day.items.task0.status = 'excluded'; });
+    await page.locator('.rd [data-reload]').click();
+    await page.locator('.rd-summary progress[max="3"]').waitFor();
+    assert.match(await page.locator('.rd-summary').innerText(), /오늘 제외 1건/);
+    await page.locator('.rd-summary [data-filter=unassigned]').click();
+    assert.equal(await page.locator('.rd-task[data-id=task0]').count(), 0);
+    await page.evaluate(day => { routineFixture.day = day; }, originalDay);
+    await page.locator('.rd [data-reload]').click();
+    await page.locator('.rd-summary progress[max="4"]').waitFor();
+    await page.locator('.rd-searchbar [data-reset]').click();
     await page.locator('[data-tab=board]').click();
     await page.locator('.rd-board-pool [data-board-pick]').first().waitFor();
     assert.equal(await page.locator('.rd-board-pool [data-board-pick]').count(),4);
@@ -291,7 +301,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright"),
     await page.locator('[data-bulk=delete]').click();
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => routineFixture.templates.length), 4);
-    await page.locator('[data-clear-selection]').click();
+    await page.locator('.rd [data-clear-selection]').click();
     // Deletion requires confirmation; cancellation/Escape never mutate data.
     await page.locator('[data-delete=task1]').click();
     await page.getByText('기존 날짜별 배정·완료 이력은 그대로 유지됩니다.', {exact:true}).waitFor();

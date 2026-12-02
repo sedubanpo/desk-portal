@@ -167,8 +167,10 @@
       input.hidden = tab === "library";
       const all = items();
       const completed = all.filter(t => t.status === "done").length;
-      const unassigned = all.filter(t => !t.responsible || !t.assistant).length;
-      const stats = `<div class="rd-summary"><div><strong>${completed}<span> / ${all.length}</span></strong><span>업무 완료</span></div><div class="rd-completion"><progress value="${completed}" max="${all.length || 1}" aria-label="전체 업무 완료 현황"></progress><span>${all.length ? Math.round(completed / all.length * 100) : 0}% 완료 · ${all.filter(t => t.status === "doing").length}건 진행 중</span></div><button data-filter="unassigned">담당 배정 필요 <b>${unassigned}</b><small>책임 ${all.filter(t => !t.responsible).length} · 보조 ${all.filter(t => !t.assistant).length}</small></button></div>`;
+      const scheduled = all.filter(t => t.status !== "excluded");
+      const needsAssignment = t => t.status !== "excluded" && (!t.responsible || !t.assistant);
+      const unassigned = all.filter(needsAssignment).length;
+      const stats = `<div class="rd-summary"><div><strong>${completed}<span> / ${scheduled.length}</span></strong><span>업무 완료</span></div><div class="rd-completion"><progress value="${completed}" max="${scheduled.length || 1}" aria-label="전체 업무 완료 현황"></progress><span>${scheduled.length ? Math.round(completed / scheduled.length * 100) : 0}% 완료 · ${scheduled.filter(t => t.status === "doing").length}건 진행 중${all.length > scheduled.length ? ` · 오늘 제외 ${all.length - scheduled.length}건` : ""}</span></div><button data-filter="unassigned">담당 배정 필요 <b>${unassigned}</b><small>책임 ${scheduled.filter(t => !t.responsible).length} · 보조 ${scheduled.filter(t => !t.assistant).length}</small></button></div>`;
       if (tab === "library") {
         const library = data.templates.filter(matches).filter(t => libraryState === "all" || (libraryState === "active" ? t.active : !t.active));
         const selectable = library.filter(canEdit);
@@ -203,7 +205,7 @@
             filter === "mine"
               ? [t.responsible, t.assistant].includes(uid)
               : filter === "unassigned"
-                ? !t.responsible || !t.assistant
+                ? needsAssignment(t)
                 : filter === "done"
                   ? t.status === "done"
                   : true,

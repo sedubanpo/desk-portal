@@ -36,9 +36,43 @@
     var subject=document.getElementById('subjectSelect');subject.hidden=true;
     var buttons=document.createElement('div');buttons.className='payroll-subject-buttons';buttons.setAttribute('role','group');buttons.setAttribute('aria-label','과목군 · 선택한 과목을 다시 누르면 전체');subject.after(buttons);
     var glyphs=['<path d="M3 4h7l2 2 2-2h7v16h-7l-2 2-2-2H3zM12 6v16"/>','<path d="M3 5h12M9 3v2M5 5c0 6 5 10 9 11M13 5c0 6-5 10-10 12M14 21l4-10 4 10M16 17h4"/>','<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8M8 11h2m4 0h2m-8 4h2m4 0h2m-8 4h2m4 0h2"/>','<path d="M9 3h6M10 3v7L4 20q0 1 2 1h12q2 0 2-1l-6-10V3M7 15h10"/>','<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>'];
-    ['국어','영어','수학','과학','사회'].forEach(function(name,i){var b=document.createElement('button');b.type='button';b.dataset.subject=name;b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+glyphs[i]+'</svg>'+name;b.onclick=function(){subject.value=subject.value===name?'':name;subject.dispatchEvent(new Event('change',{bubbles:true}));syncSubjects();syncs.forEach(function(f){f();});};buttons.append(b);});
-    function syncSubjects(){Array.from(buttons.children).forEach(function(b){b.setAttribute('aria-pressed',String(subject.value===b.dataset.subject));b.title=subject.value===b.dataset.subject?'다시 눌러 전체 과목 보기':b.dataset.subject;});}
-    new MutationObserver(syncSubjects).observe(subject,{childList:true,subtree:true,attributes:true});subject.addEventListener('change',syncSubjects);syncSubjects();
+    var subjectIcons = new Map(['국어','영어','수학','과학','사회'].map(function(name, i) { return [name, glyphs[i]]; }));
+    var renderedSubjects = '';
+    function syncSubjects() {
+      var options = Array.from(subject.options);
+      var signature = JSON.stringify(options.map(function(o) { return [o.value, o.text, o.disabled]; }));
+      if (signature !== renderedSubjects) {
+        renderedSubjects = signature;
+        buttons.replaceChildren();
+        options.forEach(function(option) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.dataset.subject = option.value;
+          var glyph = subjectIcons.get(option.value);
+          if (glyph) b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+glyph+'</svg>';
+          b.append(option.text);
+          b.disabled = option.disabled;
+          buttons.append(b);
+        });
+      }
+      Array.from(buttons.children).forEach(function(b) {
+        var selected = b.dataset.subject === subject.value;
+        b.setAttribute('aria-pressed', String(selected));
+        b.title = selected && subject.value ? '다시 눌러 전체 과목 보기' : b.textContent;
+      });
+    }
+    buttons.addEventListener('click', function(event) {
+      var b = event.target.closest('button[data-subject]');
+      if (!b || subject.disabled) return;
+      var next = b.dataset.subject === subject.value ? '' : b.dataset.subject;
+      if (next === subject.value) return;
+      subject.value = next;
+      subject.dispatchEvent(new Event('change', {bubbles:true}));
+      syncs.forEach(function(sync) { sync(); });
+    });
+    new MutationObserver(syncSubjects).observe(subject,{childList:true,subtree:true,attributes:true});
+    subject.addEventListener('change',syncSubjects);
+    syncSubjects();
 
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();

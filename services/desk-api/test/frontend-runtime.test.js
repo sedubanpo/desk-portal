@@ -755,22 +755,34 @@ test('tuition status groups put unguided first and order dates within each group
 });
 
 
+test('low-use desk menus are absent from navigation and initial asset requests', async () => {
+  const html = await readFile(frontendPath, 'utf8');
+  const nav = html.match(/<nav class="workspace-nav"[^>]*>([\s\S]*?)<\/nav>/)[1];
+  assert.doesNotMatch(nav, /업무 팔로우|신규문의 관리센터|data-desk-tab="(?:workFollowup|inquiries)"/);
+  assert.doesNotMatch(html, /(?:src|href)="\.\/(?:work-followup|inquiries|inquiry-analytics)\.(?:css|js)/);
+  for (const page of ['dailyJournal', 'responseCenter', 'routines']) {
+    assert.ok(nav.includes('data-desk-tab="' + page + '"'));
+  }
+});
+
 test('desk navigation returns from settlement even when the remembered desk tab matches', async () => {
   const source = await readFile(frontendPath, 'utf8');
   const marker = source.lastIndexOf('Array.prototype.forEach.call(deskTabEls, function(btn)');
   const start = source.indexOf('function()', marker);
   const handler = extractFunctionAt(source, start);
-  let renders = 0;
+  let renders = 0, workspaceEntries = 0;
   const state = { activeModule: 'tuition', desk: { activeTab: 'dailyJournal' } };
   const click = vm.runInNewContext(`(${handler})`, {
     state, btn: { getAttribute: () => 'dailyJournal' },
-    renderModuleLayout: () => { renders += 1; }
+    renderModuleLayout: () => { renders += 1; },
+    enterWorkspace: () => { workspaceEntries += 1; }
   });
   click();
   assert.equal(state.activeModule, 'expense');
   assert.equal(state.desk.activeTab, 'dailyJournal');
   assert.equal(renders, 1);
   click();
+  assert.equal(workspaceEntries, 2, 'choosing the current page also closes mobile navigation');
   assert.equal(renders, 1, 'already selected desk workflow should not re-render');
 });
 

@@ -27,11 +27,10 @@
     }).join('');
   }).join('');
   var filterAnchor = document.createElement('div'); filterAnchor.className = 'tr-filter-anchor';
-  filterAnchor.innerHTML = button('☷ 상세 필터', 'id="tuitionDetailFilterBtn" aria-expanded="false" aria-controls="tuitionDetailFilter"') +
+  filterAnchor.innerHTML = button('상세 필터', 'id="tuitionDetailFilterBtn" aria-expanded="false" aria-controls="tuitionDetailFilter"') +
     '<form id="tuitionDetailFilter" class="tr-popover" hidden><div class="tr-popover-title"><strong>상세 필터</strong>' + button('초기화','data-reset') + '</div><div class="tr-filter-grid">' +
     '<label>학교<select name="school" aria-label="학교"></select></label><label>학년<select name="grade" aria-label="학년"></select></label>' +
-    '<label>상태<select name="status" aria-label="상세 상태"></select></label><label>수업 유형 <small>준비 중</small><select disabled aria-label="수업 유형 준비 중"><option>준비 중</option></select></label>' +
-    '<label class="tr-span">담당 강사 <small>준비 중</small><select disabled aria-label="담당 강사 준비 중"><option>준비 중</option></select></label>' +
+    '<label class="tr-span">납부 상태<select name="status" aria-label="상세 상태"></select></label>' +
     amountInputs + '</div>' +
     '<p class="tr-filter-error" role="alert"></p><footer>' + button('취소','data-cancel') + '<button type="submit" class="tr-primary">적용</button></footer></form>';
   monthBrowser.appendChild(filterAnchor);
@@ -50,16 +49,17 @@
         form.elements[key].value = ui.filters[key] || '';
       });
     });
+    $('.tr-filter-error',form).textContent = '';
     form.hidden=false; this.setAttribute('aria-expanded','true'); form.elements.school.focus();
   };
-  $('[data-cancel]',form).onclick=closeFilter;
+  $('[data-cancel]',form).onclick=function(){closeFilter();$('#tuitionDetailFilterBtn').focus();};
   $('[data-reset]',form).onclick=function(){form.reset(); $('.tr-filter-error',form).textContent='';};
   form.onsubmit=function(e){e.preventDefault();
     var filters = {school:form.elements.school.value, grade:form.elements.grade.value};
     for (var field of amountFields) {
       var min = form.elements[field.key + 'Min'].value, max = form.elements[field.key + 'Max'].value;
       if (min !== '' && max !== '' && Number(min) > Number(max)) {
-        $('.tr-filter-error',form).textContent = field.label + ' 최대 금액은 최소 금액보다 커야 합니다.';
+        $('.tr-filter-error',form).textContent = field.label + ' 최대 금액은 최소 금액 이상이어야 합니다.';
         form.elements[field.key + 'Max'].focus();
         return;
       }
@@ -108,6 +108,29 @@
   var brief=document.createElement('button');brief.type='button';brief.textContent='일일 수납 브리핑';brief.onclick=openTuitionBriefPopup_;$('.tuition-topbar-actions').appendChild(brief);
   monthBrowser.appendChild($('#tuitionMonthCreateBtn'));
   var searchRow=document.createElement('div');searchRow.className='tr-search-row';searchRow.appendChild($('.tuition-month-search'));searchRow.appendChild(filterAnchor);monthBrowser.after(searchRow);searchRow.appendChild($('.tuition-topbar>.field'));searchRow.appendChild($('.tuition-topbar-actions'));
+  var applied = document.createElement('div');
+  applied.className = 'tr-applied-filters';
+  applied.hidden = true;
+  applied.innerHTML = '<span></span>' + button('상세 필터 해제');
+  searchRow.after(applied);
+  function updateAppliedFilters() {
+    var f = ui.filters;
+    var labels = [f.school, f.grade && ('학년 ' + f.grade), state.tuition.statusFilter].filter(Boolean);
+    amountFields.forEach(function(field) {
+      var min = f[field.key + 'Min'], max = f[field.key + 'Max'];
+      if (min) labels.push(field.label + ' ' + formatWon(Number(min)) + ' 이상');
+      if (max) labels.push(field.label + ' ' + formatWon(Number(max)) + ' 이하');
+    });
+    applied.hidden = !labels.length;
+    applied.firstElementChild.textContent = labels.join(' · ');
+  }
+  $('button',applied).onclick = function() {
+    ui.filters = {};
+    state.tuition.statusFilter = '';
+    $('#tuitionStatusFilter').value = '';
+    applyTuitionLocalFilters_();
+    $('#tuitionDetailFilterBtn').focus();
+  };
   var selectedControl=document.createElement('label');selectedControl.className='tr-selected-control';selectedControl.innerHTML='<input type="checkbox" id="tuitionSelectedOnly"> 선택한 학생만 <span>0명</span>';$('.meta-bar',tablePanel).appendChild(selectedControl);
   $('#tuitionSelectedOnly').onchange=function(){ui.onlySelected=this.checked;applyTuitionLocalFilters_();};
   $('.tuition-table th').insertAdjacentHTML('afterbegin','<input type="checkbox" id="tuitionSelectPage" aria-label="현재 페이지 학생 모두 선택"> ');
@@ -315,6 +338,7 @@
       return rows.slice(start,start+ui.size);
     },
     afterRows:function(){
+      updateAppliedFilters();
       if(selectionMonth!==state.tuition.selectedMonth){selectionMonth=state.tuition.selectedMonth;ui.selected.clear();ui.onlySelected=false;$('#tuitionSelectedOnly').checked=false;}
       tuitionStudentBodyEl.querySelectorAll('tr').forEach(function(row){var name=row.querySelector('[data-student-history]');if(!name||row.querySelector('[data-tr-select]'))return;var cb=document.createElement('input');cb.type='checkbox';cb.dataset.trSelect=name.dataset.studentHistory;cb.setAttribute('aria-label',name.dataset.studentHistory+' 선택');cb.checked=ui.selected.has(cb.dataset.trSelect);row.cells[0].prepend(cb);cb.onchange=function(){if(cb.checked)ui.selected.add(cb.dataset.trSelect);else ui.selected.delete(cb.dataset.trSelect);if(ui.onlySelected)applyTuitionLocalFilters_();else TuitionRedesign.afterRows();};});
       $('span',selectedControl).textContent=ui.selected.size+'명';var checks=Array.from(tuitionStudentBodyEl.querySelectorAll('[data-tr-select]'));var selected=checks.filter(function(c){return c.checked;}).length;$('#tuitionSelectPage').checked=checks.length>0&&selected===checks.length;$('#tuitionSelectPage').indeterminate=selected>0&&selected<checks.length;

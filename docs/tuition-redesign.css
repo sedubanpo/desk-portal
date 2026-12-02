@@ -377,3 +377,20 @@ th[aria-sort="descending"] .tr-amount-sort::after { content:'↓'; color:current
   outline:2px solid #486d40; outline-offset:2px;
 }
 #tuitionDetailFilter { max-height:min(75vh,610px); overflow:auto; }
+
+#moduleTuition .tr-applied-filters {
+  flex:1 0 100%; display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px;
+  font-size:12px; color:var(--tr-ink);
+}
+#moduleTuition .tr-applied-filters[hidden] { display:none; }
+#moduleTuition .tr-applied-filters button {
+  border:0; padding:5px 0; background:transparent; color:var(--tr-green);
+  font:inherit; font-weight:650; text-decoration:underline; text-underline-offset:3px; cursor:pointer;
+}
+@media (max-width:760px) {
+  body #moduleTuition .tr-search-row .tr-filter-anchor:has(#tuitionDetailFilter:not([hidden])) { flex:1 0 100%; }
+  #moduleTuition #tuitionDetailFilter {
+    box-sizing:border-box; position:static; width:100%; max-width:none; margin-top:6px;
+    box-shadow:none;
+  }
+}
