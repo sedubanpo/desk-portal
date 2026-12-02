@@ -1,0 +1,24 @@
+.desk-stock-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 0;
+}
+.desk-stock-scope label, .desk-stock-picker { font-size: 13px; font-weight: 700; }
+.desk-stock-scope select { width: auto; }
+#deskStockOverview { margin: 0; color: #46594b; font-size: 13px; font-variant-numeric: tabular-nums; }
+#deskStockResultCount { padding: 10px 12px; font-size: 12px; font-weight: 700; color: #46594b; }
+.desk-supply-matrix-table .desk-stock-state { display: inline-block; font-size: 12px; font-weight: 700; }
+.desk-stock-state.ok { color: #356143; }
+.desk-stock-state.low { color: #875500; }
+.desk-stock-state.out { color: #9b3432; }
+.desk-supply-matrix-table .desk-supply-branch-head[hidden] { display: none; }
+#deskSupplyInventoryCapture .desk-stock-single-branch { min-width: 550px; }
+.desk-stock-picker { display: grid; gap: 5px; margin: 0 0 16px; }
+.desk-stock-picker select { width: 100%; }
+@media(max-width: 650px) {
+  .desk-stock-scope { align-items: baseline; }
+  #deskStockOverview { flex: 1 1 100%; line-height: 1.6; }
+  #deskSupplyInventoryCapture .desk-stock-single-branch { min-width: 490px; }
+}

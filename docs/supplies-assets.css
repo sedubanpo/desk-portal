@@ -1,0 +1,55 @@
+/* Ledger and purchasing use the same work surface as the stock register. */
+[data-desk-supplies-panel="assets"] .desk-asset-workspace { display: block; }
+.desk-asset-ledger .desk-operational-heading > div:first-child { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; }
+.desk-asset-ledger .desk-operational-heading, .desk-asset-ledger-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.desk-asset-ledger .desk-asset-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.desk-asset-ledger .desk-asset-toolbar select { flex: 1 1 100px; width: auto; }
+.desk-asset-ledger .desk-ledger-search { flex: 3 1 190px; min-width: 0; }
+.desk-asset-ledger .desk-supply-table-wrap { max-width: 100%; overflow: auto; }
+.desk-asset-ledger .desk-supply-table-wrap:focus-visible { outline: 2px solid var(--ds-primary); }
+.desk-asset-totals { margin: 14px 0; border-block: 1px solid var(--ds-border); }
+.desk-asset-totals summary, #deskPurchaseNewDetails summary { padding: 12px 0; color: #425632; cursor: pointer; font-size: 14px; font-weight: 650; }
+#deskAssetTotals { overflow: auto; margin-bottom: 12px; font-size: 13px; }
+#deskAssetTotals table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#deskAssetTotals th, #deskAssetTotals td { padding: 7px 10px; text-align: right; border-bottom: 1px solid var(--ds-border-soft); }
+#deskAssetTotals th:first-child { text-align: left; }
+#deskAssetTotals thead { background: var(--ds-bg-subtle); }
+.desk-asset-dialog {
+  box-sizing: border-box;
+  width: min(540px, calc(100% - 24px));
+  max-height: calc(100dvh - 40px);
+  padding: clamp(16px, 3vw, 26px);
+  overflow: auto;
+  color: var(--ds-fg);
+  background: white;
+  border: 1px solid var(--ds-border);
+  border-radius: 12px;
+}
+.desk-asset-dialog::backdrop { background: rgb(24 35 28 / .45); }
+.desk-asset-dialog h3 { margin: 0 0 18px; font-size: 19px; }
+.desk-asset-dialog .desk-asset-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.desk-asset-dialog .field { min-width: 0; }
+.desk-asset-dialog .field.full { grid-column: 1 / -1; }
+.desk-asset-dialog .desk-form-actions-row { display: flex; justify-content: flex-end; gap: 8px; }
+.desk-asset-dialog .asset-picker { display: grid; gap: 10px; }
+.desk-asset-dialog [hidden] { display: none; }
+[data-desk-supplies-panel="purchase"] .desk-purchase-grid { grid-template-columns: minmax(0, 1.2fr) minmax(285px, .8fr); }
+.desk-purchase-scope { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0; }
+.desk-purchase-scope button[aria-pressed="true"] { background: #e7f0d5; border-color: #bccda4; color: #374c25; }
+.desk-purchase-grid .desk-purchase-item { grid-template-columns: minmax(0, 1fr) auto; }
+.desk-purchase-pick { display: grid; grid-template-columns: 22px 18px minmax(0,1fr); align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
+.desk-purchase-grid .desk-purchase-item-qty { grid-column: auto; }
+.desk-purchase-grid .desk-purchase-item-qty input { width: 60px; }
+.desk-purchase-grid .desk-purchase-item-title small { font-size: 12px; }
+.desk-purchase-grid .desk-purchase-message { font-size: 13px; min-height: 220px; line-height: 1.65; }
+.desk-purchase-grid .desk-purchase-item.selected { background: #f2f6e9; box-shadow: none; }
+.desk-purchase-grid .desk-purchase-custom-list:empty, #deskPurchaseCopyStatus:empty { display: none; }
+@media (max-width: 1000px) {
+  [data-desk-supplies-panel="purchase"] .desk-purchase-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  .desk-asset-dialog .desk-asset-form { grid-template-columns: minmax(0, 1fr); }
+  .desk-asset-ledger .desk-asset-toolbar select { min-width: 0; }
+  .desk-purchase-grid .desk-purchase-item { grid-template-columns: 1fr; }
+  .desk-purchase-grid .desk-purchase-item-qty { justify-content: flex-end; }
+}

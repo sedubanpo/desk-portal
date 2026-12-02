@@ -17764,17 +17764,21 @@
 </style>
   <link rel="stylesheet" href="./workspace.css?v=20261202-journal-tools">
   <link rel="stylesheet" href="./login.css">
+  <link rel="stylesheet" href="./supplies-assets.css?v=20261202-ledger">
 <link rel="stylesheet" href="./tuition-import.css?v=20260915-payments">
 <link rel="stylesheet" href="./tuition-redesign.css?v=20261202-menu-ux">
 <link rel="stylesheet" href="./tuition-groups.css?v=20261110-difficulty">
 <link rel="stylesheet" href="./mini-office.css?v=20261202-journal-tools">
 <link rel="stylesheet" href="./student-rewards.css?v=20261013">
-<link rel="stylesheet" href="./subscriptions.css?v=20260925-chart">
+<link rel="stylesheet" href="./subscriptions.css?v=20261202-list">
 <link rel="stylesheet" href="./training.css?v=20260926-five">
   <link rel="stylesheet" href="./desk-refinements.css">
+  <link rel="stylesheet" href="./supplies-stock.css?v=20261202-stock">
 <link rel="stylesheet" href="./message-templates.css?v=20261003">
 <link rel="stylesheet" href="./payroll-settlement.css?v=20261009">
 <link rel="stylesheet" href="./payroll-center.css?v=type-rates-20261104">
+<link rel="stylesheet" href="./supplies-workspace.css?v=20261202">
+<link rel="stylesheet" href="./supply-cards.css?v=20261202">
 <link rel="stylesheet" href="./desk-calendar.css?v=20261106">
 <script defer src="./desk-calendar.js?v=20261106"></script>
 </head>
@@ -18718,43 +18722,9 @@
           </section>
 
           <section class="desk-panel hidden" data-desk-panel="supplies">
-            <header class="desk-panel-head">
-              <div>
-                <h2 class="desk-panel-title">물품 관리</h2>
-                <p class="desk-panel-sub">소모품 재고, 공용 물품 현황, 대표님께 올릴 구매 요청 문안을 한 화면에서 관리합니다.</p>
-              </div>
-              <div class="desk-panel-head-actions">
-                <button class="desk-ghost-btn hidden" id="deskSuppliesReloadBtn" type="button">연결 다시시도</button>
-                <span class="desk-status-chip">Firebase 서버 저장</span>
-              </div>
-            </header>
-            <div class="desk-supply-shell">
-              <section class="desk-supply-summary">
-                <article class="desk-supply-kpi">
-                  <div class="desk-supply-kpi-label">보충 필요 지점</div>
-                  <div class="desk-supply-kpi-value" id="deskSupplyLowCount">0곳</div>
-                  <div class="desk-supply-kpi-sub" id="deskSupplyLowSub">안전 재고 이하 지점 없음</div>
-                </article>
-                <article class="desk-supply-kpi">
-                  <div class="desk-supply-kpi-label">등록 소모품</div>
-                  <div class="desk-supply-kpi-value" id="deskSupplyTotalQty">0개</div>
-                  <div class="desk-supply-kpi-sub" id="deskSupplyTotalSub">공통 품목 기준</div>
-                </article>
-                <article class="desk-supply-kpi">
-                  <div class="desk-supply-kpi-label">구매 요청 후보</div>
-                  <div class="desk-supply-kpi-value" id="deskSupplyPurchaseCount">0건</div>
-                  <div class="desk-supply-kpi-sub" id="deskSupplyPurchaseSub">구매 요청 탭에서 문안 생성</div>
-                </article>
-              </section>
-
-              <div class="desk-supply-toolbar">
-                <section class="desk-supply-tabs">
-                  <button class="desk-supply-tab active" type="button" data-desk-supplies-tab="inventory" aria-pressed="true"><i data-lucide="package-check" aria-hidden="true"></i><span>소모품 현황</span></button>
-                  <button class="desk-supply-tab" type="button" data-desk-supplies-tab="assets" aria-pressed="false"><i data-lucide="boxes" aria-hidden="true"></i><span>물품 관리</span></button>
-                  <button class="desk-supply-tab" type="button" data-desk-supplies-tab="purchase" aria-pressed="false"><i data-lucide="shopping-cart" aria-hidden="true"></i><span>구매 요청</span></button>
-                  <button class="desk-supply-tab" type="button" data-desk-supplies-tab="rewards" aria-pressed="false"><i data-lucide="gift" aria-hidden="true"></i><span>학생 리워드</span></button>
-                  <button class="desk-supply-tab" type="button" data-desk-supplies-tab="subscriptions" aria-pressed="false"><i data-lucide="credit-card" aria-hidden="true"></i><span>유료 구독 현황</span></button>
-                </section>
+            <header class="desk-panel-head supplies-heading">
+              <div class="supplies-title"><i data-lucide="package-open" aria-hidden="true"></i><h2 class="desk-panel-title">물품 관리</h2></div>
+              <div class="desk-panel-head-actions" id="deskSupplyConnection">
                 <section class="desk-supply-sync-status" id="deskSupplySyncStatus" aria-live="polite">
                   <div class="desk-supply-sync-status-row">
                     <span class="desk-supply-sync-status-dot" aria-hidden="true"></span>
@@ -18762,20 +18732,61 @@
                   </div>
                   <div class="desk-supply-sync-status-sub" id="deskSupplySyncSub">Firebase 연결 상태를 확인하고 있습니다.</div>
                 </section>
+                <button class="desk-ghost-btn hidden" id="deskSuppliesReloadBtn" type="button">연결 다시 시도</button>
               </div>
+            </header>
+            <div class="desk-supply-shell">
+              <div class="desk-supply-toolbar">
+                <div class="desk-supply-tabs" role="tablist" aria-label="물품 관리 메뉴">
+                  <button type="button" role="tab" id="supply-tab-inventory" aria-controls="supply-panel-inventory" aria-selected="true" tabindex="0" class="desk-supply-tab active" data-desk-supplies-tab="inventory"><i data-lucide="package-check" aria-hidden="true"></i><span>소모품 현황</span></button>
+                  <button type="button" role="tab" id="supply-tab-assets" aria-controls="supply-panel-assets" aria-selected="false" tabindex="-1" class="desk-supply-tab" data-desk-supplies-tab="assets"><i data-lucide="boxes" aria-hidden="true"></i><span>공용 물품</span></button>
+                  <button type="button" role="tab" id="supply-tab-purchase" aria-controls="supply-panel-purchase" aria-selected="false" tabindex="-1" class="desk-supply-tab" data-desk-supplies-tab="purchase"><i data-lucide="shopping-cart" aria-hidden="true"></i><span>구매 요청</span></button>
+                  <button type="button" role="tab" id="supply-tab-cards" aria-controls="supply-panel-cards" aria-selected="false" tabindex="-1" class="desk-supply-tab" data-desk-supplies-tab="cards"><i data-lucide="credit-card" aria-hidden="true"></i><span>카드 사용 현황</span></button>
+                  <button type="button" role="tab" id="supply-tab-rewards" aria-controls="supply-panel-rewards" aria-selected="false" tabindex="-1" class="desk-supply-tab" data-desk-supplies-tab="rewards"><i data-lucide="gift" aria-hidden="true"></i><span>학생 리워드</span></button>
+                  <button type="button" role="tab" id="supply-tab-subscriptions" aria-controls="supply-panel-subscriptions" aria-selected="false" tabindex="-1" class="desk-supply-tab" data-desk-supplies-tab="subscriptions"><i data-lucide="calendar-days" aria-hidden="true"></i><span>유료 구독 현황</span></button>
+                </div>
+              </div>
+              <section class="desk-supply-summary" id="deskSupplyOverview" aria-label="세 관 구매 준비 현황" hidden>
+                <article class="desk-supply-kpi">
+                  <div class="desk-supply-kpi-label">보충 필요 재고</div>
+                  <div class="desk-supply-kpi-value" id="deskSupplyLowCount">—</div>
+                  <div class="desk-supply-kpi-sub" id="deskSupplyLowSub">관별 재고 집계 중</div>
+                </article>
+                <article class="desk-supply-kpi">
+                  <div class="desk-supply-kpi-label">등록 소모품</div>
+                  <div class="desk-supply-kpi-value" id="deskSupplyTotalQty">—</div>
+                  <div class="desk-supply-kpi-sub" id="deskSupplyTotalSub">품목 기준</div>
+                </article>
+                <article class="desk-supply-kpi">
+                  <div class="desk-supply-kpi-label">요청에 담은 항목</div>
+                  <div class="desk-supply-kpi-value" id="deskSupplyPurchaseCount">—</div>
+                  <div class="desk-supply-kpi-sub" id="deskSupplyPurchaseSub">선택한 재고와 추가 요청</div>
+                </article>
+              </section>
 
-              <section class="desk-supply-panel" data-desk-supplies-panel="inventory">
+              <section class="desk-supply-panel" data-desk-supplies-panel="inventory" id="supply-panel-inventory" role="tabpanel" aria-labelledby="supply-tab-inventory">
                 <div class="desk-supply-stack compact">
                   <article class="desk-supply-card" id="deskSupplyInventoryCapture">
                     <div class="desk-supply-card-head">
                       <div>
                         <h3>소모품 현황</h3>
-                        <p>품목별 재고를 본관, 2관, 3관에서 동시에 비교하고 바로 조정합니다.</p>
+
                       </div>
                       <div class="desk-inline-actions">
+                        <button class="desk-primary-btn" id="deskSupplyAddBtn" type="button" disabled aria-haspopup="dialog" data-desk-copy-hide="true"><i data-lucide="plus" aria-hidden="true"></i>소모품 추가 / 수정</button>
                         <button class="desk-ghost-btn" id="deskSupplyReloadBtn" type="button" data-desk-copy-hide="true">새로고침</button>
                         <button class="desk-ghost-btn desk-supply-card-head-copy" id="deskSupplyCopyImageBtn" type="button" data-desk-copy-hide="true">소모품 현황 이미지 복사</button>
                       </div>
+                    </div>
+                    <div class="supply-campus-list" aria-label="관별 소모품 보유 현황">
+                      <button type="button" class="supply-campus" data-campus="본관" aria-pressed="false"><span>본관</span><strong data-held>—</strong><small data-shortage>재고 집계 중</small></button>
+                      <button type="button" class="supply-campus" data-campus="2관" aria-pressed="false"><span>2관</span><strong data-held>—</strong><small data-shortage>재고 집계 중</small></button>
+                      <button type="button" class="supply-campus" data-campus="3관" aria-pressed="false"><span>3관</span><strong data-held>—</strong><small data-shortage>재고 집계 중</small></button>
+                    </div>
+                    <div class="desk-stock-scope">
+                      <label for="deskSupplyInventoryBranch">조회 관</label>
+                      <select id="deskSupplyInventoryBranch" class="desk-inline-select"><option value="전체">전체 관</option><option>본관</option><option>2관</option><option>3관</option></select>
+                      <p id="deskStockOverview" aria-live="polite"></p>
                     </div>
                     <div class="desk-supply-filter-row">
                       <div class="field desk-supply-search-field">
@@ -18790,12 +18801,16 @@
                         <label for="deskSupplyStatusFilter">재고 상태</label>
                         <select id="deskSupplyStatusFilter" class="desk-inline-select">
                           <option value="전체">전체</option>
-                          <option value="attention">보충 필요</option>
-                          <option value="out">재고 없음</option>
+                          <option value="held">재고 보유</option>
+                          <option value="attention">보충 필요 (부족·품절)</option>
+                          <option value="low">부족</option>
+                          <option value="out">품절</option>
+                          <option value="disabled">비활성</option>
                         </select>
                       </div>
                       <button class="desk-supply-favorite-filter" id="deskSupplyFavoriteFilter" type="button" aria-pressed="false"><i data-lucide="star" aria-hidden="true"></i><span>즐겨찾기만</span></button>
                     </div>
+                    <div id="deskStockResultCount" aria-live="polite"></div>
                     <div class="desk-supply-table-wrap" role="region" aria-label="관별 소모품 재고 현황" tabindex="0">
                       <table class="desk-supply-table desk-supply-matrix-table">
                         <thead>
@@ -18810,22 +18825,26 @@
                         <tbody id="deskSupplyInventoryBody"></tbody>
                       </table>
                     </div>
+                    <dialog class="desk-supply-edit-dialog" id="deskStockDialog" aria-labelledby="deskStockDialogTitle" data-desk-copy-hide="true">
                     <section class="desk-supply-entry-section" id="deskSupplyEntrySection">
                       <div class="desk-inline-form-head">
                         <div>
-                          <strong>소모품 추가 / 수정</strong>
-                          <p>최대 수량이 0인 관은 비활성화됩니다. 기존 수량은 보관하며 보충·구매 요청에서 제외합니다.</p>
+                          <strong id="deskStockDialogTitle">소모품 추가</strong>
+                          <p>사용할 관에는 최대 수량을 1 이상 입력하세요. 최대 수량이 0인 관은 기존 수량을 보관하고 보충·구매 요청에서 제외합니다.</p>
                         </div>
-                        <button class="desk-ghost-btn hidden" id="deskConsumableCancelBtn" type="button">수정 취소</button>
+                        <button class="desk-ghost-btn" id="deskConsumableCancelBtn" type="button">닫기</button>
                       </div>
+                      <label class="desk-stock-picker" for="deskStockEditChoice">편집할 품목
+                        <select id="deskStockEditChoice" class="desk-inline-select"><option value="">새 소모품</option></select>
+                      </label>
                       <form class="desk-supply-entry-form" id="deskConsumableForm">
                         <div class="field">
                           <label for="deskConsumableItemName">품목명</label>
-                          <input id="deskConsumableItemName" class="desk-inline-input" type="text" placeholder="예: 물티슈">
+                          <input id="deskConsumableItemName" class="desk-inline-input" type="text" required placeholder="예: 물티슈">
                         </div>
                         <div class="field">
                           <label for="deskConsumableProduct">제품명</label>
-                          <input id="deskConsumableProduct" class="desk-inline-input" type="text" placeholder="예: 데스크용 물티슈 100매">
+                          <input id="deskConsumableProduct" class="desk-inline-input" type="text" required placeholder="예: 데스크용 물티슈 100매">
                         </div>
                         <div class="field">
                           <label for="deskConsumableUnit">단위</label>
@@ -18856,30 +18875,33 @@
                           </fieldset>
                         </div>
                         <div class="field full desk-form-actions-row">
+                          <span id="deskStockSaveError" role="alert"></span>
                           <button class="desk-primary-btn" id="deskConsumableSubmitBtn" type="submit">소모품 저장</button>
                         </div>
                       </form>
                     </section>
+                    </dialog>
                     <div class="desk-supply-copy-status" id="deskSupplyCopyStatus" data-desk-copy-hide="true"></div>
                   </article>
                 </div>
               </section>
 
-              <section class="desk-supply-panel hidden" data-desk-supplies-panel="editor">
-                <div class="desk-supply-stack">
-                  <article class="desk-supply-card">
-                    <h3>소모품 입력 / 수정</h3>
-                    <p>이제 소모품 현황 탭의 검색 아래에서 바로 입력하고 수정할 수 있도록 옮겨두었습니다.</p>
-                  </article>
-                </div>
-              </section>
-
-              <section class="desk-supply-panel hidden" data-desk-supplies-panel="rewards"><div id="studentRewards"></div></section>
-              <section class="desk-supply-panel hidden" data-desk-supplies-panel="subscriptions">
+              <section class="desk-supply-panel hidden" data-desk-supplies-panel="cards" id="supply-panel-cards" role="tabpanel" aria-labelledby="supply-tab-cards"><div id="deskSupplyCardsPanel"></div></section>
+              <section class="desk-supply-panel hidden" data-desk-supplies-panel="rewards" id="supply-panel-rewards" role="tabpanel" aria-labelledby="supply-tab-rewards"><div id="studentRewards"></div></section>
+              <section class="desk-supply-panel hidden" data-desk-supplies-panel="subscriptions" id="supply-panel-subscriptions" role="tabpanel" aria-labelledby="supply-tab-subscriptions">
 <article id="deskSubscriptions" class="sub-ledger" aria-labelledby="subHeading">
   <div class="sub-head"><div><h3 id="subHeading">유료 구독 현황</h3><p>업무에 쓰는 구독, 매월 결제 기록부터 대표님 보고까지.</p></div><button type="button" id="subSettings">구독 설정 · 추가</button></div>
   <div class="sub-toolbar"><label>보고 월 <input id="subMonth" type="month" aria-label="구독 보고 월"></label><div class="sub-total"><strong id="subTotal">결제 기록을 불러오는 중입니다</strong><small id="subSummary">금액 미입력은 0원과 구분합니다.</small></div><div class="sub-actions"><button type="button" id="subReload">새로고침</button><button type="button" id="subDownload">PNG 저장</button><button type="button" id="subCopy" class="sub-primary">보고 이미지 복사</button></div></div>
-  <div class="sub-overview"><aside id="subChart" class="sub-chart" aria-label="월별 구독 지출 구성"></aside><div class="sub-table-wrap" tabindex="0" aria-label="월별 구독 결제 내역"><table><thead><tr><th>구독 서비스</th><th>결제일</th><th>금액</th><th>결제 상태</th><th>결제 카드</th><th>비고 / 설명</th><th>관리</th></tr></thead><tbody id="subList"><tr><td colspan="7">구독 기록을 불러오는 중입니다.</td></tr></tbody></table></div>
+  <div class="sub-overview">
+    <section class="sub-list-panel" aria-labelledby="subListHeading">
+      <div class="sub-list-heading"><h4 id="subListHeading">월별 결제 내역</h4><span id="subResultCount" role="status"></span></div>
+      <div class="sub-list-filters">
+        <label>서비스 검색<input id="subQuery" type="search" placeholder="서비스명 또는 요금제" autocomplete="off"></label>
+        <label>표시 항목<select id="subFilter"><option value="all">전체 내역</option><option value="missing">금액 미입력</option><option value="scheduled">결제 예정</option><option value="paid">결제 완료</option><option value="unknown">결제 미확인</option></select></label>
+      </div>
+      <div class="sub-table-wrap" tabindex="0" role="region" aria-label="월별 구독 결제 내역"><table><thead><tr><th>구독 서비스</th><th>결제일</th><th>금액</th><th>결제 상태</th><th>결제 카드</th><th>비고 / 설명</th><th>관리</th></tr></thead><tbody id="subList"><tr><td colspan="7">구독 기록을 불러오는 중입니다.</td></tr></tbody></table></div>
+    </section>
+    <aside id="subChart" class="sub-chart" aria-label="월별 구독 지출 구성"></aside>
   </div><p id="subStatus" class="sub-status" role="status">구독 금액은 직접 입력한 기록으로 집계됩니다.</p>
 </article>
 <dialog id="subEditDialog" class="sub-dialog" aria-labelledby="subEditTitle"><form id="subEditForm"><div class="sub-head"><h3 id="subEditTitle">월별 결제 기록</h3><button type="button" data-sub-close="subEditDialog">닫기</button></div><p>보고 월에 연결할 결제 기록입니다. 결제일은 과거·미래 날짜도 선택할 수 있습니다.</p><fieldset class="sub-cycle"><legend>결제 주기</legend><label><input type="radio" name="subBillingCycle" value="unknown">미입력</label><label><input type="radio" name="subBillingCycle" value="monthly">매달</label><label><input type="radio" name="subBillingCycle" value="yearly">매년</label></fieldset><div class="sub-form-grid"><label>결제일<input type="date" id="subDate" min="1900-01-01" max="9999-12-31"></label><label>결제 상태<select id="subPaymentStatus"><option value="unknown">미확인</option><option value="scheduled">결제 예정</option><option value="paid">결제 완료</option></select></label><label>금액<input type="number" id="subAmount" min="0" max="999999999" step="0.01" placeholder="미입력"></label><label>통화<select id="subCurrency"><option value="KRW">KRW · 원화</option><option value="USD">USD · 미국 달러</option></select></label></div><p id="subFxPreview" class="sub-status"></p><fieldset class="sub-card-field"><legend>결제 카드사</legend><div id="subCardChoices" class="sub-card-choices"></div><label>카드번호 끝 4자리<input id="subCardLast4" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" placeholder="예: 1234"></label></fieldset><div id="subEditorSource" class="sub-editor-source" aria-label="자료 출처"></div><label>비고 / 설명<textarea id="subNote" rows="4" maxlength="500" placeholder="예: 사용 계정 수, 요금제, 결제 관련 메모"></textarea></label><p class="sub-status" id="subEditStatus" role="status"></p><div class="sub-footer"><button type="submit" data-sub-save class="sub-primary">이번 달 기록 저장</button></div></form></dialog>
@@ -18887,14 +18909,19 @@
 
               </section>
 
-              <section class="desk-supply-panel hidden" data-desk-supplies-panel="assets">
+              <section class="desk-supply-panel hidden" data-desk-supplies-panel="assets" id="supply-panel-assets" role="tabpanel" aria-labelledby="supply-tab-assets">
                 <div class="desk-asset-workspace">
-                  <article class="desk-supply-card desk-asset-register">
-                    <div class="desk-operational-heading"><div><h3>공용 물품 등록</h3><p>장비의 위치, 담당자, 운영 상태를 한 번에 기록합니다.</p></div><i data-lucide="package-plus" aria-hidden="true"></i></div>
+                  <dialog class="desk-asset-dialog" id="deskAssetDialog" aria-labelledby="deskAssetDialogTitle">
+                    <h3 id="deskAssetDialogTitle">공용 물품 추가</h3>
+                    <div class="asset-picker" id="deskAssetEditPicker" hidden>
+                      <label for="deskAssetEditSelect">수정할 물품</label>
+                      <select id="deskAssetEditSelect" class="desk-inline-select"></select>
+                      <button type="button" class="desk-ghost-btn" id="deskAssetPickerCancel">취소</button>
+                    </div>
                     <form class="desk-asset-form compact" id="deskAssetForm">
                       <div class="field">
                         <label for="deskAssetType">물품 분류</label>
-                        <input id="deskAssetType" class="desk-inline-input" type="text" placeholder="예: 데스크탑, 태블릿, 프린터">
+                        <input id="deskAssetType" required class="desk-inline-input" type="text" placeholder="예: 데스크탑, 태블릿, 프린터">
                       </div>
                       <div class="field">
                         <label for="deskAssetBranch">관</label>
@@ -18906,7 +18933,7 @@
                       </div>
                       <div class="field">
                         <label for="deskAssetProduct">제품명 / 모델명</label>
-                        <input id="deskAssetProduct" class="desk-inline-input" type="text" placeholder="예: iPad Air 5세대">
+                        <input id="deskAssetProduct" required class="desk-inline-input" type="text" placeholder="예: iPad Air 5세대">
                       </div>
                       <div class="field">
                         <label for="deskAssetLocation">배치 위치</label>
@@ -18930,19 +18957,22 @@
                         <input id="deskAssetNote" class="desk-inline-input" type="text" placeholder="예: 충전기 포함, 보호필름 교체 필요">
                       </div>
                       <div class="field full desk-form-actions-row">
-                        <button class="desk-ghost-btn hidden" id="deskAssetCancelBtn" type="button">수정 취소</button>
+                        <span role="alert" id="deskAssetSaveError"></span>
+                        <button class="desk-ghost-btn" id="deskAssetCancelBtn" type="button">취소</button>
                         <button class="desk-primary-btn" id="deskAssetSubmitBtn" type="submit">물품 등록</button>
                       </div>
                     </form>
-                  </article>
+                  </dialog>
                   <article class="desk-supply-card desk-asset-ledger">
-                    <div class="desk-operational-heading"><div><h3>공용 물품 대장</h3><p>분류와 담당자별로 장비 상태를 빠르게 점검합니다.</p></div><span class="desk-ledger-count" id="deskAssetLedgerCount">0개</span></div>
+                    <div class="desk-operational-heading"><div><h3>공용 물품 대장</h3><span class="desk-ledger-count" id="deskAssetLedgerCount" role="status"></span></div><div class="desk-asset-ledger-actions"><button class="desk-ghost-btn" type="button" id="deskAssetEditBtn" disabled aria-haspopup="dialog"><i data-lucide="pencil" aria-hidden="true"></i>물품 수정</button><button type="button" class="desk-primary-btn" id="deskAssetNewBtn" disabled aria-haspopup="dialog"><i data-lucide="plus" aria-hidden="true"></i>물품 추가</button></div></div>
+                    <details class="desk-asset-totals"><summary>관별·분류별 보유 현황</summary><div id="deskAssetTotals"></div></details>
                     <div class="desk-asset-toolbar">
                       <label class="desk-ledger-search"><i data-lucide="search"></i><input id="deskAssetSearch" type="search" placeholder="제품명, 위치, 담당자 검색" aria-label="공용 물품 검색"></label>
+                      <select id="deskAssetTypeFilter" class="desk-inline-select" aria-label="공용 물품 분류 필터"><option value="">전체 분류</option></select>
                       <select id="deskAssetBranchFilter" class="desk-inline-select" aria-label="공용 물품 관 필터"><option value="전체">전체 관</option><option value="본관">본관</option><option value="2관">2관</option><option value="3관">3관</option></select>
                       <select id="deskAssetStatusFilter" class="desk-inline-select" aria-label="공용 물품 상태 필터"><option value="전체">전체 상태</option><option value="정상">정상</option><option value="점검 필요">점검 필요</option><option value="교체 검토">교체 검토</option><option value="대여중">대여중</option></select>
                     </div>
-                    <div class="desk-supply-table-wrap">
+                    <div class="desk-supply-table-wrap" role="region" aria-label="공용 물품 목록" tabindex="0">
                       <table class="desk-supply-table desk-asset-table">
                         <thead>
                           <tr>
@@ -18962,25 +18992,30 @@
                 </div>
               </section>
 
-              <section class="desk-supply-panel hidden" data-desk-supplies-panel="purchase">
+              <section class="desk-supply-panel hidden" data-desk-supplies-panel="purchase" id="supply-panel-purchase" role="tabpanel" aria-labelledby="supply-tab-purchase">
                 <div class="desk-purchase-grid">
                   <div class="desk-supply-stack compact">
                     <article class="desk-supply-card">
-                      <div class="desk-operational-heading"><div><h3>구매 후보</h3><p>안전 재고 이하 품목을 우선 검토하고 요청 수량을 확정합니다.</p></div><span class="desk-ledger-count" id="deskPurchaseSelectedCount">0개 선택</span></div>
+                      <div class="desk-operational-heading"><div><h3>구매 품목 선택</h3><p>관별 재고를 확인하고 요청할 수량을 입력하세요.</p></div><span class="desk-ledger-count" id="deskPurchaseSelectedCount" role="status">0건 선택</span></div>
                       <div class="desk-purchase-toolbar"><label class="desk-ledger-search"><i data-lucide="search"></i><input id="deskPurchaseSearch" type="search" placeholder="품목명, 제품명 검색" aria-label="구매 후보 검색"></label><select id="deskPurchaseBranchFilter" class="desk-inline-select" aria-label="구매 후보 관 필터"><option value="전체">전체 관</option><option value="본관">본관</option><option value="2관">2관</option><option value="3관">3관</option></select></div>
+                      <div class="desk-purchase-scope" role="group" aria-label="구매 후보 보기">
+                        <button type="button" class="desk-ghost-btn" data-purchase-scope="all" aria-pressed="true">전체 품목</button>
+                        <button type="button" class="desk-ghost-btn" data-purchase-scope="low" aria-pressed="false">보충 필요</button>
+                        <button type="button" class="desk-ghost-btn" data-purchase-scope="selected" aria-pressed="false">선택한 품목</button>
+                      </div>
                       <div class="desk-purchase-list" id="deskPurchaseItemList"></div>
                     </article>
                     <article class="desk-supply-card">
-                      <h3>신규 물품 요청</h3>
-                      <p>기존 재고에 없는 품목은 아래 양식으로 요청 목록에 추가합니다. 판매처, 링크, 요청일을 함께 저장해 진행상황을 추적할 수 있습니다.</p>
+                      <h3>재고에 없는 품목</h3>
+                      <details id="deskPurchaseNewDetails"><summary>별도 구매 품목 추가</summary>
                       <form class="desk-asset-form" id="deskPurchaseCustomForm">
                         <div class="field">
                           <label for="deskPurchaseCustomItemName">신규 품목명</label>
-                          <input id="deskPurchaseCustomItemName" class="desk-inline-input" type="text" placeholder="예: A4 라벨지">
+                          <input id="deskPurchaseCustomItemName" required class="desk-inline-input" type="text" placeholder="예: A4 라벨지">
                         </div>
                         <div class="field">
                           <label for="deskPurchaseCustomProductName">제품명</label>
-                          <input id="deskPurchaseCustomProductName" class="desk-inline-input" type="text" placeholder="예: 프린터 전용 라벨지 100매">
+                          <input id="deskPurchaseCustomProductName" required class="desk-inline-input" type="text" placeholder="예: 프린터 전용 라벨지 100매">
                         </div>
                         <div class="field">
                           <label for="deskPurchaseCustomVendor">판매처</label>
@@ -19011,6 +19046,7 @@
                           <button class="desk-primary-btn" id="deskPurchaseCustomSubmitBtn" type="submit">신규 요청 추가</button>
                         </div>
                       </form>
+                      </details>
                       <div class="desk-purchase-custom-list" id="deskPurchaseCustomList"></div>
                     </article>
                   </div>
@@ -19026,18 +19062,17 @@
                     </div>
                     <div class="field">
                       <label for="deskPurchaseMessage">생성된 요청 문안</label>
-                      <textarea id="deskPurchaseMessage" class="desk-inline-textarea desk-purchase-message" readonly></textarea>
+                      <textarea id="deskPurchaseMessage" class="desk-inline-textarea desk-purchase-message" placeholder="요청할 품목을 선택하면 문안이 표시됩니다." readonly></textarea>
                     </div>
                     <div class="desk-form-actions-row">
                       <button class="desk-ghost-btn" id="deskPurchaseRefreshBtn" type="button">문안 새로 생성</button>
-                      <button class="desk-primary-btn" id="deskPurchaseCopyBtn" type="button">구매 요청 복사</button>
+                      <button class="desk-primary-btn" id="deskPurchaseCopyBtn" type="button" disabled>구매 요청 복사</button>
                     </div>
-                    <div class="desk-notice" id="deskPurchaseCopyStatus">필요 품목을 선택하면 대표님께 전달할 구매 요청 문안이 자동 생성됩니다.</div>
+                    <div class="desk-notice" id="deskPurchaseCopyStatus" role="status"></div>
                   </article>
                 </div>
               </section>
 
-              <div class="desk-notice">물품 관리 데이터는 Firebase 서버에 저장됩니다. 따라서 다른 PC에서도 같은 재고 수량, 물품 현황, 구매 요청 상태를 그대로 이어서 볼 수 있습니다.</div>
             </div>
           </section>
 
@@ -20970,7 +21005,7 @@
       getDeskCalendarEvents: true,
       getDeskDailyJournalData: true, getDeskDailyJournalPendingTasks: true, getDeskDailyJournalTaskLedger: true, getDeskDailyJournalTaskHistory: true, getDeskStaffDirectory: true, getDeskStaffIcons: true, saveDeskDailyJournalTask: true, deleteDeskDailyJournalTask: true, saveDeskDailyJournalMemo: true, deleteDeskDailyJournalMemo: true,
       getDeskPortalConfig: true, saveDeskPortalConfig: true, getDeskSubscriptionSyncCapabilities: true, saveDeskSubscriptionSync: true,
-      getDeskSuppliesData: true, adjustDeskSupplyConsumable: true, saveDeskSupplyConsumable: true, deleteDeskSupplyConsumable: true, saveDeskSupplyAsset: true, deleteDeskSupplyAsset: true, saveDeskSupplyPurchaseState: true, saveDeskSuppliesSnapshot: true,
+      getDeskCardUsage: true, saveDeskCardUsage: true, getDeskCardUsageImportPreview: true, importDeskCardUsage: true, getDeskSuppliesData: true, adjustDeskSupplyConsumable: true, saveDeskSupplyConsumable: true, deleteDeskSupplyConsumable: true, saveDeskSupplyAsset: true, deleteDeskSupplyAsset: true, saveDeskSupplyPurchaseState: true, saveDeskSuppliesSnapshot: true,
       getDeskRecruitingApplicantsData: true, saveDeskRecruitingApplicant: true, addDeskRecruitingApplicantComment: true, deleteDeskRecruitingApplicant: true,
       getDeskBreakDay: true, saveDeskBreak: true, getDeskOfficeHistory: true, getDeskOffice: true, saveDeskOffice: true, getDeskRewards: true, getDeskRewardStudents: true, saveDeskReward: true,
       getTuitionDifficulty: true, getTuitionIdentityLinks: true, saveTuitionIdentityLink: true, getTuitionBootstrapData: true, getTuitionMonthSummary: true, getTuitionStudentMonthlyHistory: true, getTuitionStudentMemoNotes: true, getTuitionGuideDashboard: true, getTuitionMonthlySalesOverview: true, getTuitionTeacherSales: true, getTuitionInactiveStudentCandidates: true, getTuitionPaymentHistory: true, previewTuitionPaymentLink: true, getTuitionPaymentLinkHistory: true, importTuitionPaymentLink: true,
@@ -21199,6 +21234,7 @@
           searchText: "",
           tagSearch: "",
           stockFilter: "전체",
+          inventoryBranch: "전체",
           favoriteOnly: false,
           expandedHistoryIds: {},
           adjustingItems: {},
@@ -22143,6 +22179,8 @@
     var deskDailyJournalPollErrorDelayMs_ = 0;
     var deskDailyJournalLastSuccessfulPollAt_ = 0;
     var deskDailyMemoLocalSeq_ = 0;
+    var deskSuppliesSession_ = 0;
+    var deskSuppliesWrite_ = null;
     var runServerReadInFlight_ = {};
     var entryGateEl = document.getElementById("entryGate");
     var entryLoginIdInputEl = document.getElementById("entryLoginIdInput");
@@ -22251,6 +22289,7 @@
       state.desk.loadingMonths = {};
       state.desk.supplies.loaded = false;
       state.desk.supplies.loadingPromise = null;
+      clearTimeout(state.desk.supplies.saveTimer);
       state.desk.supplies.saveTimer = null;
       if (state.desk.supplies.realtimeSource) {
         state.desk.supplies.realtimeSource.close();
@@ -22263,6 +22302,7 @@
       state.desk.supplies.editingAssetId = "";
       state.desk.supplies.editingPurchaseCustomId = "";
       state.desk.supplies.stockFilter = "전체";
+      state.desk.supplies.inventoryBranch = "전체";
       state.desk.supplies.favoriteOnly = false;
       state.desk.supplies.expandedHistoryIds = {};
       state.desk.supplies.adjustingItems = {};
@@ -22353,6 +22393,24 @@
       resetDeskAssetForm_();
     }
 
+    function getDeskBranchStockUnit_(value, branch) {
+      var unit = String(value || "개").trim();
+      var fallback = unit;
+      var overrides = {};
+      // A trailing branch annotation describes the recorded quantity's unit, without converting its value.
+      var annotation = /\(\s*((?:본관|[23]관?)(?:\s*[,·/]\s*(?:본관|[23]관?))*)\s*(?:은|는|[:：])\s*([^()]+?)\s*\)\s*$/;
+      var match;
+      while ((match = fallback.match(annotation)) && match[1].includes("관")) {
+        var branchUnit = match[2].trim().replace(/^낱개\s*수$/, "낱개");
+        match[1].split(/\s*[,·/]\s*/).forEach(function(location) {
+          var key = location.endsWith("관") ? location : location + "관";
+          if (!overrides[key]) overrides[key] = branchUnit;
+        });
+        fallback = fallback.slice(0, match.index).trim();
+      }
+      return overrides[branch] || fallback || unit;
+    }
+
     function getDeskSupplyBranches_() {
       return ["본관", "2관", "3관"];
     }
@@ -22370,25 +22428,20 @@
     function normalizeDeskSupplyStock_(stock, fallback) {
       var source = stock && typeof stock === "object" ? stock : {};
       var base = fallback && typeof fallback === "object" ? fallback : {};
-      var maxQty = Math.max(0, deskSupplyNumber_(source.maxQty, Math.max(0, deskSupplyNumber_(base.maxQty, 1))));
+      var hasStock = [source, base].some(function(record) {
+        return ["qty", "maxQty", "safetyQty"].some(function(key) { return record[key] != null && record[key] !== ""; });
+      });
+      var legacyMax = hasStock ? Math.max(1, deskSupplyNumber_(source.qty, 0), deskSupplyNumber_(source.safetyQty, 0)) : 0;
+      var maxQty = Math.max(0, deskSupplyNumber_(source.maxQty, deskSupplyNumber_(base.maxQty, legacyMax)));
       var qty = Math.max(0, Math.min(maxQty === 0 ? Infinity : maxQty, deskSupplyNumber_(source.qty, deskSupplyNumber_(base.qty, 0))));
       var safetyQty = Math.max(0, Math.min(maxQty === 0 ? Infinity : maxQty, deskSupplyNumber_(source.safetyQty, deskSupplyNumber_(base.safetyQty, 0))));
       return { qty: qty, maxQty: maxQty, safetyQty: safetyQty };
     }
 
     function buildDeskSupplyBranchStocks_(item) {
-      var source = item && typeof item === "object" ? item : {};
-      var rawStocks = source.branchStocks && typeof source.branchStocks === "object"
-        ? source.branchStocks
-        : (source.stocks && typeof source.stocks === "object" ? source.stocks : {});
-      var hasBranchStocks = Object.keys(rawStocks).length > 0;
-      var firstStock = getDeskSupplyBranches_().map(function(branch) { return rawStocks[branch]; }).filter(function(stock) { return stock && typeof stock === "object"; })[0] || source;
-      var template = normalizeDeskSupplyStock_(firstStock);
-      var emptyStock = { qty: 0, maxQty: template.maxQty, safetyQty: template.safetyQty };
-      var legacyBranch = normalizeDeskSupplyBranch_(source.branch);
+      var stocks = getDeskSupplySourceStocks_(item);
       return Object.fromEntries(getDeskSupplyBranches_().map(function(branch) {
-        var stock = rawStocks[branch] || (!hasBranchStocks && branch === legacyBranch ? source : emptyStock);
-        return [branch, normalizeDeskSupplyStock_(stock, emptyStock)];
+        return [branch, stocks[branch] || normalizeDeskSupplyStock_()];
       }));
     }
 
@@ -22397,7 +22450,7 @@
       var rawStocks = source.branchStocks && typeof source.branchStocks === "object"
         ? source.branchStocks
         : (source.stocks && typeof source.stocks === "object" ? source.stocks : null);
-      if (rawStocks) {
+      if (rawStocks && Object.keys(rawStocks).length) {
         return Object.fromEntries(getDeskSupplyBranches_().filter(function(branch) {
           return rawStocks[branch] && typeof rawStocks[branch] === "object";
         }).map(function(branch) {
@@ -22440,13 +22493,7 @@
             : sourceStocks[branch];
         });
       });
-      return ordered.map(function(item, index) {
-        var template = Object.keys(item.branchStocks).map(function(branch) { return item.branchStocks[branch]; })[0] || normalizeDeskSupplyStock_({});
-        var branchStocks = Object.fromEntries(getDeskSupplyBranches_().map(function(branch) {
-          return [branch, item.branchStocks[branch] || { qty: 0, maxQty: template.maxQty, safetyQty: template.safetyQty }];
-        }));
-        return normalizeDeskConsumable_(Object.assign({}, item, { branchStocks: branchStocks }), index);
-      });
+      return ordered.map(normalizeDeskConsumable_);
     }
 
     function getDefaultDeskConsumables_() {
@@ -23517,13 +23564,13 @@
           !realtimeEnabled ? "동기화 제한" :
           status === "pending" ? "동기화 중" :
           status === "error" ? "동기화 오류" :
-          "동기화 완료";
+          state.desk.supplies.loaded ? "재고 동기화 완료" : "재고 불러오는 중";
       }
       if (deskSupplySyncSubEl) {
         deskSupplySyncSubEl.textContent =
           !realtimeEnabled ? "실시간 연결 없이 마지막으로 불러온 데이터 기준으로 표시 중입니다." :
           status === "pending" ? "Firebase에 최신 변경 내용을 저장하고 있습니다." :
-          status === "error" ? "연결 또는 저장 오류가 있어 자동 재시도를 기다리는 중입니다." :
+          status === "error" ? "연결 다시시도를 눌러 서버에 저장된 현황을 확인하세요." :
           formatDeskSuppliesSyncTime_(state.desk.supplies.lastSyncAt);
       }
       if (deskSuppliesReloadBtnEl) {
@@ -23671,113 +23718,102 @@
       return;
     }
 
-    function persistDeskSuppliesRealtime_(showAlertOnFail) {
-      var payload = buildDeskSuppliesPayload_();
-      var expectedData = state.desk.supplies.syncedSnapshot;
-      state.desk.supplies.unsavedChanges = true;
-      setDeskSuppliesSyncStatus_("pending");
-      if (state.activeModule === "expense" && state.desk.activeTab === "supplies") {
-        renderDeskSupplies_();
-      }
-      var writeRequest = canUseDeskCloudApi_("saveDeskSuppliesSnapshot")
-        ? runServer("saveDeskSuppliesSnapshot", { data: payload, expectedData: expectedData })
-        : deskRealtimeFetchJson_("PUT", buildDeskSuppliesRealtimeUrl_("", false), payload);
-      return writeRequest
-        .then(function(res) {
-          if (res && res.success === false) throw new Error(res.message || "소모품 저장에 실패했습니다.");
-          state.desk.supplies.syncedSnapshot = JSON.parse(JSON.stringify(res && res.data || payload));
-          state.desk.supplies.unsavedChanges = JSON.stringify(buildDeskSuppliesPayload_()) !== JSON.stringify(payload);
-          markDeskSuppliesSynced_();
-          setDeskSuppliesSyncStatus_("idle");
-          state.desk.supplies.realtimeSnapshot = cloneDeskSuppliesSnapshot_(payload);
-          return payload;
-        })
-        .catch(function(err) {
-          setDeskSuppliesSyncStatus_("error");
-          if (showAlertOnFail) {
-            showClientMessage(err && err.message ? err.message : "소모품 저장에 실패했습니다.");
-          }
-          throw err;
-        })
-        .finally(function() {
-          if (state.activeModule === "expense" && state.desk.activeTab === "supplies") {
-            renderDeskSupplies_();
-          }
-        });
+    function resetDeskSupplySession_() {
+      if (window.DeskSupplyCards) window.DeskSupplyCards.reset();
+      if (window.resetStudentRewards) window.resetStudentRewards();
+      deskSuppliesSession_++;
+      deskSuppliesWrite_ = null;
+      var supplies = state.desk.supplies;
+      clearTimeout(supplies.saveTimer);
+      Object.assign(supplies, { loaded: false, loadingPromise: null, saveTimer: null, unsavedChanges: false,
+        realtimeEnabled: true, syncStatus: "idle", syncedSnapshot: null, realtimeSnapshot: null,
+        adjustingItems: {}, consumables: [], assets: [], purchaseSelections: {}, purchaseCustomRequests: [],
+        purchaseRequestTarget: "대표님", purchaseRequestNote: "", editingAssetId: "", editingConsumableId: "", editingPurchaseCustomId: "" });
+      ["deskStockDialog", "deskAssetDialog"].forEach(function(id) {
+        var dialog = document.getElementById(id);
+        if (dialog.open) dialog.close();
+      });
+      deskConsumableFormEl.inert = deskAssetFormEl.inert = deskPurchaseCustomFormEl.inert = false;
+      deskConsumableSubmitBtnEl.disabled = deskStockEditChoice_.disabled = deskConsumableCancelBtnEl.disabled = false;
+      deskAssetSubmitBtnEl.disabled = false;
+      resetDeskPurchaseCustomForm_();
+      setDeskStockAdjustmentBusy_(false);
     }
 
-    function syncDeskSuppliesAfterLocalChange_(showAlertOnFail) {
-      if (!state.desk.supplies.realtimeEnabled) {
-        renderDeskSupplies_();
-        return Promise.resolve(buildDeskSuppliesPayload_());
+    function persistDeskSuppliesRealtime_(showAlertOnFail, queuedPayload, isCurrent) {
+      var payload = queuedPayload || buildDeskSuppliesPayload_();
+      var expectedData = state.desk.supplies.syncedSnapshot;
+      isCurrent = isCurrent || function() { return true; };
+      state.desk.supplies.unsavedChanges = true;
+      setDeskSuppliesSyncStatus_("pending");
+      if (state.activeModule === "expense" && state.desk.activeTab === "supplies") renderDeskSupplies_();
+      var writeRequest = canUseDeskCloudApi_("saveDeskSuppliesSnapshot") && expectedData
+        ? runServer("saveDeskSuppliesSnapshot", { data: payload, expectedData: expectedData })
+        : Promise.reject(new Error("저장 연결을 사용할 수 없습니다. 연결 다시시도 후 변경해 주세요."));
+      return writeRequest.then(function(res) {
+        if (!isCurrent()) return;
+        if (!res || !res.success || !res.data) throw new Error(res && res.message || "물품 변경을 저장하지 못했습니다.");
+        state.desk.supplies.syncedSnapshot = JSON.parse(JSON.stringify(res.data));
+        state.desk.supplies.unsavedChanges = JSON.stringify(buildDeskSuppliesPayload_()) !== JSON.stringify(payload);
+        markDeskSuppliesSynced_();
+        setDeskSuppliesSyncStatus_("idle");
+        state.desk.supplies.realtimeSnapshot = cloneDeskSuppliesSnapshot_(res.data);
+        return res.data;
+      }).catch(function(err) {
+        if (isCurrent()) {
+          setDeskSuppliesSyncStatus_("error");
+          if (showAlertOnFail) showClientMessage(err.message);
+        }
+        throw err;
+      }).finally(function() {
+        if (isCurrent() && state.activeModule === "expense" && state.desk.activeTab === "supplies") renderDeskSupplies_();
+      });
+    }
+
+    function syncDeskSuppliesAfterLocalChange_() {
+      var session = deskSuppliesSession_;
+      var payload = buildDeskSuppliesPayload_();
+      var current = function() { return session === deskSuppliesSession_; };
+      function save() {
+        if (!current()) return;
+        return persistDeskSuppliesRealtime_(false, payload, current).catch(function(err) {
+          if (!current()) return;
+          clearTimeout(state.desk.supplies.saveTimer);
+          state.desk.supplies.saveTimer = null;
+          if (state.desk.supplies.syncedSnapshot) applyDeskSuppliesData_(state.desk.supplies.syncedSnapshot, true);
+          renderDeskSupplies_();
+          throw err;
+        });
       }
-      return persistDeskSuppliesRealtime_(showAlertOnFail);
+      var result = deskSuppliesWrite_ ? deskSuppliesWrite_.then(save) : save();
+      deskSuppliesWrite_ = result;
+      return result.finally(function() { if (deskSuppliesWrite_ === result) deskSuppliesWrite_ = null; });
     }
 
     function ensureDeskSuppliesLoaded_() {
-      if (shouldDeferPortalDataLoad_()) return Promise.resolve();
-      if (state.desk.supplies.loaded) return Promise.resolve();
-      if (state.desk.supplies.loadingPromise) return state.desk.supplies.loadingPromise;
-      if (canUseDeskCloudApi_("getDeskSuppliesData")) {
-        state.desk.supplies.loadingPromise = runServer("getDeskSuppliesData", {}).then(function(res) {
-          if (!res || !res.success) throw new Error(res && res.message ? res.message : "소모품 데이터를 불러오지 못했습니다.");
-          applyDeskSuppliesData_(res.data || {}, true);
-          markDeskSuppliesSynced_();
-          state.desk.supplies.loaded = true;
-          renderDeskSupplies_();
-        }).catch(function(err) {
-          setDeskSuppliesSyncStatus_("error");
-          showClientMessage(err && err.message ? err.message : "소모품 데이터를 불러오지 못했습니다.");
-        }).finally(function() {
-          state.desk.supplies.loadingPromise = null;
-        });
-        return state.desk.supplies.loadingPromise;
-      }
-      state.desk.supplies.loadingPromise = deskRealtimeFetchJson_("GET", buildDeskSuppliesRealtimeUrl_("", false), null)
-        .then(function(snapshot) {
-          if (!snapshot || (!Array.isArray(snapshot.consumables) && !Array.isArray(snapshot.assets) && !snapshot.purchaseSelections && !Array.isArray(snapshot.purchaseCustomRequests))) {
-            return runServer("getDeskSuppliesData").then(function(res) {
-              if (!res || !res.success) {
-                throw new Error(res && res.message ? res.message : "소모품 데이터를 불러오지 못했습니다.");
-              }
-              applyDeskSuppliesData_(res.data || {}, true);
-              return persistDeskSuppliesRealtime_(false);
-            });
-          }
-          applyDeskSuppliesData_(snapshot || {});
-          markDeskSuppliesSynced_();
-          return snapshot;
-        })
-        .then(function() {
-          state.desk.supplies.loaded = true;
-          startDeskSuppliesRealtime_();
-          if (state.activeModule === "expense" && state.desk.activeTab === "supplies") {
-            renderDeskSupplies_();
-          }
-        })
-        .catch(function(err) {
-          console.warn("desk supplies realtime failed, falling back", err);
-          return runServer("getDeskSuppliesData")
-            .then(function(res) {
-              if (!res || !res.success) {
-                throw new Error(res && res.message ? res.message : "소모품 데이터를 불러오지 못했습니다.");
-              }
-              applyDeskSuppliesData_(res.data || {}, true);
-              markDeskSuppliesSynced_();
-              state.desk.supplies.loaded = true;
-              state.desk.supplies.realtimeEnabled = false;
-              if (state.activeModule === "expense" && state.desk.activeTab === "supplies") {
-                renderDeskSupplies_();
-              }
-            })
-            .catch(function(innerErr) {
-              showClientMessage(innerErr && innerErr.message ? innerErr.message : "소모품 데이터를 불러오지 못했습니다.");
-            });
-        })
-        .finally(function() {
-          state.desk.supplies.loadingPromise = null;
-        });
-      return state.desk.supplies.loadingPromise;
+      var supplies = state.desk.supplies;
+      if (shouldDeferPortalDataLoad_() || supplies.loaded) return Promise.resolve();
+      if (supplies.loadingPromise) return supplies.loadingPromise;
+      var session = deskSuppliesSession_;
+      var request = runServer("getDeskSuppliesData", { session: session }).then(function(res) {
+        if (session !== deskSuppliesSession_) return;
+        if (!res || !res.success || !res.data) throw new Error(res && res.message || "물품 데이터를 불러오지 못했습니다.");
+        applyDeskSuppliesData_(res.data, true);
+        supplies.loaded = true;
+        supplies.realtimeEnabled = canUseDeskCloudApi_("saveDeskSuppliesSnapshot");
+        markDeskSuppliesSynced_();
+        setDeskSuppliesSyncStatus_("idle");
+        renderDeskSupplies_();
+      }).catch(function(err) {
+        if (session !== deskSuppliesSession_) return;
+        setDeskSuppliesSyncStatus_("error");
+        renderDeskSuppliesSyncStatus_();
+        showClientMessage(err.message);
+      }).finally(function() {
+        if (supplies.loadingPromise === request) supplies.loadingPromise = null;
+      });
+      supplies.loadingPromise = request;
+      return request;
     }
 
     function setDeskConsumableStockInputs_(branchStocks) {
@@ -23811,35 +23847,32 @@
       if (deskConsumableTagsEl) deskConsumableTagsEl.value = "";
       if (deskConsumableUnitEl) deskConsumableUnitEl.value = "개";
       setDeskConsumableStockInputs_(Object.fromEntries(getDeskSupplyBranches_().map(function(branch) {
-        return [branch, { qty: 0, maxQty: 1, safetyQty: 0 }];
+        return [branch, { qty: 0, maxQty: branch === state.desk.supplies.inventoryBranch ? 1 : 0, safetyQty: 0 }];
       })));
       if (deskConsumableSubmitBtnEl) deskConsumableSubmitBtnEl.textContent = "소모품 저장";
-      if (deskConsumableCancelBtnEl) deskConsumableCancelBtnEl.classList.add("hidden");
+
     }
 
-    var deskSupplyEditDialog_ = null;
-    var deskSupplyEntryHome_ = null;
+    var deskSupplyEditDialog_ = document.getElementById("deskStockDialog");
+    var deskStockEditChoice_ = document.getElementById("deskStockEditChoice");
+    var deskStockOpenerId_ = "";
+    var deskStockDraftChanged_ = false;
+    var deskStockDraftId_ = "";
     function openDeskSupplyEditDialog_() {
-      var section = document.getElementById("deskSupplyEntrySection");
-      if (!deskSupplyEditDialog_) {
-        deskSupplyEntryHome_ = document.createComment("supply form position");
-        section.before(deskSupplyEntryHome_);
-        deskSupplyEditDialog_ = document.createElement("dialog");
-        deskSupplyEditDialog_.className = "desk-supply-edit-dialog";
-        deskSupplyEditDialog_.setAttribute("aria-label", "소모품 수정");
-        document.body.append(deskSupplyEditDialog_);
-        deskSupplyEditDialog_.addEventListener("cancel", function(event) {
-          if (deskConsumableSubmitBtnEl.disabled) event.preventDefault();
-        });
-        deskSupplyEditDialog_.addEventListener("close", function() {
-          deskSupplyEntryHome_.after(section);
-          section.querySelector(".desk-inline-form-head strong").textContent = "소모품 추가 / 수정";
-          resetDeskConsumableForm_();
-        });
+      var id = state.desk.supplies.editingConsumableId;
+      document.getElementById("deskStockDialogTitle").textContent = id ? "소모품 수정" : "소모품 추가";
+      var options = (state.desk.supplies.consumables || []).slice().sort(function(a,b){ return a.itemName.localeCompare(b.itemName, "ko"); });
+      deskStockEditChoice_.innerHTML = '<option value="">새 소모품</option>' + options.map(function(item) {
+        return '<option value="' + escapeHtml(item.id) + '">' + escapeHtml(item.itemName + " · " + item.productName + " (" + item.unit + ")") + '</option>';
+      }).join("");
+      deskStockEditChoice_.value = id;
+      deskStockDraftChanged_ = false;
+      deskStockDraftId_ = id || ("desk_supply_" + (window.crypto?.randomUUID?.() || Date.now() + "_" + Math.random().toString(36).slice(2)));
+      document.getElementById("deskStockSaveError").textContent = "";
+      if (!deskSupplyEditDialog_.open) {
+        deskStockOpenerId_ = id;
+        deskSupplyEditDialog_.showModal();
       }
-      section.querySelector(".desk-inline-form-head strong").textContent = "소모품 수정";
-      deskSupplyEditDialog_.append(section);
-      if (!deskSupplyEditDialog_.open) deskSupplyEditDialog_.showModal();
       deskConsumableItemNameEl.focus();
     }
 
@@ -23853,8 +23886,45 @@
       if (deskConsumableUnitEl) deskConsumableUnitEl.value = item.unit || "개";
       setDeskConsumableStockInputs_(item.branchStocks);
       if (deskConsumableSubmitBtnEl) deskConsumableSubmitBtnEl.textContent = "소모품 수정 저장";
-      if (deskConsumableCancelBtnEl) deskConsumableCancelBtnEl.classList.remove("hidden");
+
       openDeskSupplyEditDialog_();
+    }
+
+    function openDeskAssetDialog_(editing) {
+      var dialog = document.getElementById("deskAssetDialog");
+      document.getElementById("deskAssetSaveError").textContent = "";
+      document.getElementById("deskAssetDialogTitle").textContent = editing ? "공용 물품 수정" : "공용 물품 추가";
+      document.getElementById("deskAssetEditPicker").hidden = true;
+      deskAssetFormEl.hidden = false;
+      if (!dialog.open) dialog.showModal();
+      deskAssetTypeEl.focus();
+    }
+
+    async function openDeskPurchasedItem(itemName, branch) {
+      var name = String(itemName || "").trim();
+      if (!name) return;
+      var uid = (state.cloudIdentity || {}).uid;
+      state.desk.suppliesTab = "inventory";
+      renderDeskSupplies_();
+      if (!state.desk.supplies.loaded) await ensureDeskSuppliesLoaded_();
+      if (!state.desk.supplies.loaded || state.desk.suppliesTab !== "inventory" || state.desk.activeTab !== "supplies" || uid !== (state.cloudIdentity || {}).uid) return;
+      var scope = getDeskSupplyBranches_().includes(branch) ? branch : "전체";
+      Object.assign(state.desk.supplies, { inventoryBranch: scope, searchText: name, tagSearch: "", stockFilter: "전체", favoriteOnly: false });
+      deskSupplySearchEl.value = name;
+      deskSupplyTagSearchEl.value = "";
+      renderDeskSupplies_();
+      var key = normalizeDeskSearchValue_(name);
+      var matched = getDeskVisibleSupplyItems_().some(function(item) {
+        return [item.itemName, item.productName].some(function(label) { return normalizeDeskSearchValue_(label) === key; });
+      });
+      if (matched) {
+        deskSupplySearchEl.focus();
+      } else {
+        resetDeskConsumableForm_();
+        deskConsumableItemNameEl.value = name;
+        openDeskSupplyEditDialog_();
+        deskConsumableProductEl.focus();
+      }
     }
 
     function resetDeskAssetForm_() {
@@ -23863,7 +23933,7 @@
       if (deskAssetBranchEl) deskAssetBranchEl.value = "본관";
       if (deskAssetStatusEl) deskAssetStatusEl.value = "정상";
       if (deskAssetSubmitBtnEl) deskAssetSubmitBtnEl.textContent = "물품 등록";
-      if (deskAssetCancelBtnEl) deskAssetCancelBtnEl.classList.add("hidden");
+
     }
 
     function loadDeskAssetIntoForm_(id) {
@@ -23878,7 +23948,7 @@
       if (deskAssetStatusEl) deskAssetStatusEl.value = item.status || "정상";
       if (deskAssetNoteEl) deskAssetNoteEl.value = item.note || "";
       if (deskAssetSubmitBtnEl) deskAssetSubmitBtnEl.textContent = "물품 수정";
-      if (deskAssetCancelBtnEl) deskAssetCancelBtnEl.classList.remove("hidden");
+      openDeskAssetDialog_(true);
     }
 
     function deskSupplyStockKey_(id, branch) {
@@ -23912,7 +23982,11 @@
       return { key: "ok", label: "안정 재고" };
     }
 
-    function getDeskSupplyItemStatus_(item) {
+    function getDeskSupplyItemStatus_(item, branch) {
+      if (branch && branch !== "전체") {
+        var status = getDeskSupplyStatus_(getDeskSupplyStock_(item, branch));
+        return { key: status.key, label: status.label, detail: branch };
+      }
       var entries = getDeskSupplyStockEntries_([item]);
       if (!entries.length) return { key: "disabled", label: "전체 관 비활성", detail: "사용 관 없음" };
       var out = entries.filter(function(entry) { return getDeskSupplyStatus_(entry.stock).key === "out"; });
@@ -23941,20 +24015,25 @@
       var stockFilter = String(state.desk.supplies.stockFilter || "전체").trim() || "전체";
       var keyword = normalizeDeskSearchValue_(state.desk.supplies.searchText);
       var tagKeyword = normalizeDeskSearchValue_(state.desk.supplies.tagSearch);
+      var branch = state.desk.supplies.inventoryBranch || "전체";
+      var branches = branch === "전체" ? getDeskSupplyBranches_() : [branch];
       var rank = { out: 0, low: 1, ok: 2, disabled: 3 };
       return items.filter(function(item) {
-        var status = getDeskSupplyItemStatus_(item);
-        var haystack = normalizeDeskSearchValue_([item.itemName, item.productName, item.unit, getDeskSupplyBranches_().join(" ")].join(" "));
+        var haystack = normalizeDeskSearchValue_([item.itemName, item.productName, item.unit].join(" "));
         var tagHaystack = normalizeDeskSearchValue_(formatDeskTagList_(item.tags));
-        if (stockFilter === "attention" && status.key !== "out" && status.key !== "low") return false;
-        if (stockFilter === "out" && status.key !== "out") return false;
+        if (stockFilter !== "전체" && !branches.some(function(name) {
+          var key = getDeskSupplyStatus_(getDeskSupplyStock_(item, name)).key;
+          if (stockFilter === "attention") return key === "out" || key === "low";
+          if (stockFilter === "held") return key === "ok" || key === "low";
+          return key === stockFilter;
+        })) return false;
         if (state.desk.supplies.favoriteOnly && !item.favorite) return false;
         if (keyword && haystack.indexOf(keyword) === -1 && tagHaystack.indexOf(keyword) === -1) return false;
         if (tagKeyword && tagHaystack.indexOf(tagKeyword) === -1) return false;
         return true;
       }).sort(function(left, right) {
         if (!!left.favorite !== !!right.favorite) return left.favorite ? -1 : 1;
-        var rankGap = rank[getDeskSupplyItemStatus_(left).key] - rank[getDeskSupplyItemStatus_(right).key];
+        var rankGap = rank[getDeskSupplyItemStatus_(left, branch).key] - rank[getDeskSupplyItemStatus_(right, branch).key];
         if (rankGap) return rankGap;
         return String(left.itemName || "").localeCompare(String(right.itemName || ""), "ko");
       });
@@ -23964,17 +24043,27 @@
       Array.prototype.forEach.call(deskSupplyTabEls, function(btn) {
         var selected = (btn.getAttribute("data-desk-supplies-tab") || "") === state.desk.suppliesTab;
         btn.classList.toggle("active", selected);
-        btn.setAttribute("aria-pressed", selected ? "true" : "false");
+        btn.setAttribute("aria-selected", String(selected));
+        btn.tabIndex = selected ? 0 : -1;
       });
       Array.prototype.forEach.call(deskSupplyPanelEls, function(panel) {
         panel.classList.toggle("hidden", (panel.getAttribute("data-desk-supplies-panel") || "") !== state.desk.suppliesTab);
       });
+      var tab = state.desk.suppliesTab;
+      var stockTab = ["inventory", "assets", "purchase"].includes(tab);
+      document.getElementById("deskSupplyOverview").hidden = tab !== "purchase";
+      document.getElementById("deskSupplyConnection").hidden = !stockTab;
       renderDeskSuppliesSyncStatus_();
       if (shouldDeferPortalDataLoad_()) return;
       if (state.desk.suppliesTab === "rewards" && window.ensureStudentRewards) window.ensureStudentRewards();
       if (state.desk.suppliesTab === "subscriptions" && window.ensureDeskSubscriptions) window.ensureDeskSubscriptions();
+      if (tab === "cards" && window.DeskSupplyCards) window.DeskSupplyCards.open();
+      if (!stockTab) return;
       if (!state.desk.supplies.loaded) {
-        if (deskSupplyInventoryBodyEl) deskSupplyInventoryBodyEl.innerHTML = '<tr><td colspan="6">소모품 데이터를 불러오는 중입니다...</td></tr>';
+        document.getElementById("deskSupplyAddBtn").disabled = true;
+        document.getElementById("deskStockOverview").textContent = "";
+        document.getElementById("deskStockResultCount").textContent = "";
+        if (deskSupplyInventoryBodyEl) deskSupplyInventoryBodyEl.innerHTML = '<tr><td colspan="5">소모품 데이터를 불러오는 중입니다...</td></tr>';
         if (deskAssetTableBodyEl) deskAssetTableBodyEl.innerHTML = '<tr><td colspan="8">공용 물품 데이터를 불러오는 중입니다...</td></tr>';
         if (deskPurchaseItemListEl) deskPurchaseItemListEl.innerHTML = '<div class="desk-notice">구매 요청용 재고 현황을 불러오는 중입니다.</div>';
         if (deskPurchaseMessageEl) deskPurchaseMessageEl.value = "소모품 데이터를 불러오는 중입니다...";
@@ -23994,44 +24083,56 @@
       var items = state.desk.supplies.consumables || [];
       var stockEntries = getDeskSupplyStockEntries_(items);
       var attentionEntries = stockEntries.filter(function(entry) { return getDeskSupplyStatus_(entry.stock).key !== "ok"; });
-      var outEntries = stockEntries.filter(function(entry) { return getDeskSupplyStatus_(entry.stock).key === "out"; });
       var selectedCount = stockEntries.filter(function(entry) {
         return !!(state.desk.supplies.purchaseSelections[entry.id] && state.desk.supplies.purchaseSelections[entry.id].selected);
       }).length + (state.desk.supplies.purchaseCustomRequests || []).length;
-      if (deskSupplyLowCountEl) deskSupplyLowCountEl.textContent = attentionEntries.length + "곳";
-      if (deskSupplyLowSubEl) {
-        var topLowItems = attentionEntries.slice().sort(function(a, b) {
-          var leftGap = Math.max(0, Number(a.stock.safetyQty || 0) - Number(a.stock.qty || 0));
-          var rightGap = Math.max(0, Number(b.stock.safetyQty || 0) - Number(b.stock.qty || 0));
-          if (rightGap !== leftGap) return rightGap - leftGap;
-          return String(a.item.itemName || "").localeCompare(String(b.item.itemName || ""), "ko");
-        }).slice(0, 3);
-        if (!topLowItems.length) {
-          deskSupplyLowSubEl.className = "desk-supply-kpi-sub";
-          deskSupplyLowSubEl.textContent = "안전 재고 이하 지점 없음";
-        } else {
-          deskSupplyLowSubEl.className = "desk-supply-kpi-sub";
-          deskSupplyLowSubEl.textContent = topLowItems.map(function(entry) { return entry.item.itemName + " " + entry.branch; }).join(" · ") + (attentionEntries.length > topLowItems.length ? " 외" : "");
-        }
-      }
-      if (deskSupplyTotalQtyEl) deskSupplyTotalQtyEl.textContent = items.length + "개";
-      if (deskSupplyTotalSubEl) deskSupplyTotalSubEl.textContent = "세 관에 연결된 공통 품목";
+      if (deskSupplyLowCountEl) deskSupplyLowCountEl.textContent = attentionEntries.length + "건";
+      if (deskSupplyLowSubEl) deskSupplyLowSubEl.textContent = getDeskSupplyBranches_().map(function(branch) {
+        return branch + " " + attentionEntries.filter(function(entry) { return entry.branch === branch; }).length;
+      }).join(" · ");
+      if (deskSupplyTotalQtyEl) deskSupplyTotalQtyEl.textContent = items.length + "종";
+      if (deskSupplyTotalSubEl) deskSupplyTotalSubEl.textContent = "세 관의 중복 품목 제외";
       if (deskSupplyPurchaseCountEl) deskSupplyPurchaseCountEl.textContent = selectedCount + "건";
-      if (deskSupplyPurchaseSubEl) deskSupplyPurchaseSubEl.textContent = selectedCount ? "선택한 관별 재고 기준" : "구매 요청 탭에서 지점을 선택";
+      if (deskSupplyPurchaseSubEl) deskSupplyPurchaseSubEl.textContent = "선택한 재고와 추가 요청";
     }
 
     function renderDeskSupplyInventory_() {
       if (!deskSupplyInventoryBodyEl) return;
+      document.getElementById("deskSupplyAddBtn").disabled = !state.desk.supplies.loaded;
+      var branch = state.desk.supplies.inventoryBranch || "전체";
+      var branches = branch === "전체" ? getDeskSupplyBranches_() : [branch];
+      var branchSelect = document.getElementById("deskSupplyInventoryBranch");
+      branchSelect.value = branch;
+      var table = deskSupplyInventoryBodyEl.closest("table");
+      table.classList.toggle("desk-stock-single-branch", branch !== "전체");
+      table.querySelectorAll("th.desk-supply-branch-head").forEach(function(th) { th.hidden = !branches.includes(th.textContent.trim()); });
+      var items = state.desk.supplies.consumables || [];
+      var counts = { ok: 0, low: 0, out: 0, disabled: 0 };
+      items.forEach(function(item) {
+        branches.forEach(function(name) { counts[getDeskSupplyStatus_(getDeskSupplyStock_(item, name)).key]++; });
+      });
+      document.querySelectorAll(".supply-campus").forEach(function(tile) {
+        var campus = tile.dataset.campus;
+        var levels = { ok: 0, low: 0, out: 0, disabled: 0 };
+        items.forEach(function(item) { levels[getDeskSupplyStatus_(getDeskSupplyStock_(item, campus)).key]++; });
+        tile.setAttribute("aria-pressed", String(campus === branch));
+        tile.querySelector("[data-held]").textContent = "보유 " + (levels.ok + levels.low) + "종";
+        tile.querySelector("[data-shortage]").textContent = "부족 " + levels.low + "종 · 품절 " + levels.out + "종";
+      });
       var visibleItems = getDeskVisibleSupplyItems_();
+      var scope = branch === "전체" ? "전체 관" : branch;
+      document.getElementById("deskStockOverview").textContent = scope + " 기준 · 재고 보유 " + (counts.ok + counts.low) + "건 (부족 " + counts.low + "건 포함) · 품절 " + counts.out + "건 · 비활성 " + counts.disabled + "건";
+      document.getElementById("deskStockResultCount").textContent = visibleItems.length + "개 품목";
       if (!visibleItems.length) {
         deskSupplyInventoryBodyEl.innerHTML = (state.desk.supplies.consumables || []).length
-          ? '<tr><td colspan="5">검색 조건에 맞는 소모품이 없습니다. <button class="desk-ghost-btn" type="button" data-supply-reset-filters>필터 초기화</button></td></tr>'
-          : '<tr><td colspan="5">등록된 소모품이 없습니다. 아래에서 첫 품목을 추가하세요.</td></tr>';
+          ? '<tr><td colspan="' + (branches.length + 2) + '">검색 조건에 맞는 소모품이 없습니다. <button class="desk-ghost-btn" type="button" data-supply-reset-filters>필터 초기화</button></td></tr>'
+          : '<tr><td colspan="' + (branches.length + 2) + '">등록된 소모품이 없습니다. 상단에서 소모품을 추가하세요.</td></tr>';
       } else {
         deskSupplyInventoryBodyEl.innerHTML = visibleItems.map(function(item) {
-          var status = getDeskSupplyItemStatus_(item);
+          var status = getDeskSupplyItemStatus_(item, branch);
           var expanded = !!(state.desk.supplies.expandedHistoryIds || {})[item.id];
-          var historyCount = (item.changeHistory || []).length;
+          var history = (item.changeHistory || []).filter(function(entry) { return branch === "전체" || entry.branch === branch; });
+          var historyCount = history.length;
           return '<tr class="desk-supply-data-row">' +
             '<td><div class="desk-supply-name"><div class="desk-supply-item-line">' +
               '<button class="desk-supply-icon-action' + (item.favorite ? ' favorite' : '') + '" type="button" data-desk-supply-favorite="' + escapeHtml(item.id) + '" aria-pressed="' + (item.favorite ? 'true' : 'false') + '" title="' + (item.favorite ? '즐겨찾기 해제' : '즐겨찾기 등록') + '" aria-label="' + escapeHtml(item.itemName + (item.favorite ? ' 즐겨찾기 해제' : ' 즐겨찾기 등록')) + '"><i data-lucide="star" aria-hidden="true"></i></button>' +
@@ -24039,13 +24140,13 @@
               '<strong>' + escapeHtml(item.itemName) + '</strong>' +
               '<span class="desk-supply-item-status">' + renderDeskSupplyStatus_(status) + '<span class="desk-supply-item-status-detail">' + escapeHtml(status.detail) + '</span></span>' +
               (historyCount ? '<span class="desk-supply-history-count">' + historyCount + '</span>' : '') +
-            '</div><span>' + escapeHtml(item.productName) + '</span><div class="desk-tag-chip-row">' + renderDeskTagChips_(item.tags) + '</div></div></td>' +
-            getDeskSupplyBranches_().map(function(branch) { return renderDeskSupplyBranchStockCell_(item, branch); }).join("") +
+             '</div>' + (item.productName && item.productName !== '-' ? '<span>' + escapeHtml(item.productName) + '</span>' : '') + (item.tags.length ? '<div class="desk-tag-chip-row">' + renderDeskTagChips_(item.tags) + '</div>' : '') + '</div></td>' +
+            branches.map(function(branch) { return renderDeskSupplyBranchStockCell_(item, branch); }).join("") +
             '<td><div class="desk-supply-actions">' +
               '<button class="desk-supply-mini-btn" type="button" data-desk-consumable-edit="' + escapeHtml(item.id) + '" title="품목 수정" aria-label="' + escapeHtml(item.itemName + ' 수정') + '"><i data-lucide="pencil" aria-hidden="true"></i></button>' +
               '<button class="desk-supply-mini-btn delete" type="button" data-desk-consumable-delete="' + escapeHtml(item.id) + '" title="품목 삭제" aria-label="' + escapeHtml(item.itemName + ' 삭제') + '"><i data-lucide="trash-2" aria-hidden="true"></i></button>' +
             '</div></td>' +
-          '</tr>' + (expanded ? renderDeskSupplyHistoryRow_(item) : '');
+          '</tr>' + (expanded ? renderDeskSupplyHistoryRow_(item, history, branches.length + 2) : '');
         }).join("");
       }
       if (window.lucide) window.lucide.createIcons();
@@ -24069,25 +24170,25 @@
       return date.getFullYear() + "." + pad2_(date.getMonth() + 1) + "." + pad2_(date.getDate()) + " " + pad2_(date.getHours()) + ":" + pad2_(date.getMinutes());
     }
 
-    function renderDeskSupplyHistoryRow_(item) {
-      var history = (item.changeHistory || []).slice(0, 20);
+    function renderDeskSupplyHistoryRow_(item, entries, columns) {
+      var history = entries.slice(0, 20);
       var content = history.length ? '<table class="desk-supply-history-table"><thead><tr><th>물품명</th><th>관</th><th>증감</th><th>변경 후</th><th>날짜와 시간</th><th>변경자</th></tr></thead><tbody>' + history.map(function(entry) {
         var direction = entry.delta < 0 ? "decrease" : "increase";
-        return '<tr><td>' + escapeHtml(entry.itemName || item.itemName) + '</td><td>' + escapeHtml(entry.branch) + '</td><td><span class="desk-supply-change ' + direction + '"><i data-lucide="' + (direction === "increase" ? "trending-up" : "trending-down") + '" aria-hidden="true"></i>' + (entry.delta > 0 ? "+" : "") + escapeHtml(String(entry.delta)) + escapeHtml(item.unit || "개") + '</span></td><td>' + escapeHtml(String(entry.afterQty)) + escapeHtml(item.unit || "개") + '</td><td>' + escapeHtml(formatDeskSupplyHistoryTime_(entry.changedAt)) + '</td><td>' + renderDeskStaffIdentityHtml_(entry.changedBy || "계정 정보 없음") + '</td></tr>';
+        return '<tr><td>' + escapeHtml(entry.itemName || item.itemName) + '</td><td>' + escapeHtml(entry.branch) + '</td><td><span class="desk-supply-change ' + direction + '"><i data-lucide="' + (direction === "increase" ? "trending-up" : "trending-down") + '" aria-hidden="true"></i>' + (entry.delta > 0 ? "+" : "") + escapeHtml(String(entry.delta)) + escapeHtml(getDeskBranchStockUnit_(item.unit, entry.branch)) + '</span></td><td>' + escapeHtml(String(entry.afterQty)) + escapeHtml(getDeskBranchStockUnit_(item.unit, entry.branch)) + '</td><td>' + escapeHtml(formatDeskSupplyHistoryTime_(entry.changedAt)) + '</td><td>' + renderDeskStaffIdentityHtml_(entry.changedBy || "계정 정보 없음") + '</td></tr>';
       }).join("") + '</tbody></table>' : '<div class="desk-supply-history-empty">아직 기록된 수량 변동이 없습니다.</div>';
-      return '<tr class="desk-supply-history-row"><td colspan="5"><div class="desk-supply-history-panel"><div class="desk-supply-history-title">최근 변동 이력 · 최대 20건</div>' + content + '</div></td></tr>';
+      return '<tr class="desk-supply-history-row"><td colspan="' + columns + '"><div class="desk-supply-history-panel"><div class="desk-supply-history-title">최근 변동 이력 · 최대 20건</div>' + content + '</div></td></tr>';
     }
 
     function renderDeskSupplyBranchStockCell_(item, branch) {
       var stock = getDeskSupplyStock_(item, branch);
-      if (stock.maxQty === 0) return '<td class="desk-supply-inactive"><strong>비활성</strong><span>이 관에서 사용 안 함</span></td>';
+      if (stock.maxQty === 0) return '<td class="desk-supply-inactive"><strong>비활성</strong><span>보관 수량 ' + stock.qty + escapeHtml(getDeskBranchStockUnit_(item.unit, branch)) + '</span></td>';
       var status = getDeskSupplyStatus_(stock);
       var itemLabel = String(item.itemName || "소모품");
       var adjustKey = item.id + ":" + branch;
       var adjusting = !!(state.desk.supplies.adjustingItems || {})[adjustKey];
       var stockLevel = stock.maxQty > 0 ? Math.max(0, Math.min(100, Math.round((stock.qty / stock.maxQty) * 100))) : 0;
       return '<td class="desk-supply-branch-cell ' + getDeskSupplyBranchClass_(branch) + '"><div class="desk-supply-branch-stock">' +
-        '<span class="desk-supply-branch-value"><strong class="desk-supply-branch-qty">' + stock.qty + escapeHtml(item.unit || "개") + '</strong><span class="desk-supply-branch-meta">안전 ' + stock.safetyQty + ' · 최대 ' + stock.maxQty + '</span></span>' +
+        '<span class="desk-supply-branch-value"><strong class="desk-supply-branch-qty">' + stock.qty + escapeHtml(getDeskBranchStockUnit_(item.unit, branch)) + '</strong><span class="desk-stock-state ' + status.key + '">' + ({ ok: '정상', low: '부족', out: '품절' })[status.key] + '</span><span class="desk-supply-branch-meta">안전 ' + stock.safetyQty + ' · 최대 ' + stock.maxQty + '</span></span>' +
         '<span class="desk-supply-stock-gauge ' + escapeHtml(status.key) + '" role="progressbar" aria-label="' + escapeHtml(branch + " " + itemLabel + " 재고") + '" aria-valuemin="0" aria-valuemax="' + stock.maxQty + '" aria-valuenow="' + stock.qty + '" style="--stock-level:' + stockLevel + '%"><span aria-hidden="true"></span></span>' +
         '<span class="desk-supply-branch-actions">' +
           '<button class="desk-supply-stepper minus" type="button" data-desk-supply-adjust="' + escapeHtml(item.id) + '" data-desk-supply-branch="' + escapeHtml(branch) + '" data-desk-supply-delta="-1" title="' + escapeHtml(branch + " " + itemLabel + " 수량 1 감소") + '" aria-label="' + escapeHtml(branch + " " + itemLabel + " 수량 1 감소") + '"' + (adjusting || stock.qty <= 0 ? ' disabled' : '') + '><i data-lucide="minus" aria-hidden="true"></i></button>' +
@@ -24107,39 +24208,44 @@
       var nextQty = Math.max(0, Math.min(stock.maxQty, stock.qty + Number(delta || 0)));
       var appliedDelta = nextQty - stock.qty;
       if (!appliedDelta) return;
+      if (hasUnsavedDeskSupplies_() || deskSuppliesWrite_) {
+        showDeskSupplyCopyStatus_("이전 변경을 저장 중입니다. 저장 후 수량을 조정해 주세요.", true);
+        return;
+      }
+      if (!canUseDeskCloudApi_("adjustDeskSupplyConsumable")) {
+        setDeskSuppliesSyncStatus_("error");
+        renderDeskSuppliesSyncStatus_();
+        showDeskSupplyCopyStatus_("수량을 저장할 수 없습니다. 연결 다시시도 후 변경해 주세요.", true);
+        return;
+      }
+      var session = deskSuppliesSession_;
       state.desk.supplies.adjustingItems[adjustKey] = true;
+      setDeskStockAdjustmentBusy_(true);
       setDeskSuppliesSyncStatus_("pending");
       renderDeskSupplyInventory_();
-      var request = canUseDeskCloudApi_("adjustDeskSupplyConsumable")
-        ? runServer("adjustDeskSupplyConsumable", { id: id, itemName: target.itemName, productName: target.productName, unit: target.unit, branch: safeBranch, delta: appliedDelta }).then(function(res) {
-            if (!res || !res.success) throw new Error(res && res.message ? res.message : "소모품 수량을 저장하지 못했습니다.");
-            applyDeskSuppliesData_(res.data || {}, true);
-          })
-        : appendDeskSupplyLocalChange_(target, safeBranch, stock, nextQty, appliedDelta).then(function() {
-            return syncDeskSuppliesAfterLocalChange_(false);
-          });
-      request.then(function() {
+      runServer("adjustDeskSupplyConsumable", { id: id, itemName: target.itemName, productName: target.productName, unit: target.unit, branch: safeBranch, delta: appliedDelta }).then(function(res) {
+        if (session !== deskSuppliesSession_) return;
+        if (!res || !res.success || !res.data) throw new Error(res && res.message || "소모품 수량을 저장하지 못했습니다.");
+        applyDeskSuppliesData_(res.data, true);
         markDeskSuppliesSynced_();
         setDeskSuppliesSyncStatus_("idle");
       }).catch(function(err) {
+        if (session !== deskSuppliesSession_) return;
         setDeskSuppliesSyncStatus_("error");
-        showClientMessage(err && err.message ? err.message : "소모품 수량을 저장하지 못했습니다.");
+        showClientMessage(err.message);
       }).finally(function() {
+        if (session !== deskSuppliesSession_) return;
         delete state.desk.supplies.adjustingItems[adjustKey];
+        setDeskStockAdjustmentBusy_(false);
         renderDeskSupplies_();
       });
     }
 
-    function appendDeskSupplyLocalChange_(target, branch, stock, nextQty, delta) {
-      target.branchStocks[branch] = normalizeDeskSupplyStock_({ qty: nextQty, maxQty: stock.maxQty, safetyQty: stock.safetyQty });
-      var identity = state.cloudIdentity || {};
-      target.changeHistory = normalizeDeskSupplyChangeHistory_([{
-        id: "supply_change_" + Date.now(), itemName: target.itemName, branch: branch, delta: delta,
-        beforeQty: stock.qty, afterQty: nextQty, changedAt: new Date().toISOString(),
-        changedBy: identity.name || identity.email || "계정 정보 없음", changedByUid: identity.uid || ""
-      }].concat(target.changeHistory || []));
-      applyDeskSuppliesData_(buildDeskSuppliesPayload_());
-      return Promise.resolve();
+    function setDeskStockAdjustmentBusy_(busy) {
+      ["inventory", "purchase", "assets"].forEach(function(key) {
+        var panel = document.querySelector('[data-desk-supplies-panel="' + key + '"]');
+        if (panel) panel.inert = busy;
+      });
     }
 
     function toggleDeskSupplyFavorite_(id) {
@@ -24148,13 +24254,19 @@
       target.favorite = !target.favorite;
       applyDeskSuppliesData_(buildDeskSuppliesPayload_());
       renderDeskSupplies_();
-      syncDeskSuppliesAfterLocalChange_(true).catch(function(err) {
+      syncDeskSuppliesAfterLocalChange_().catch(function(err) {
         showClientMessage(err && err.message ? err.message : "즐겨찾기를 저장하지 못했습니다.");
       });
     }
 
     function saveDeskConsumableFromForm_() {
-      if (deskConsumableSubmitBtnEl.disabled) return;
+      if (deskConsumableSubmitBtnEl.disabled || !state.desk.supplies.loaded) return;
+      var errorEl = document.getElementById("deskStockSaveError");
+      errorEl.textContent = "";
+      if (state.desk.supplies.realtimeEnabled === false && !canUseDeskCloudApi_("saveDeskSuppliesSnapshot")) {
+        errorEl.textContent = "저장 연결을 사용할 수 없습니다. 창을 닫고 연결 다시시도를 눌러 주세요.";
+        return;
+      }
       var itemName = String(deskConsumableItemNameEl && deskConsumableItemNameEl.value || "").trim();
       var productName = String(deskConsumableProductEl && deskConsumableProductEl.value || "").trim();
       var tags = parseDeskTagList_(deskConsumableTagsEl && deskConsumableTagsEl.value || "");
@@ -24163,18 +24275,36 @@
         alert("품목명과 제품명을 입력해 주세요.");
         return;
       }
+      var stockInputs = Array.from(deskConsumableFormEl.querySelectorAll("[data-desk-consumable-stock]"));
+      for (var n = 0; n < stockInputs.length; n++) {
+        var input = stockInputs[n];
+        if (input.dataset.deskConsumableStockField === "maxQty") continue;
+        var max = input.closest("fieldset").querySelector('[data-desk-consumable-stock-field="maxQty"]').valueAsNumber;
+        if (max > 0 && input.valueAsNumber > max) {
+          input.setCustomValidity("현재 수량과 안전 재고는 최대 수량 이하여야 합니다.");
+          input.reportValidity();
+          input.setCustomValidity("");
+          return;
+        }
+      }
+      var stocks = readDeskConsumableStockInputs_();
+      if (!state.desk.supplies.editingConsumableId && !getDeskSupplyBranches_().some(function(branch) { return stocks[branch].maxQty > 0; })) {
+        errorEl.textContent = "사용할 관을 하나 이상 지정해 주세요. 해당 관의 최대 수량을 1 이상 입력하세요.";
+        deskConsumableFormEl.querySelector('[data-desk-consumable-stock-field="maxQty"]').focus();
+        return;
+      }
       var existingItem = (state.desk.supplies.consumables || []).filter(function(entry) {
         return entry.id === state.desk.supplies.editingConsumableId;
       })[0];
       var item = normalizeDeskConsumable_({
-        id: state.desk.supplies.editingConsumableId || ("desk_supply_" + Date.now()),
+        id: state.desk.supplies.editingConsumableId || deskStockDraftId_,
         itemName: itemName,
         productName: productName,
         tags: tags,
         unit: unit,
         favorite: !!(existingItem && existingItem.favorite),
-        changeHistory: buildDeskSupplyFormChangeHistory_(existingItem, readDeskConsumableStockInputs_()),
-        branchStocks: readDeskConsumableStockInputs_()
+        changeHistory: buildDeskSupplyFormChangeHistory_(existingItem, stocks),
+        branchStocks: stocks
       });
       var list = (state.desk.supplies.consumables || []).slice();
       var existingIndex = list.findIndex(function(entry) { return entry.id === item.id; });
@@ -24182,17 +24312,25 @@
       else list.unshift(item);
       state.desk.supplies.consumables = normalizeDeskConsumables_(list);
       applyDeskSuppliesData_(buildDeskSuppliesPayload_());
+      var session = deskSuppliesSession_;
+      deskConsumableFormEl.inert = true;
       deskConsumableSubmitBtnEl.disabled = true;
       deskConsumableCancelBtnEl.disabled = true;
+      deskStockEditChoice_.disabled = true;
       renderDeskSupplies_();
-      syncDeskSuppliesAfterLocalChange_(false).then(function() {
+      syncDeskSuppliesAfterLocalChange_().then(function() {
+        if (session !== deskSuppliesSession_) return;
         if (deskSupplyEditDialog_ && deskSupplyEditDialog_.open) deskSupplyEditDialog_.close();
         resetDeskConsumableForm_();
       }).catch(function(err) {
-        showClientMessage(err && err.message ? err.message : "소모품을 저장하지 못했습니다.");
+        if (session !== deskSuppliesSession_) return;
+        errorEl.textContent = err && err.message ? err.message : "소모품을 저장하지 못했습니다. 다시 시도해 주세요.";
       }).finally(function() {
+        if (session !== deskSuppliesSession_) return;
+        deskConsumableFormEl.inert = false;
         deskConsumableSubmitBtnEl.disabled = false;
         deskConsumableCancelBtnEl.disabled = false;
+        deskStockEditChoice_.disabled = false;
       });
     }
 
@@ -24232,7 +24370,7 @@
       }
       applyDeskSuppliesData_(buildDeskSuppliesPayload_());
       renderDeskSupplies_();
-      syncDeskSuppliesAfterLocalChange_(true).catch(function(err) {
+      syncDeskSuppliesAfterLocalChange_().catch(function(err) {
         showClientMessage(err && err.message ? err.message : "소모품을 삭제하지 못했습니다.");
       });
     }
@@ -24240,16 +24378,33 @@
     function renderDeskAssets_() {
       if (!deskAssetTableBodyEl) return;
       var items = state.desk.supplies.assets || [];
+      document.getElementById("deskAssetNewBtn").disabled = !state.desk.supplies.loaded;
+      var typeFilter = document.getElementById("deskAssetTypeFilter");
+      var selectedType = typeFilter.value;
+      var types = Array.from(new Set(items.map(function(item) { return item.type; }))).sort(function(a, b) { return a.localeCompare(b, "ko"); });
+      typeFilter.innerHTML = '<option value="">전체 분류</option>' + types.map(function(type) {
+        return '<option value="' + escapeHtml(type) + '">' + escapeHtml(type) + '</option>';
+      }).join("");
+      typeFilter.value = types.includes(selectedType) ? selectedType : "";
+      renderDeskAssetTotals_(items, types);
       var keyword = normalizeDeskSearchValue_(state.desk.supplies.assetSearchText);
       var visibleItems = items.filter(function(item) {
+        if (typeFilter.value && item.type !== typeFilter.value) return false;
         if (state.desk.supplies.assetBranchFilter !== "전체" && item.branch !== state.desk.supplies.assetBranchFilter) return false;
         if (state.desk.supplies.assetStatusFilter !== "전체" && item.status !== state.desk.supplies.assetStatusFilter) return false;
         if (!keyword) return true;
         var haystack = normalizeDeskSearchValue_([item.type, item.branch, item.productName, item.location, item.manager, item.status, item.note].join(" "));
         return haystack.indexOf(keyword) !== -1;
       });
+      document.getElementById("deskAssetEditBtn").disabled = !visibleItems.length;
+      var editSelect = document.getElementById("deskAssetEditSelect");
+      if (!document.getElementById("deskAssetDialog").open) {
+        editSelect.innerHTML = '<option value="">물품 선택</option>' + visibleItems.map(function(item) {
+          return '<option value="' + escapeHtml(item.id) + '">' + escapeHtml([item.branch, item.productName, item.location].join(" · ")) + '</option>';
+        }).join("");
+      }
       var countEl = document.getElementById("deskAssetLedgerCount");
-      if (countEl) countEl.textContent = visibleItems.length + "개";
+      if (countEl) countEl.textContent = "전체 " + items.length + "개 · 조회 " + visibleItems.length + "개";
       deskAssetTableBodyEl.innerHTML = visibleItems.length ? visibleItems.map(function(item) {
         return '<tr>' +
           '<td><div class="desk-asset-identity"><span class="desk-asset-category-icon"><i data-lucide="' + getDeskAssetTypeIcon_(item.type) + '"></i></span><span><strong>' + escapeHtml(item.type) + '</strong><small>' + escapeHtml(item.productName) + '</small></span></div></td>' +
@@ -24263,8 +24418,28 @@
             '<button class="desk-supply-mini-btn delete" type="button" data-desk-asset-delete="' + escapeHtml(item.id) + '" title="물품 삭제" aria-label="' + escapeHtml(item.productName + ' 삭제') + '"><i data-lucide="trash-2"></i></button>' +
           '</div></td>' +
         '</tr>';
-      }).join("") : '<tr><td colspan="7"><div class="desk-ledger-empty"><i data-lucide="package-search"></i><strong>조건에 맞는 물품이 없습니다.</strong><span>검색어나 필터를 바꿔 다시 확인해 주세요.</span></div></td></tr>';
+      }).join("") : '<tr><td colspan="7"><div class="desk-ledger-empty"><i data-lucide="package-search"></i><strong>' + (items.length ? '조건에 맞는 물품이 없습니다.' : '등록된 공용 물품이 없습니다.') + '</strong><span>' + (items.length ? '검색어나 필터를 바꿔 확인하세요.' : '물품 추가에서 첫 장비를 등록하세요.') + '</span></div></td></tr>';
       if (window.lucide) window.lucide.createIcons();
+    }
+
+    function renderDeskAssetTotals_(items, types) {
+      var target = document.getElementById("deskAssetTotals");
+      if (!items.length) { target.textContent = "등록된 물품이 없습니다."; return; }
+      var branches = Array.from(new Set(getDeskSupplyBranches_().concat(items.map(function(item) { return item.branch; }))));
+      var totals = new Map();
+      types.forEach(function(type) { totals.set(type, new Map()); });
+      items.forEach(function(item) {
+        var row = totals.get(item.type);
+        row.set(item.branch, (row.get(item.branch) || 0) + 1);
+      });
+      target.innerHTML = '<table><thead><tr><th scope="col">분류</th>' + branches.map(function(branch) {
+        return '<th scope="col">' + escapeHtml(branch) + '</th>';
+      }).join("") + '<th scope="col">합계</th></tr></thead><tbody>' + types.map(function(type) {
+        var row = totals.get(type);
+        return '<tr><th scope="row">' + escapeHtml(type) + '</th>' + branches.map(function(branch) {
+          return '<td>' + (row.get(branch) || 0) + '</td>';
+        }).join("") + '<td>' + Array.from(row.values()).reduce(function(a, b) { return a + b; }, 0) + '</td></tr>';
+      }).join("") + '</tbody></table>';
     }
 
     function getDeskAssetTypeIcon_(type) {
@@ -24294,6 +24469,11 @@
     }
 
     function saveDeskAssetFromForm_() {
+      if (!state.desk.supplies.loaded || deskAssetSubmitBtnEl.disabled) return;
+      var session = deskSuppliesSession_;
+      var dialog = document.getElementById("deskAssetDialog");
+      var errorEl = document.getElementById("deskAssetSaveError");
+      errorEl.textContent = "";
       var type = String(deskAssetTypeEl && deskAssetTypeEl.value || "").trim();
       var branch = String(deskAssetBranchEl && deskAssetBranchEl.value || "본관").trim() || "본관";
       var product = String(deskAssetProductEl && deskAssetProductEl.value || "").trim();
@@ -24317,10 +24497,20 @@
       else list.unshift(asset);
       state.desk.supplies.assets = list;
       applyDeskSuppliesData_(buildDeskSuppliesPayload_());
-      resetDeskAssetForm_();
+      deskAssetFormEl.inert = true;
+      deskAssetSubmitBtnEl.disabled = true;
       renderDeskSupplies_();
-      syncDeskSuppliesAfterLocalChange_(true).catch(function(err) {
-        showClientMessage(err && err.message ? err.message : "공용 물품을 저장하지 못했습니다.");
+      syncDeskSuppliesAfterLocalChange_().then(function() {
+        if (session !== deskSuppliesSession_) return;
+        dialog.close();
+        var edited = Array.from(deskAssetTableBodyEl.querySelectorAll("[data-desk-asset-edit]")).find(function(btn) { return btn.dataset.deskAssetEdit === asset.id; });
+        (edited || document.getElementById("deskAssetNewBtn")).focus({ preventScroll: true });
+      }).catch(function(err) {
+        if (session === deskSuppliesSession_) errorEl.textContent = err.message;
+      }).finally(function() {
+        if (session !== deskSuppliesSession_) return;
+        deskAssetFormEl.inert = false;
+        deskAssetSubmitBtnEl.disabled = false;
       });
     }
 
@@ -24333,7 +24523,7 @@
       }
       applyDeskSuppliesData_(buildDeskSuppliesPayload_());
       renderDeskSupplies_();
-      syncDeskSuppliesAfterLocalChange_(true).catch(function(err) {
+      syncDeskSuppliesAfterLocalChange_().catch(function(err) {
         showClientMessage(err && err.message ? err.message : "공용 물품을 삭제하지 못했습니다.");
       });
     }
@@ -24361,6 +24551,8 @@
       if (deskPurchaseCustomNoteEl) deskPurchaseCustomNoteEl.value = item.note || "";
       if (deskPurchaseCustomSubmitBtnEl) deskPurchaseCustomSubmitBtnEl.textContent = "요청 수정 저장";
       if (deskPurchaseCustomCancelBtnEl) deskPurchaseCustomCancelBtnEl.classList.remove("hidden");
+      document.getElementById("deskPurchaseNewDetails").open = true;
+      deskPurchaseCustomItemNameEl.focus();
     }
 
     function saveDeskPurchaseCustomFromForm_() {
@@ -24370,6 +24562,7 @@
         alert("신규 품목명과 제품명은 입력해 주세요.");
         return;
       }
+      if (!state.desk.supplies.loaded || deskPurchaseCustomFormEl.inert) return;
       var list = (state.desk.supplies.purchaseCustomRequests || []).slice();
       var payload = normalizeDeskPurchaseCustomRequest_({
         id: state.desk.supplies.editingPurchaseCustomId || ("desk_purchase_" + Date.now()),
@@ -24386,10 +24579,17 @@
       if (existingIndex >= 0) list[existingIndex] = payload;
       else list.unshift(payload);
       state.desk.supplies.purchaseCustomRequests = list;
-      resetDeskPurchaseCustomForm_();
+      deskPurchaseCustomFormEl.inert = true;
+      var session = deskSuppliesSession_;
       renderDeskPurchaseRequest_();
       renderDeskSupplySummary_();
-      scheduleDeskSuppliesPurchaseSave_();
+      syncDeskSuppliesAfterLocalChange_().then(function() {
+        if (session === deskSuppliesSession_) resetDeskPurchaseCustomForm_();
+      }).catch(function(err) {
+        if (session === deskSuppliesSession_) showClientMessage(err.message);
+      }).finally(function() {
+        if (session === deskSuppliesSession_) deskPurchaseCustomFormEl.inert = false;
+      });
     }
 
     function deleteDeskPurchaseCustom_(id) {
@@ -24409,22 +24609,28 @@
       if (deskPurchaseRequestNoteEl) deskPurchaseRequestNoteEl.value = state.desk.supplies.purchaseRequestNote || "";
       if (deskPurchaseItemListEl) {
         var purchaseItems = getDeskPurchaseCandidateItems_();
-        var selectedCount = purchaseItems.filter(function(entry) {
+        var selectedCount = getDeskSupplyStockEntries_(state.desk.supplies.consumables || []).filter(function(entry) {
           return !!(state.desk.supplies.purchaseSelections[entry.id] || {}).selected;
         }).length;
         var selectedCountEl = document.getElementById("deskPurchaseSelectedCount");
-        if (selectedCountEl) selectedCountEl.textContent = selectedCount + "개 선택";
+        var customCount = (state.desk.supplies.purchaseCustomRequests || []).length;
+        if (selectedCountEl) selectedCountEl.textContent = selectedCount + "건 선택" + (customCount ? " · 별도 " + customCount + "건" : "");
+        deskPurchaseCopyBtnEl.disabled = !selectedCount && !customCount;
+        document.querySelectorAll("[data-purchase-scope]").forEach(function(btn) {
+          btn.setAttribute("aria-pressed", String(btn.dataset.purchaseScope === (state.desk.supplies.purchaseScope || "all")));
+        });
         deskPurchaseItemListEl.innerHTML = purchaseItems.length ? purchaseItems.map(function(entry) {
           var item = entry.item;
           var stock = entry.stock;
+          var unit = getDeskBranchStockUnit_(item.unit, entry.branch);
           var selection = state.desk.supplies.purchaseSelections[entry.id] || { selected: false, requestQty: Math.max(1, stock.maxQty - stock.qty) };
-          return '<label class="desk-purchase-item ' + (stock.qty <= stock.safetyQty ? 'low' : '') + (selection.selected ? ' selected' : '') + '">' +
-            '<input type="checkbox" data-desk-purchase-select="' + escapeHtml(entry.id) + '"' + (selection.selected ? ' checked' : '') + '>' +
+          return '<div class="desk-purchase-item ' + (stock.qty <= stock.safetyQty ? 'low' : '') + (selection.selected ? ' selected' : '') + '">' +
+            '<label class="desk-purchase-pick"><input type="checkbox" aria-label="' + escapeHtml(entry.branch + ' ' + item.itemName + ' 선택') + '" data-desk-purchase-select="' + escapeHtml(entry.id) + '"' + (selection.selected ? ' checked' : '') + '>' +
             '<span class="desk-purchase-state-icon"><i data-lucide="' + getDeskSupplyStatusIcon_(getDeskSupplyStatus_(stock).key) + '"></i></span>' +
-            '<div class="desk-purchase-item-title"><strong>' + escapeHtml(item.itemName) + '</strong><span>' + escapeHtml(item.productName) + '</span><small>' + escapeHtml(entry.branch) + ' · 현재 <b>' + stock.qty + escapeHtml(item.unit) + '</b> · 안전 ' + stock.safetyQty + escapeHtml(item.unit) + '</small></div>' +
-            '<div class="desk-purchase-item-qty"><span>요청</span><input type="number" min="1" step="1" data-desk-purchase-qty="' + escapeHtml(entry.id) + '" value="' + Number(selection.requestQty || 1) + '"><span>' + escapeHtml(item.unit) + '</span></div>' +
-          '</label>';
-        }).join("") : '<div class="desk-notice">구매 요청 후보가 없습니다. 신규 물품 요청을 이용해 주세요.</div>';
+            '<div class="desk-purchase-item-title"><strong>' + escapeHtml(item.itemName) + '</strong><span>' + escapeHtml(item.productName) + '</span><small>' + escapeHtml(entry.branch) + ' · 현재 <b>' + stock.qty + escapeHtml(unit) + '</b> · 안전 ' + stock.safetyQty + escapeHtml(unit) + '</small></div>' +
+            '</label><label class="desk-purchase-item-qty"><span>요청</span><input type="number" aria-label="' + escapeHtml(entry.branch + ' ' + item.itemName + ' 요청 수량') + '" min="1" step="1" data-desk-purchase-qty="' + escapeHtml(entry.id) + '" value="' + Number(selection.requestQty || 1) + '"><span>' + escapeHtml(unit) + '</span></label>' +
+          '</div>';
+        }).join("") : '<div class="desk-notice">현재 조건에 맞는 품목이 없습니다.</div>';
       }
       if (deskPurchaseCustomListEl) {
         var customItems = state.desk.supplies.purchaseCustomRequests || [];
@@ -24435,7 +24641,7 @@
               '<button type="button" class="desk-ghost-btn" data-desk-purchase-custom-edit="' + escapeHtml(item.id) + '">수정</button>' +
               '<button type="button" class="desk-ghost-btn" data-desk-purchase-custom-delete="' + escapeHtml(item.id) + '">삭제</button>' +
             '</div></div>' +
-            '<p>' + escapeHtml(item.productName || "제품명 미입력") + '</p>' +
+            '<p>' + escapeHtml(item.productName || "제품명 미입력") + ' · 요청 ' + Number(item.requestQty || 1) + '개</p>' +
             '<p>판매처 ' + escapeHtml(item.vendor || "-") + ' · 요청일 ' + escapeHtml(item.requestDate || "-") + ' · 경과 ' + days + '일</p>' +
             '<p>' + (item.link ? ('<a href="' + escapeHtml(item.link) + '" target="_blank" rel="noopener noreferrer">상품 링크 보기</a>') : '링크 없음') + '</p>' +
             '<div class="desk-tag-chip-row">' + renderDeskTagChips_(item.tags) + '</div>' +
@@ -24464,18 +24670,19 @@
         if (!purchaseKeyword) return true;
         return normalizeDeskSearchValue_([entry.item.itemName, entry.item.productName, entry.branch].join(" ")).indexOf(purchaseKeyword) !== -1;
       });
-      var visible = [];
-      items.forEach(function(item) {
-        var selected = !!(selections[item.id] && selections[item.id].selected);
-        if (selected || ((item.stock.qty <= item.stock.safetyQty || visible.length < 6) && visible.length < 8)) {
-          visible.push(item);
-        }
+      var scope = state.desk.supplies.purchaseScope || "all";
+      return items.filter(function(entry) {
+        if (scope === "low") return entry.stock.qty <= entry.stock.safetyQty;
+        if (scope === "selected") return !!(selections[entry.id] && selections[entry.id].selected);
+        return true;
       });
-      return visible;
     }
 
     function refreshDeskPurchaseMessage_() {
-      if (deskPurchaseMessageEl) deskPurchaseMessageEl.value = buildDeskPurchaseRequestMessage_();
+      if (!deskPurchaseMessageEl) return;
+      var message = buildDeskPurchaseRequestMessage_();
+      if (message !== deskPurchaseMessageEl.value && deskPurchaseCopyStatusEl) deskPurchaseCopyStatusEl.textContent = "";
+      deskPurchaseMessageEl.value = message;
     }
 
     function buildDeskPurchaseRequestMessage_() {
@@ -24486,11 +24693,12 @@
       });
       var customItems = (state.desk.supplies.purchaseCustomRequests || []).slice();
       if (!selectedItems.length && !customItems.length) {
-        return target + ",\n\n구매 요청할 소모품을 아직 선택하지 않았습니다.\n[구매 요청] 탭에서 필요한 품목을 선택해 주세요.";
+        return "";
       }
       var existingLines = selectedItems.map(function(entry) {
         var selection = state.desk.supplies.purchaseSelections[entry.id] || {};
-        return "- [" + entry.branch + "] " + entry.item.itemName + " (" + entry.item.productName + ") : 현재 " + entry.stock.qty + entry.item.unit + " / 요청 " + Math.max(1, Number(selection.requestQty || 1)) + entry.item.unit;
+        var unit = getDeskBranchStockUnit_(entry.item.unit, entry.branch);
+        return "- [" + entry.branch + "] " + entry.item.itemName + " (" + entry.item.productName + ") : 현재 " + entry.stock.qty + unit + " / 요청 " + Math.max(1, Number(selection.requestQty || 1)) + unit;
       });
       var customLines = customItems.map(function(item) {
         var extras = [];
@@ -24517,8 +24725,14 @@
     function updateDeskPurchaseSelection_(id, patch) {
       ensureDeskSupplySelections_();
       var current = state.desk.supplies.purchaseSelections[id] || { selected: false, requestQty: 1 };
+      var active = document.activeElement;
+      var restore = deskPurchaseItemListEl.contains(active) ? (active.hasAttribute("data-desk-purchase-qty") ? "data-desk-purchase-qty" : "data-desk-purchase-select") : "";
       state.desk.supplies.purchaseSelections[id] = Object.assign({}, current, patch);
       renderDeskPurchaseRequest_();
+      if (restore) {
+        var input = deskPurchaseItemListEl.querySelector("[" + restore + '="' + CSS.escape(id) + '"]');
+        (input || document.querySelector('[data-purchase-scope][aria-pressed="true"]')).focus({ preventScroll: true });
+      }
       scheduleDeskSuppliesPurchaseSave_();
     }
 
@@ -24529,7 +24743,7 @@
       }
       state.desk.supplies.saveTimer = setTimeout(function() {
         state.desk.supplies.saveTimer = null;
-        syncDeskSuppliesAfterLocalChange_(true).catch(function(err) {
+        syncDeskSuppliesAfterLocalChange_().catch(function(err) {
           showClientMessage(err && err.message ? err.message : "구매 요청 상태를 저장하지 못했습니다.");
         });
       }, 300);
@@ -24559,7 +24773,7 @@
             deskPurchaseMessageEl.focus();
             deskPurchaseMessageEl.select();
             try {
-              document.execCommand("copy");
+              if (!document.execCommand("copy")) throw new Error("copy");
               copied("구매 요청 문안을 복사했습니다.");
             } catch (err) {
               copied("복사에 실패했습니다. 수동 복사해 주세요.", true);
@@ -24569,7 +24783,7 @@
         deskPurchaseMessageEl.focus();
         deskPurchaseMessageEl.select();
         try {
-          document.execCommand("copy");
+          if (!document.execCommand("copy")) throw new Error("copy");
           copied("구매 요청 문안을 복사했습니다.");
         } catch (err) {
           copied("복사에 실패했습니다. 수동 복사해 주세요.", true);
@@ -33885,6 +34099,11 @@
 
     function reloadDeskSuppliesData_(button) {
       if (shouldDeferPortalDataLoad_()) return Promise.resolve();
+      if (deskSuppliesWrite_ || state.desk.supplies.saveTimer || Object.keys(state.desk.supplies.adjustingItems).length) {
+        showClientMessage("물품 변경을 저장 중입니다. 저장 후 다시 불러와 주세요.");
+        return Promise.resolve();
+      }
+      if (state.desk.supplies.loadingPromise) return state.desk.supplies.loadingPromise;
       setDeskButtonBusy_(button, true, "불러오는 중...");
       state.desk.supplies.loaded = false;
       state.desk.supplies.loadingPromise = null;
@@ -35331,11 +35550,21 @@
         showDeskSupplyCopyStatus_("이 브라우저에서는 이미지 복사가 지원되지 않습니다.", true);
         return;
       }
+      var tableWrap = node.querySelector(".desk-supply-table-wrap");
+      var copyWidth = Math.ceil(node.getBoundingClientRect().width + Math.max(0, tableWrap.scrollWidth - tableWrap.clientWidth));
       var canvas = await window.html2canvas(node, {
         backgroundColor: "#ffffff",
         scale: 2,
         useCORS: true,
         onclone: function(clonedDoc) {
+          var card = clonedDoc.getElementById(node.id);
+          card.style.width = copyWidth + "px";
+          card.style.maxWidth = "none";
+          var fullTable = card.querySelector(".desk-supply-table-wrap");
+          fullTable.style.overflow = "visible";
+          fullTable.style.maxHeight = "none";
+          fullTable.style.height = "auto";
+          fullTable.scrollTop = 0;
           Array.prototype.forEach.call(clonedDoc.querySelectorAll("[data-desk-copy-hide='true']"), function(el) {
             el.style.display = "none";
           });
@@ -36909,6 +37138,15 @@
       });
 
       Array.prototype.forEach.call(deskSupplyTabEls, function(btn) {
+        btn.addEventListener("keydown", function(event) {
+          var tabs = Array.from(deskSupplyTabEls);
+          var index = tabs.indexOf(btn);
+          var next = { ArrowLeft: (index + tabs.length - 1) % tabs.length, ArrowRight: (index + 1) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+          if (next === undefined) return;
+          event.preventDefault();
+          tabs[next].focus();
+          tabs[next].click();
+        });
         btn.addEventListener("click", function() {
           var nextTab = btn.getAttribute("data-desk-supplies-tab") || "inventory";
           if (nextTab === state.desk.suppliesTab) return;
@@ -36920,7 +37158,7 @@
       if (deskSupplyInventoryBodyEl) {
         deskSupplyInventoryBodyEl.addEventListener("click", function(event) {
           if (event.target.closest("[data-supply-reset-filters]")) {
-            Object.assign(state.desk.supplies, { searchText: "", tagSearch: "", stockFilter: "전체", favoriteOnly: false });
+            Object.assign(state.desk.supplies, { searchText: "", tagSearch: "", inventoryBranch: "전체", stockFilter: "전체", favoriteOnly: false });
             deskSupplySearchEl.value = "";
             deskSupplyTagSearchEl.value = "";
             deskSupplyStatusFilterEl.value = "전체";
@@ -36962,7 +37200,41 @@
         });
       }
 
+      document.querySelector(".supply-campus-list").addEventListener("click", function(event) {
+        var tile = event.target.closest("[data-campus]");
+        if (!tile) return;
+        state.desk.supplies.inventoryBranch = state.desk.supplies.inventoryBranch === tile.dataset.campus ? "전체" : tile.dataset.campus;
+        renderDeskSupplyInventory_();
+      });
+      document.getElementById("deskSupplyInventoryBranch").addEventListener("change", function(event) {
+        state.desk.supplies.inventoryBranch = event.target.value;
+        renderDeskSupplyInventory_();
+      });
+      document.getElementById("deskSupplyAddBtn").addEventListener("click", function() {
+        if (!state.desk.supplies.loaded || deskConsumableSubmitBtnEl.disabled) return;
+        resetDeskConsumableForm_();
+        openDeskSupplyEditDialog_();
+      });
+      deskStockEditChoice_.addEventListener("change", function() {
+        var selected = deskStockEditChoice_.value;
+        if (deskStockDraftChanged_ && !confirm("입력 중인 내용을 지우고 다른 품목을 열까요?")) {
+          deskStockEditChoice_.value = state.desk.supplies.editingConsumableId;
+          return;
+        }
+        if (selected) loadDeskConsumableIntoForm_(selected);
+        else { resetDeskConsumableForm_(); openDeskSupplyEditDialog_(); }
+      });
+      deskSupplyEditDialog_.addEventListener("cancel", function(event) {
+        if (deskConsumableSubmitBtnEl.disabled || (deskStockDraftChanged_ && !confirm("입력 중인 내용을 지우고 닫을까요?"))) event.preventDefault();
+      });
+      deskSupplyEditDialog_.addEventListener("close", function() {
+        if (deskSupplyEditDialog_.open) return;
+        resetDeskConsumableForm_();
+        var opener = Array.from(document.querySelectorAll("[data-desk-consumable-edit]")).find(function(btn) { return btn.dataset.deskConsumableEdit === deskStockOpenerId_; });
+        (opener || document.getElementById("deskSupplyAddBtn")).focus({ preventScroll: true });
+      });
       if (deskConsumableFormEl) {
+        deskConsumableFormEl.addEventListener("input", function() { deskStockDraftChanged_ = true; });
         deskConsumableFormEl.addEventListener("submit", function(event) {
           event.preventDefault();
           saveDeskConsumableFromForm_();
@@ -36971,8 +37243,7 @@
 
       if (deskConsumableCancelBtnEl) {
         deskConsumableCancelBtnEl.addEventListener("click", function() {
-          if (deskSupplyEditDialog_ && deskSupplyEditDialog_.open) deskSupplyEditDialog_.close();
-          resetDeskConsumableForm_();
+          if (!deskStockDraftChanged_ || confirm("입력 중인 내용을 지우고 닫을까요?")) deskSupplyEditDialog_.close();
         });
       }
 
@@ -37025,6 +37296,25 @@
         });
       }
 
+      document.getElementById("deskAssetNewBtn").addEventListener("click", function() {
+        resetDeskAssetForm_();
+        openDeskAssetDialog_(false);
+      });
+      document.getElementById("deskAssetDialog").addEventListener("close", function() { if (!this.open) resetDeskAssetForm_(); });
+      document.getElementById("deskAssetDialog").addEventListener("cancel", function(event) { if (deskAssetSubmitBtnEl.disabled) event.preventDefault(); });
+      var assetEditSelect = document.getElementById("deskAssetEditSelect");
+      document.getElementById("deskAssetEditBtn").addEventListener("click", function() {
+        assetEditSelect.value = "";
+        document.getElementById("deskAssetEditPicker").hidden = false;
+        document.getElementById("deskAssetDialogTitle").textContent = "공용 물품 수정";
+        deskAssetFormEl.hidden = true;
+        document.getElementById("deskAssetDialog").showModal();
+        assetEditSelect.focus();
+      });
+      assetEditSelect.addEventListener("change", function() { if (assetEditSelect.value) loadDeskAssetIntoForm_(assetEditSelect.value); });
+      document.getElementById("deskAssetPickerCancel").addEventListener("click", function() { document.getElementById("deskAssetDialog").close(); });
+      document.getElementById("deskAssetTypeFilter").addEventListener("change", renderDeskAssets_);
+
       if (deskAssetFormEl) {
         deskAssetFormEl.addEventListener("submit", function(event) {
           event.preventDefault();
@@ -37034,7 +37324,7 @@
 
       if (deskAssetCancelBtnEl) {
         deskAssetCancelBtnEl.addEventListener("click", function() {
-          resetDeskAssetForm_();
+          document.getElementById("deskAssetDialog").close();
         });
       }
 
@@ -37070,6 +37360,12 @@
         });
       }
 
+      document.querySelectorAll("[data-purchase-scope]").forEach(function(btn) {
+        btn.addEventListener("click", function() {
+          state.desk.supplies.purchaseScope = btn.dataset.purchaseScope;
+          renderDeskPurchaseRequest_();
+        });
+      });
       if (deskPurchaseItemListEl) {
         deskPurchaseItemListEl.addEventListener("change", function(event) {
           var check = event.target.closest("[data-desk-purchase-select]");
@@ -37081,6 +37377,7 @@
           }
           var qtyInput = event.target.closest("[data-desk-purchase-qty]");
           if (!qtyInput) return;
+          if (!qtyInput.reportValidity()) return;
           updateDeskPurchaseSelection_(qtyInput.getAttribute("data-desk-purchase-qty") || "", {
             requestQty: Math.max(1, Number(qtyInput.value || 1))
           });
@@ -43313,6 +43610,7 @@ window.SeduHubAdapter={
           state.firebaseAuth.setPersistence(window.firebase.auth.Auth.Persistence.LOCAL).catch(function() {});
           state.firebaseAuth.onAuthStateChanged(function(user) {
             if (!user) {
+              if (state.firebaseUser) resetDeskSupplySession_();
               state.firebaseUser = null;
               window.StudentGenderIcons.stop();
               state.cloudIdentity = null;
@@ -43372,6 +43670,7 @@ window.SeduHubAdapter={
       }).then(function(response) {
         return response.json().catch(function() { return {}; }).then(function(body) {
           if (!response.ok) throw new Error(body && body.error && body.error.message ? body.error.message : "데스크 포털 접근 권한이 없습니다.");
+          if (!state.firebaseUser || state.firebaseUser.uid !== user.uid) resetDeskSupplySession_();
           state.firebaseUser = user;
           state.cloudIdentity = body && body.user ? body.user : null;
           state.cloudApiReady = true;
@@ -46405,7 +46704,9 @@ window.SeduHubAdapter={
 <script src="./tuition-sales.js?v=20261104-3"></script>
 <script src="./tuition-groups.js?v=20261104-grade"></script>
 <script src="./subscription-details.js?v=20261106"></script>
-<script src="./student-rewards.js?v=20261013"></script>
+<script src="./supply-card-import.js?v=20261202"></script>
+<script src="./supply-cards.js?v=20261202"></script>
+<script src="./student-rewards.js?v=20261202"></script>
 <script src="./journal-layout.js?v=20261017-tabs"></script>
 <link rel="stylesheet" href="./desk-breaks.css?v=20261201-assignment">
 <script src="./desk-breaks.js?v=20261202-report"></script>
@@ -46434,7 +46735,7 @@ DeskMiniOffice.init({
  refreshJournal: function(date) { if(state.cloudApiReady) ensureDeskDailyJournalLoaded_(date,true).catch(function(){}); }
 });
 </script>
-<script src="./subscriptions.js?v=20261106"></script>
+<script src="./subscriptions.js?v=20261202-list"></script>
 <script src="./desk-refinements.js?v=20261002"></script>
 <script src="./message-templates.js?v=20261003"></script>
 <script type="module" src="hub-start.mjs?v=20261023-background"></script>

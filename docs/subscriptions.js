@@ -47,8 +47,28 @@
     const complete=!(sum.USD&&!fx),totalKRW=(sum.KRW||0)+(fx?(sum.USD||0)*fx.rate:0);
     el('subTotal').textContent=Object.keys(sum).length ? '월 '+(complete?money(totalKRW,'KRW')+(sum.USD?' (예상)':''):Object.keys(sum).map(c=>money(sum[c],c)).join(' / ')) : '결제 금액을 입력해 주세요';
     el('subSummary').textContent=month.replace('-','년 ')+'월 · 금액 입력 '+known+'/'+list.length+'개 · 연간 결제는 12개월로 나눠 합산 · 주기 미입력은 월 금액으로 계산'+(fx?' · 원화 예상: '+fx.date+' 환율, 수수료 제외':'');
-    el('subList').innerHTML=list.map(s=>{const p=entry(s),cap=provider(s),linkedMode=['google-cloud-billing-export','supabase-management-estimate'].includes(s.integrationMode),canSync=linkedMode&&cap.configured;return '<tr><th scope="row"><div class="sub-brand">'+logoHTML(s)+'<div><strong>'+esc(s.name)+'</strong><small>'+esc(s.plan || s.description || '직접 등록한 구독')+(s.active === false ? ' · 사용 중지' : '')+'</small></div></div></th><td class="sub-date">'+esc(p.date || '미입력')+'<small>'+esc(details.cycleLabel(p.billingCycle))+'</small></td><td class="sub-amount">'+esc(money(p.amount,p.currency))+(p.billingCycle==='yearly'?'<small class="sub-monthly">월 '+esc(money(details.monthlyAmount(p),p.currency))+' · 연간 ÷ 12</small>':'')+(p.currency==='USD'&&p.amount!=null?'<small>'+esc(fxText(p))+'</small>':'')+'</td><td><span class="sub-state '+(p.status === 'paid'?'sub-paid':'')+'">'+details.icon(p.status)+(p.status === 'paid'?'결제 완료':p.status === 'scheduled'?'결제 예정':'미확인')+'</span></td><td>'+cardHTML(p.paymentCard)+'</td><td class="sub-note">'+esc(p.note || '—')+'</td><td><div class="sub-row-actions"><button type="button" data-sub-edit="'+esc(s.id)+'" aria-label="'+esc(s.name)+' 결제 기록 입력">기록 입력</button>'+(linkedMode?'<button type="button" data-sub-sync="'+esc(s.id)+'" '+(canSync?'':'disabled')+' aria-label="'+esc(s.name)+' 공식 비용 동기화">'+(canSync?'비용 동기화':'연동 설정 필요')+'</button>':'')+'</div></td></tr>';}).join('') || '<tr><td colspan="7">표시할 구독이 없습니다. 구독 설정에서 추가해 주세요.</td></tr>';
+    renderList(list);
     renderChart(list);
+  }
+  function renderList(list) {
+    const query = el('subQuery').value.trim().toLocaleLowerCase('ko');
+    const filter = el('subFilter').value;
+    const visible = list.filter(service => {
+      const payment = entry(service);
+      if (query && ![service.name, service.plan, service.description].some(value => String(value || '').toLocaleLowerCase('ko').includes(query))) return false;
+      if (filter === 'missing') return payment.amount == null || payment.amount === '';
+      if (filter === 'unknown') return payment.status !== 'scheduled' && payment.status !== 'paid';
+      return filter === 'all' || payment.status === filter;
+    });
+    el('subResultCount').textContent = '전체 ' + list.length + '개 · 조회 ' + visible.length + '개';
+    el('subList').innerHTML=visible.map(s=>{const p=entry(s),cap=provider(s),linkedMode=['google-cloud-billing-export','supabase-management-estimate'].includes(s.integrationMode),canSync=linkedMode&&cap.configured;return '<tr><th scope="row"><div class="sub-brand">'+logoHTML(s)+'<div><strong>'+esc(s.name)+'</strong><small>'+esc(s.plan || s.description || '직접 등록한 구독')+(s.active === false ? ' · 사용 중지' : '')+'</small></div></div></th><td class="sub-date">'+esc(p.date || '미입력')+'<small>'+esc(details.cycleLabel(p.billingCycle))+'</small></td><td class="sub-amount">'+esc(money(p.amount,p.currency))+(p.billingCycle==='yearly'?'<small class="sub-monthly">월 '+esc(money(details.monthlyAmount(p),p.currency))+' · 연간 ÷ 12</small>':'')+(p.currency==='USD'&&p.amount!=null?'<small>'+esc(fxText(p))+'</small>':'')+'</td><td><span class="sub-state '+(p.status === 'paid'?'sub-paid':'')+'">'+details.icon(p.status)+(p.status === 'paid'?'결제 완료':p.status === 'scheduled'?'결제 예정':'미확인')+'</span></td><td>'+cardHTML(p.paymentCard)+'</td><td class="sub-note">'+esc(p.note || '—')+'</td><td><div class="sub-row-actions"><button type="button" data-sub-edit="'+esc(s.id)+'" aria-label="'+esc(s.name)+' 결제 기록 입력">기록 입력</button>'+(linkedMode?'<button type="button" data-sub-sync="'+esc(s.id)+'" '+(canSync?'':'disabled')+' aria-label="'+esc(s.name)+' 공식 비용 동기화">'+(canSync?'비용 동기화':'연동 설정 필요')+'</button>':'')+'</div></td></tr>';}).join('') || '<tr><td colspan="7">' + (list.length ? '조건에 맞는 구독이 없습니다. <button type="button" data-sub-clear>필터 초기화</button>' : '표시할 구독이 없습니다. 구독 설정에서 추가해 주세요.') + '</td></tr>';
+    const clear = el('subList').querySelector('[data-sub-clear]');
+    if (clear) clear.onclick = () => {
+      el('subFilter').value = 'all';
+      el('subQuery').value = '';
+      renderList(included());
+      el('subQuery').focus();
+    };
     el('subList').querySelectorAll('[data-sub-edit]').forEach(b=>b.onclick=()=>openEditor(b.dataset.subEdit));
     el('subList').querySelectorAll('[data-sub-sync]').forEach(b=>b.onclick=()=>syncRecord(b.dataset.subSync));
   }
@@ -147,6 +167,7 @@
     el('subAmount').addEventListener('input',fxPreview);el('subCurrency').addEventListener('change',fxPreview);
     el('subMonth').value=month;
     el('subMonth').onchange=e=>{if(busy){e.target.value=month;return;}if(/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value)){month=e.target.value;render();}};
+    el('subQuery').oninput = el('subFilter').onchange = () => { if (loaded) renderList(included()); };
     el('subReload').onclick=load; el('subSettings').onclick=()=>openSettings('');
     el('subCopy').onclick=()=>report(true);el('subDownload').onclick=()=>report(false);
     document.querySelectorAll('[data-sub-close]').forEach(b=>b.onclick=()=>{if(!busy)el(b.dataset.subClose).close();});

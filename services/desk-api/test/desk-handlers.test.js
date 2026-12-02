@@ -272,7 +272,8 @@ test('legacy branch inventory becomes one shared item with preserved branch quan
   assert.equal(paper.id, 'paper-main');
   assert.equal(paper.branchStocks['본관'].qty, 1);
   assert.equal(paper.branchStocks['2관'].qty, 2);
-  assert.equal(paper.branchStocks['3관'].qty, 0);
+  assert.deepEqual(paper.branchStocks['3관'], { qty: 0, maxQty: 0, safetyQty: 0 });
+  assert.equal(result.data.purchaseSelections['paper-main:3관'].selected, false);
   assert.deepEqual(result.data.purchaseSelections['paper-main:본관'], { selected: false, requestQty: 1 });
   assert.deepEqual(result.data.purchaseSelections['paper-main:2관'], { selected: true, requestQty: 2 });
 });

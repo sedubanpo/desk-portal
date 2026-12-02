@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
+import { suppliesData, supplyConsumable } from '../src/desk/normalizers.js';
 
 const genderContext = vm.createContext({});
 vm.runInContext(await readFile(new URL('../../../docs/student-gender-icons.js', import.meta.url), 'utf8'), genderContext);
@@ -1048,6 +1049,51 @@ test('history response from signed-out account cannot repopulate another account
 });
 
 
+test('legacy and partial stock records keep unregistered branches out of purchases on server and client', async () => {
+  const source = await readFile(frontendPath, 'utf8');
+  const state = { desk: { supplies: { purchaseBranchFilter: '전체' } } };
+  const context = vm.createContext({ state });
+  for (const name of [
+    'getDeskSupplyBranches_', 'normalizeDeskSupplyBranch_', 'deskSupplyNumber_', 'normalizeDeskSupplyStock_',
+    'buildDeskSupplyBranchStocks_', 'getDeskSupplySourceStocks_', 'mergeDeskSupplyStocks_', 'normalizeDeskConsumables_',
+    'normalizeDeskConsumable_', 'normalizeDeskSearchValue_', 'parseDeskTagList_', 'normalizeDeskSupplyChangeHistory_',
+    'getDeskSupplyStockEntries_', 'getDeskSupplyStock_', 'deskSupplyStockKey_', 'getDeskPurchaseCandidateItems_'
+  ]) vm.runInContext(extractFunction(source, name), context);
+  const inactive = { qty: 0, maxQty: 0, safetyQty: 0 };
+  const low = { qty: 0, maxQty: 8, safetyQty: 2 };
+  const other = { qty: 6, maxQty: 10, safetyQty: 1 };
+  const disabled = { qty: 3, maxQty: 0, safetyQty: 1 };
+  const cases = [
+    { rows: [{ branch: '본관', ...low }], stocks: [low, inactive, inactive] },
+    { rows: [{ branch: '2관', branchStocks: {}, ...other }], stocks: [inactive, other, inactive] },
+    { rows: [{ stocks: { '2관': low, '3관': disabled } }], stocks: [inactive, low, disabled] },
+    { rows: [{ branch: '본관', ...other }, { branch: '2관', ...low }], stocks: [other, low, inactive] },
+    { rows: [{ branchStocks: { '본관': {}, '3관': { qty: 7 } } }], stocks: [inactive, inactive, { qty: 7, maxQty: 7, safetyQty: 0 }] },
+    { rows: [{}], stocks: [inactive, inactive, inactive] }
+  ];
+  for (const { rows, stocks } of cases) {
+    const raw = rows.map((row, index) => ({ id: 'item' + index, itemName: '종이', ...row }));
+    const branches = ['본관', '2관', '3관'];
+    const expected = Object.fromEntries(branches.map((branch, index) => [branch, stocks[index]]));
+    const client = context.normalizeDeskConsumables_(raw);
+    const server = suppliesData({ consumables: raw });
+    assert.equal(client.length, 1);
+    assert.deepEqual(JSON.parse(JSON.stringify(client[0].branchStocks)), expected);
+    assert.deepEqual(server.consumables[0].branchStocks, expected);
+    if (raw.length === 1) {
+      assert.deepEqual(JSON.parse(JSON.stringify(context.buildDeskSupplyBranchStocks_(raw[0]))), expected);
+      assert.deepEqual(supplyConsumable(raw[0]).branchStocks, expected);
+    }
+    assert.deepEqual(suppliesData(server).consumables[0].branchStocks, expected);
+    state.desk.supplies.consumables = client;
+    assert.deepEqual(Array.from(context.getDeskPurchaseCandidateItems_(), entry => entry.branch).sort(),
+      branches.filter(branch => expected[branch].maxQty > 0).sort());
+    for (const branch of branches) {
+      assert.equal(server.purchaseSelections['item0:' + branch].selected, expected[branch].maxQty > 0 && expected[branch].qty <= expected[branch].safetyQty);
+    }
+  }
+});
+
 test('disabled supply branches stay out of replenishment filters and purchase entries', async () => {
   const source = await readFile(frontendPath, 'utf8');
   const branches = ['본관', '2관', '3관'];
@@ -1292,4 +1338,33 @@ test('rank assets load through authenticated API without Firestore and failed di
   await context.loadDeskSharedStaffIcons_(false);assert.equal(context.state.desk.staffIcons.loaded,false);
   fail=false;await context.loadDeskSharedStaffIcons_(false);assert.equal(context.state.desk.staffIcons.byName['가직원'].imageUrl,'https://example.com/deputy.png');
   const count=calls;await context.loadDeskSharedStaffIcons_(false);assert.equal(calls,count);
+});
+
+test('stock units follow only explicit branch annotations and retain pack specifications', async () => {
+  const source = await readFile(frontendPath, 'utf8');
+  const unit = loadFunction(source, 'getDeskBranchStockUnit_', {});
+  assert.equal(unit('박스(다스)(2,3관은 자루)', '본관'), '박스(다스)');
+  assert.equal(unit('박스(다스)(2,3관은 자루)', '2관'), '자루');
+  assert.equal(unit('박스(100개)(2,3관은 낱개 수)', '3관'), '낱개');
+  assert.equal(unit('박스(100개)', '2관'), '박스(100개)');
+  assert.equal(unit('박스(관별 기준 확인)', '3관'), '박스(관별 기준 확인)');
+});
+
+test('unavailable supplies write API restores the confirmed baseline and rejects edits', async () => {
+  const source = await readFile(frontendPath, 'utf8');
+  const previous = { purchaseRequestNote: '기존' };
+  const edited = { purchaseRequestNote: '변경' };
+  const state = { desk: { supplies: { syncedSnapshot: previous, realtimeEnabled: false } } };
+  let restored;
+  const context = vm.createContext({
+    state, deskSuppliesSession_: 1, deskSuppliesWrite_: null, clearTimeout,
+    canUseDeskCloudApi_: () => false, buildDeskSuppliesPayload_: () => edited,
+    setDeskSuppliesSyncStatus_: () => {}, renderDeskSupplies_: () => {},
+    applyDeskSuppliesData_: (value, confirmed) => { if (confirmed) restored = value; }
+  });
+  vm.runInContext(extractFunction(source, 'persistDeskSuppliesRealtime_'), context);
+  const save = vm.runInContext('(' + extractFunction(source, 'syncDeskSuppliesAfterLocalChange_') + ')', context);
+  await assert.rejects(save(), /연결 다시시도/);
+  assert.equal(restored, previous);
+  assert.equal(context.deskSuppliesWrite_, null);
 });

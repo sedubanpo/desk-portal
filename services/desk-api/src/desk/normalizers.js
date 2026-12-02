@@ -186,7 +186,9 @@ const DEFAULT_ASSETS = [
 export function supplyStock(item = {}, fallback = {}) {
   const source = item && typeof item === 'object' ? item : {};
   const base = fallback && typeof fallback === 'object' ? fallback : {};
-  const fallbackMax = Math.max(0, supplyNumber(base.maxQty, 1));
+  const hasStock = [source, base].some(stock => ['qty', 'maxQty', 'safetyQty'].some(key => stock[key] != null && stock[key] !== ''));
+  const legacyMax = hasStock ? Math.max(1, supplyNumber(source.qty, 0), supplyNumber(source.safetyQty, 0)) : 0;
+  const fallbackMax = supplyNumber(base.maxQty, legacyMax);
   const maxQty = Math.max(0, supplyNumber(source.maxQty, fallbackMax));
   return {
     qty: clampNumber(supplyNumber(source.qty, supplyNumber(base.qty, 0)), 0, maxQty === 0 ? Infinity : maxQty),
@@ -197,13 +199,7 @@ export function supplyStock(item = {}, fallback = {}) {
 
 export function supplyConsumable(item = {}, fallbackId = '') {
   const source = item && typeof item === 'object' ? item : {};
-  const branchStocks = source.branchStocks && typeof source.branchStocks === 'object'
-    ? source.branchStocks
-    : (source.stocks && typeof source.stocks === 'object' ? source.stocks : {});
-  const sourceBranch = normalizeSupplyBranch(source.branch);
-  const firstStock = Object.values(branchStocks).find(stock => stock && typeof stock === 'object') || source;
-  const templateStock = supplyStock(firstStock);
-  const missingStock = { qty: 0, maxQty: templateStock.maxQty, safetyQty: templateStock.safetyQty };
+  const stocks = sourceSupplyStocks(source);
   return {
     id: String(source.id || fallbackId || `desk_supply_${newId().slice(0, 8)}`).trim(),
     itemName: String(source.itemName || '품목명').trim(),
@@ -212,10 +208,7 @@ export function supplyConsumable(item = {}, fallbackId = '') {
     tags: normalizeSupplyTags(source.tags),
     favorite: source.favorite === true,
     changeHistory: normalizeSupplyChangeHistory(source.changeHistory),
-    branchStocks: Object.fromEntries(SUPPLY_BRANCHES.map(branch => {
-      const explicitStock = branchStocks[branch] || (!Object.keys(branchStocks).length && branch === sourceBranch ? source : missingStock);
-      return [branch, supplyStock(explicitStock, missingStock)];
-    }))
+    branchStocks: Object.fromEntries(SUPPLY_BRANCHES.map(branch => [branch, stocks[branch] || supplyStock()]))
   };
 }
 
@@ -346,14 +339,7 @@ function normalizeSupplyConsumables(items) {
     });
     groups.set(key, group);
   });
-  return [...groups.values()].map((item, index) => {
-    const template = Object.values(item.branchStocks)[0] || supplyStock();
-    const branchStocks = Object.fromEntries(SUPPLY_BRANCHES.map(branch => [
-      branch,
-      item.branchStocks[branch] || { qty: 0, maxQty: template.maxQty, safetyQty: template.safetyQty }
-    ]));
-    return supplyConsumable({ ...item, branchStocks }, item.id || `desk_supply_${index}`);
-  });
+  return [...groups.values()].map((item, index) => supplyConsumable(item, item.id || `desk_supply_${index}`));
 }
 
 function sourceSupplyStocks(item) {
@@ -361,7 +347,7 @@ function sourceSupplyStocks(item) {
   const branchStocks = source.branchStocks && typeof source.branchStocks === 'object'
     ? source.branchStocks
     : (source.stocks && typeof source.stocks === 'object' ? source.stocks : null);
-  if (branchStocks) {
+  if (branchStocks && Object.keys(branchStocks).length) {
     return Object.fromEntries(SUPPLY_BRANCHES
       .filter(branch => branchStocks[branch] && typeof branchStocks[branch] === 'object')
       .map(branch => [branch, supplyStock(branchStocks[branch])]));

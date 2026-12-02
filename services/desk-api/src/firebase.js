@@ -1,3 +1,4 @@
+import { createCardUsageHandlers } from './desk/card-usage.js';
 import { createBreakHandlers, watchOfficeBreaks } from './desk/breaks.js';
 import {createOffice} from './desk/office.js';
 import { createFollowupJournalSync } from './followup/journal-sync.js';
@@ -58,6 +59,7 @@ export function createFirebaseDependencies({ projectId, checkRevokedTokens, lega
       };
     },
     deskHandlers: {
+      ...createCardUsageHandlers({ firestore }),
       ...createBreakHandlers({ firestore, roster: office.roster, managementUids: office.managementUids }),
       getDeskOfficeHistory: p=>office.history(p),
       getDeskOffice: p=>office.snapshot(p.dateKey),

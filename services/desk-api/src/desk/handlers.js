@@ -56,7 +56,7 @@ export const DESK_READ_METHODS = new Set([
   'getDeskDailyJournalTaskHistory',
   'getDeskStaffDirectory',
   'getDeskStaffIcons',
-  'getDeskSuppliesData',
+  'getDeskCardUsageImportPreview', 'getDeskCardUsage', 'getDeskSuppliesData',
   'getDeskRecruitingApplicantsData',
   'getDeskPortalConfig',
   'getDeskSubscriptionSyncCapabilities'
@@ -68,7 +68,7 @@ export const DESK_WRITE_METHODS = new Set([
   'saveDeskAttendancePunch', 'saveDeskAttendanceCorrectionRequest', 'saveDeskAttendanceCorrectionDecision',
   'saveDeskDailyJournalTask', 'deleteDeskDailyJournalTask', 'saveDeskDailyJournalMemo', 'deleteDeskDailyJournalMemo',
   'adjustDeskSupplyConsumable', 'saveDeskSupplyConsumable', 'deleteDeskSupplyConsumable',
-  'saveDeskSupplyAsset', 'deleteDeskSupplyAsset', 'saveDeskSupplyPurchaseState', 'saveDeskSuppliesSnapshot',
+  'importDeskCardUsage', 'saveDeskCardUsage', 'saveDeskSupplyAsset', 'deleteDeskSupplyAsset', 'saveDeskSupplyPurchaseState', 'saveDeskSuppliesSnapshot',
   'saveDeskRecruitingApplicant', 'addDeskRecruitingApplicantComment', 'deleteDeskRecruitingApplicant',
   'saveDeskPortalConfig', 'saveDeskSubscriptionSync'
 ]);
