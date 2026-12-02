@@ -297,7 +297,7 @@ function routineChange(e){
 function status(text){toolbar.querySelector('.mo-sync').textContent=text;root.dataset.connected=String(connected);}
 function stop(){generation++;controller?.abort();controller=null;clearTimeout(retry);connected=false;}
 async function connect(){
- const c=bridge.context();if(!c.active||!c.identity||document.hidden||!navigator.onLine)return;
+ const c=bridge.context();if(!c.active||!c.identity||!navigator.onLine)return;
  const tokenGeneration=generation,abort=new AbortController();controller=abort;
  let watchdog=setTimeout(()=>abort.abort(),15000);
  try{
@@ -305,16 +305,21 @@ async function connect(){
   const token=await bridge.token();if(tokenGeneration!==generation)return;
   const response=await fetch(bridge.base+'/v1/office/stream?dateKey='+encodeURIComponent(c.dateKey),{headers:{Authorization:'Bearer '+token},signal:abort.signal});
   if(!response.ok||!response.body)throw Error('연결 실패');
-  let buffer='';const reader=response.body.getReader(),decoder=new TextDecoder();
+  let receivedSnapshot=false,buffer='';const reader=response.body.getReader(),decoder=new TextDecoder();
   while(true){const {value,done}=await reader.read();if(done)break;clearTimeout(watchdog);watchdog=setTimeout(()=>abort.abort(),15000);buffer+=decoder.decode(value,{stream:true});let index;
    while((index=buffer.indexOf('\n\n'))>=0){const event=buffer.slice(0,index);buffer=buffer.slice(index+2);if(event.includes('event: unavailable'))throw Error('조회 실패');const line=event.split('\n').find(l=>l.startsWith('data: '));if(!line)continue;
     const next=JSON.parse(line.slice(6));if(!next.success)throw Error(next.message);if(tokenGeneration!==generation)return;
+    receivedSnapshot=true;
     // Reconnects may repeat the same snapshot with a new server clock. Keep focused controls attached.
     if(!Array.isArray(next.breakSlots))next.breakSlots=data?.dateKey===next.dateKey ? data.breakSlots||[] : [];
     const changed=data?.updatedAt!==next.updatedAt;const signature=JSON.stringify({...next,serverTime:undefined,breakSlots:undefined});const needsPaint=signature!==renderSignature;renderSignature=signature;data=next;serverOffset=Date.parse(next.serverTime)-Date.now();lastSeen=new Date().toISOString();connected=true;errorDelay=1000;if(needsPaint)paint();else updateSeatBreaks();status('실시간 연결 · '+clock(lastSeen));if(changed)bridge.refreshJournal(next.dateKey);
    }
   }
-  if(tokenGeneration===generation){connected=false;status('연결 갱신 중 · 마지막 갱신 '+clock(lastSeen));retry=setTimeout(connect,250);}
+  if(tokenGeneration===generation){
+   if(!receivedSnapshot)throw Error('조회 실패');
+   // Normal server rotation must also renew in covered windows, where timers are throttled.
+   connect();
+  }
  }catch(e){if(tokenGeneration!==generation)return;connected=false;status('재연결 대기 · '+(lastSeen?'마지막 갱신 '+clock(lastSeen):'연결을 확인해 주세요'));retry=setTimeout(connect,errorDelay);errorDelay=Math.min(errorDelay*2,15000);}
  finally{clearTimeout(watchdog);}
 }
@@ -322,7 +327,7 @@ function sync(){
  if(!root)return;
  paintBoard();
  syncRoutines();
- const c=bridge.context(),identityKey=c.active&&c.identity?c.identity.uid+':'+c.dateKey+':'+dateNow():'',key=identityKey&&!document.hidden&&navigator.onLine?identityKey:'';
+ const c=bridge.context(),identityKey=c.active&&c.identity?c.identity.uid+':'+c.dateKey+':'+dateNow():'',key=navigator.onLine?identityKey:'';
  if(key===contextKey&&identityKey===dataContextKey)return;
  stop();contextKey=key;
  if(identityKey!==dataContextKey){

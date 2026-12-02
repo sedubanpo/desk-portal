@@ -110,14 +110,23 @@ try{
  await a.locator('.mo-classroom .empty').waitFor();await b.locator('.mo-classroom .empty').waitFor();
  await a.getByRole('button',{name:'내 자리·업무'}).click();await a.getByText('퇴근으로 자리가 비워졌습니다. 연장 근무를 하려면 본인이 자리를 다시 선택해 주세요.',{exact:true}).waitFor();await a.locator('[name=seat]').selectOption('main-classroom');await a.getByRole('button',{name:'자리 저장',exact:true}).click();await a.locator('.mo-classroom .working').waitFor();await a.keyboard.press('Escape');
  await a.setViewportSize({width:390,height:844});await a.screenshot({path:'/private/tmp/mini-office-mobile.png',fullPage:true});assert.ok(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await a.getByRole('button',{name:'2관',exact:true}).click();assert.equal(await a.locator('.mo-room.mobile-active').getAttribute('data-room'),'annex-2');assert.ok(await a.locator('.mo-board').isVisible());
- // Hidden tabs release their share; the last hidden tab removes all RTDB listeners.
- for(const page of [a,b])await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
- await a.waitForTimeout(200);assert.equal([...listeners.values()].reduce((n,s)=>n+s.size,0),0);
- const hiddenFrames=await a.evaluate(()=>officeFrames);await a.waitForTimeout(200);assert.equal(await a.evaluate(()=>officeFrames),hiddenFrames);
- for(const page of [a,b])await page.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
- await a.locator('[data-connected=true]').waitFor();await b.locator('[data-connected=true]').waitFor();assert.equal([...listeners.values()].reduce((n,s)=>n+s.size,0),4);
+ // Keep an active office subscribed while covered, including across the server's 22s stream rotation.
+ await b.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
+ const publish=async action=>{
+  const who=(await office.snapshot(date)).workers[snapshot.people[0].key];
+  const result=await office.mutate({...action,dateKey:date,workerKey:who.key,version:who.version,operationId:crypto.randomUUID()},{role:'STAFF',uid:who.uid,name:who.name});
+  assert.equal(result.success,true,result.message);
+ };
+ await publish({action:'seat',seat:'main-director'});
+ const coveredSeat=b.locator('[data-seat-id="main-director"]');
+ await coveredSeat.locator('.mo-name').filter({hasText:'안종성'}).waitFor({state:'attached',timeout:5000});
+ await b.waitForTimeout(23000);
+ await publish({action:'presence',text:'커피 픽업'});
+ await coveredSeat.locator('.mo-presence').filter({hasText:'커피 픽업'}).waitFor({state:'attached',timeout:5000});
+ assert.equal(await b.evaluate(()=>document.hidden),true);
+ await b.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
  await context.setOffline(true);await a.locator('[data-connected=false]').waitFor();assert.match(await a.locator('.mo-sync').innerText(),/마지막 갱신/);assert.equal(await a.locator('.mo-seat').count(),7);await context.setOffline(false);await a.locator('[data-connected=true]').waitFor();
- const priorRefresh=await a.locator('.mo-sync').innerText();await a.waitForTimeout(23000);await a.locator('[data-connected=true]').waitFor();assert.equal([...listeners.values()].reduce((n,s)=>n+s.size,0),4);
+ await a.locator('[data-connected=true]').waitFor();assert.equal([...listeners.values()].reduce((n,s)=>n+s.size,0),4);
  await a.evaluate(()=>{testActive=false;DeskMiniOffice.sync();});await b.evaluate(()=>{testActive=false;DeskMiniOffice.sync();});await a.waitForTimeout(200);assert.equal([...listeners.values()].reduce((n,s)=>n+s.size,0),0);assert.deepEqual(errors,[]);
  console.log('PASS two authenticated clients: duplicate snapshot focus retention, three consecutive seat moves/swaps, realtime start, admin completion, atomic journal, own-only controls, mobile, reconnect, unsubscribe');
 }catch(e){console.error('BROWSER',await a.locator('body').innerText());await a.screenshot({path:'/private/tmp/mini-office-failure.png'});throw e;}finally{await browser.close();await new Promise(r=>server.close(r));}
