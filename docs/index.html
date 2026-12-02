@@ -17661,11 +17661,6 @@
       .desk-purchase-item-qty { grid-column: 3; justify-content: flex-start; }
     }
 
-    .desk-attendance-strip { display:grid; grid-template-columns:minmax(220px,1fr) auto; gap:12px; align-items:center; padding:10px 12px; border:1px solid #c9ddd4; background:#f4faf7; }
-    .desk-attendance-status { display:flex; align-items:center; gap:10px; min-width:0; }
-    .desk-attendance-status i { width:18px; color:#0c6b4d; }
-    .desk-attendance-status strong { display:block; font-size:13px; color:#173f33; }
-    .desk-attendance-status span { display:block; margin-top:2px; font-size:11px; color:#667a73; }
     .desk-attendance-actions { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
     .desk-attendance-btn { min-height:32px; padding:0 11px; border:1px solid #b7d2c7; border-radius:6px; background:#fff; color:#245346; font-weight:700; font-size:12px; cursor:pointer; }
     .desk-attendance-btn.primary { border-color:#0c6b4d; background:#0c6b4d; color:#fff; }
@@ -17684,7 +17679,6 @@
     .desk-attendance-decision { display:flex; gap:5px; align-items:center; }
     .desk-attendance-decision input { width:82px; min-height:30px; border:1px solid #cedbd5; border-radius:4px; }
     @media (max-width:760px) {
-      .desk-attendance-strip { grid-template-columns:1fr; }
       .desk-attendance-actions { justify-content:stretch; }
       .desk-attendance-btn { flex:1; }
       .desk-attendance-summary { grid-template-columns:repeat(2,1fr); }
@@ -17768,12 +17762,12 @@
     .desk-report-activity-range { position: absolute; height: 8px; top: -2.5px; border-radius: 4px; opacity: .4; }
     #deskJournalReportCard .desk-report-duration { display: inline-block; margin-left: 6px; color: #28765e; font-size: 11px; background: #edf6f1; padding: 1px 5px; border-radius: 4px; }
 </style>
-  <link rel="stylesheet" href="./workspace.css?v=20261202-menu-ux">
+  <link rel="stylesheet" href="./workspace.css?v=20261202-journal-tools">
   <link rel="stylesheet" href="./login.css">
 <link rel="stylesheet" href="./tuition-import.css?v=20260915-payments">
 <link rel="stylesheet" href="./tuition-redesign.css?v=20261202-menu-ux">
 <link rel="stylesheet" href="./tuition-groups.css?v=20261110-difficulty">
-<link rel="stylesheet" href="./mini-office.css?v=20261202-office-studio">
+<link rel="stylesheet" href="./mini-office.css?v=20261202-journal-tools">
 <link rel="stylesheet" href="./student-rewards.css?v=20261013">
 <link rel="stylesheet" href="./subscriptions.css?v=20260925-chart">
 <link rel="stylesheet" href="./training.css?v=20260926-five">
@@ -17844,53 +17838,14 @@
         </section>
       </div>
 
-      <details class="workspace-support">
-        <summary>업무 도움말</summary>
-      <div class="sidebar-section hidden" id="sidebarDailyAuxSection">
-        <section class="sidebar-card">
-          <h3 id="deskHelpTitle"></h3>
-          <p id="deskHelpText"></p>
-        </section>
+      <div class="sidebar-account-actions">
+        <button class="sidebar-action" id="openSettingsBtn" type="button">
+          <i data-lucide="settings" aria-hidden="true"></i><span>설정 센터</span>
+        </button>
+        <button class="sidebar-action" id="openPasswordChangeBtn" type="button" style="display:none;">
+          <i data-lucide="key-round" aria-hidden="true"></i><span>내 비밀번호 변경</span>
+        </button>
       </div>
-
-      <div class="sidebar-section hidden" id="sidebarPayrollSection">
-        <section class="sidebar-card">
-          <h3>정산 규칙</h3>
-          <ul class="bullet-list">
-            <li>`출석`, `보강(보충)`, `결석보강` 인정</li>
-            <li>`당일취소(당취)` 미인정</li>
-            <li>`프리`는 체크 시에만 인정</li>
-            <li>할인은 매출에서 차감 반영</li>
-          </ul>
-        </section>
-
-        <section class="sidebar-card">
-          <h3>급여 모드</h3>
-          <ul class="bullet-list">
-            <li>비율제 기본 50%</li>
-            <li>시급제: 수업 유형별 시간당 지급액 적용 · 중복 시간 제외</li>
-            <li>일자별 매출 그래프 제공</li>
-          </ul>
-        </section>
-
-        <section class="sidebar-card">
-          <h3>실행 팁</h3>
-          <ul class="bullet-list">
-            <li>월 변경 시 `프리` 수동인정 체크는 초기화됩니다.</li>
-            <li>테이블에서 `프리 인정` 체크 후 바로 재계산됩니다.</li>
-          </ul>
-        </section>
-      </div>
-
-      </details>
-      <button class="sidebar-action" id="openSettingsBtn" type="button">
-        <span class="sidebar-gear"><i data-lucide="settings" aria-hidden="true"></i></span>
-        <span>설정 센터</span>
-      </button>
-      <button class="sidebar-action" id="openPasswordChangeBtn" type="button" style="display:none;">
-        <span class="sidebar-gear"><i data-lucide="key-round" aria-hidden="true"></i></span>
-        <span>내 비밀번호 변경</span>
-      </button>
       </div>
     </aside>
 
@@ -19760,31 +19715,23 @@
             </div>
           </section>
 
-          <section class="desk-panel" data-desk-panel="dailyJournal">
+          <section class="desk-panel" data-desk-panel="dailyJournal" aria-label="일일 업무일지">
             <header class="desk-panel-head">
-              <div>
-                <h2 class="desk-panel-title">일일 업무일지</h2>
-                <p class="desk-panel-sub">빠른 기록, 미해결 업무 처리, 보고용 복사를 한 화면에서 처리합니다.</p>
-              <div class="desk-attendance-status"><i data-lucide="scan-line"></i><div><strong id="deskAttendanceTodayTitle">오늘 근태를 확인하는 중입니다.</strong><span id="deskAttendanceTodayMeta">출퇴근 기록은 로그인 계정 기준으로 저장됩니다.</span></div></div>
-              </div>
               <div class="journal-header-tools">
-              <button class="desk-nav-btn" id="deskJumpToMemoBtn" type="button"><i data-lucide="square-pen" aria-hidden="true"></i><span>빠른 기록으로 이동</span></button>
-              <div class="desk-journal-date-nav">
-                <button class="desk-nav-btn" id="deskJournalPrevDateBtn" type="button"><i data-lucide="chevron-left"></i><span>전날</span></button>
-                <input id="deskJournalDateInput" class="desk-month-input" type="date" aria-label="업무일지 날짜">
-                <button class="desk-nav-btn" id="deskJournalNextDateBtn" type="button"><span>다음날</span><i data-lucide="chevron-right"></i></button>
-                <button class="desk-nav-btn accent" id="deskJournalTodayBtn" type="button"><i data-lucide="calendar-check" aria-hidden="true"></i>오늘</button>
+                <div class="desk-journal-date-nav">
+                  <button class="desk-nav-btn" id="deskJournalPrevDateBtn" type="button"><i data-lucide="chevron-left"></i><span>전날</span></button>
+                  <input id="deskJournalDateInput" class="desk-month-input" type="date" aria-label="업무일지 날짜">
+                  <button class="desk-nav-btn" id="deskJournalNextDateBtn" type="button"><span>다음날</span><i data-lucide="chevron-right"></i></button>
+                  <button class="desk-nav-btn accent" id="deskJournalTodayBtn" type="button"><i data-lucide="calendar-check" aria-hidden="true"></i>오늘</button>
+                </div>
+                <div class="desk-attendance-actions" role="group" aria-label="근태 기록">
+                  <button class="desk-attendance-btn primary" id="deskClockInBtn" type="button"><i data-lucide="log-in"></i> 출근</button>
+                  <button class="desk-attendance-btn" id="deskBreakBtn" type="button" aria-haspopup="dialog"><i data-lucide="coffee"></i> 휴게</button>
+                  <button class="desk-attendance-btn" id="deskClockOutBtn" type="button"><i data-lucide="log-out"></i> 퇴근</button>
+                  <button class="desk-attendance-btn" id="openDeskAttendanceCorrectionBtn" type="button"><i data-lucide="clock-arrow-up"></i> 출퇴근 정정 요청</button>
+                </div>
               </div>
-            <section class="desk-attendance-strip" id="deskAttendanceStrip">
-
-              <div class="desk-attendance-actions">
-                <button class="desk-attendance-btn primary" id="deskClockInBtn" type="button"><i data-lucide="log-in"></i> 출근</button>
-                <button class="desk-attendance-btn" id="deskBreakBtn" type="button" aria-haspopup="dialog"><i data-lucide="coffee"></i> 휴게</button>
-                <button class="desk-attendance-btn" id="deskClockOutBtn" type="button"><i data-lucide="log-out"></i> 퇴근</button>
-                <button class="desk-attendance-btn" id="openDeskAttendanceCorrectionBtn" type="button"><i data-lucide="clock-arrow-up"></i> 출퇴근 정정 요청</button>
-              </div>
-            </section>
-              </div>
+              <span class="desk-attendance-error" id="deskAttendanceLoadError" role="status"></span>
             </header>
 
             <section id="deskMiniOffice" aria-label="실시간 미니 사무실"></section>
@@ -21545,8 +21492,7 @@
     var deskGlobalUserNameEl = document.getElementById("deskGlobalUserName");
     var deskLogoutBtnEl = document.getElementById("deskLogoutBtn");
     var teacherModuleTabEl = document.getElementById("teacherModuleTab");
-    var deskAttendanceTodayTitleEl = document.getElementById("deskAttendanceTodayTitle");
-    var deskAttendanceTodayMetaEl = document.getElementById("deskAttendanceTodayMeta");
+    var deskAttendanceLoadErrorEl = document.getElementById("deskAttendanceLoadError");
     var deskClockInBtnEl = document.getElementById("deskClockInBtn");
     var deskClockOutBtnEl = document.getElementById("deskClockOutBtn");
     var openDeskAttendanceCorrectionBtnEl = document.getElementById("openDeskAttendanceCorrectionBtn");
@@ -21597,8 +21543,6 @@
     var brandTitleEl = document.getElementById("brandTitle");
     var brandSubEl = document.getElementById("brandSub");
     var sidebarDeskSectionEl = document.getElementById("sidebarDeskSection");
-    var sidebarDailyAuxSectionEl = document.getElementById("sidebarDailyAuxSection");
-    var sidebarPayrollSectionEl = document.getElementById("sidebarPayrollSection");
     var deskWorkerDateLabelEl = document.getElementById("deskWorkerDateLabel");
     var deskTodayWorkerListEl = document.getElementById("deskTodayWorkerList");
     var deskTodayWorkerMetaEl = document.getElementById("deskTodayWorkerMeta");
@@ -22295,24 +22239,6 @@
       var isDailyJournal = state.activeModule === "expense" && state.desk.activeTab === "dailyJournal";
       document.body.classList.toggle("desk-daily-journal-mode", isDailyJournal);
       if (sidebarDeskSectionEl) sidebarDeskSectionEl.classList.toggle("hidden", state.activeModule !== "expense");
-      var deskHelp = {
-        dailyJournal: "근무자를 선택한 뒤 업무를 기록하세요. 보고 복사 탭에서 해당 근무자의 일일 보고를 확인할 수 있습니다.",
-        routines: "오늘의 업무에서 책임·보조 근무자를 지정하고, 반복할 업무는 루틴 보관함에서 관리하세요.",
-        responseCenter: "문의 상황에 맞는 안내 문구를 찾고, 필요한 문구를 복사해 응대하세요.",
-        monthlySchedule: "달력에서 날짜를 선택하면 그날의 근무자와 근무 시간을 확인할 수 있습니다.",
-        supplies: "재고 상태를 ‘보충 필요’로 선택해 부족한 소모품을 찾고, 구매 요청에서 관별 수량을 선택하세요.",
-        recruiting: "면접 날짜를 선택해 일일 브리핑을 복사하거나, 지원자를 선택해 개인별 보고를 준비하세요.",
-        messageTemplates: "이름을 입력하고 문구를 선택하면 완성된 메시지에서 치환된 내용을 확인하고 복사할 수 있습니다.",
-        tuition: "수납 원장은 납부일 기준으로 확인하고, 월별 수납 엑셀에서 학생별 대조표를 함께 확인하세요."
-      };
-      var helpKey = state.activeModule === "expense" ? state.desk.activeTab : state.activeModule;
-      var help = deskHelp[helpKey];
-      if (sidebarDailyAuxSectionEl) {
-        sidebarDailyAuxSectionEl.classList.toggle("hidden", !help);
-        document.getElementById("deskHelpTitle").textContent = pageNames[helpKey] || config.title;
-        document.getElementById("deskHelpText").textContent = help || "";
-      }
-      if (sidebarPayrollSectionEl) sidebarPayrollSectionEl.classList.toggle("hidden", state.activeModule !== "teacher");
       if (deskWorkerDateLabelEl) deskWorkerDateLabelEl.textContent = formatDeskTodayLabel_();
     }
 
@@ -32685,11 +32611,12 @@
         state.desk.attendance.requests = (res.requests || []).slice();
         state.desk.attendance.audits = (res.audits || []).slice();
         state.desk.attendance.summary = (res.summary || []).slice();
+        deskAttendanceLoadErrorEl.textContent = "";
         state.desk.attendance.loadedMonths[key] = true;
         renderDeskAttendanceToday_();
         if (state.desk.view === "attendance") renderDeskAttendanceAdmin_();
       }).catch(function(err) {
-        if (deskAttendanceTodayMetaEl) deskAttendanceTodayMetaEl.textContent = err && err.message ? err.message : "근태 서버 연결 오류";
+        deskAttendanceLoadErrorEl.textContent = err && err.message ? err.message : "근태 서버 연결 오류";
       }).finally(function() { delete state.desk.attendance.loadingMonths[key]; });
       state.desk.attendance.loadingMonths[key] = request;
       return request;
@@ -32708,12 +32635,8 @@
     }
 
     function renderDeskAttendanceToday_() {
-      if (!deskAttendanceTodayTitleEl) return;
       var day = state.desk.daily.dateKey || getDeskSeoulDateKey_();
       var record = getDeskOwnAttendanceRecord_(day);
-      var pending = (state.desk.attendance.requests || []).find(function(item) { return item.dateKey === day && item.status === "PENDING"; });
-      deskAttendanceTodayTitleEl.textContent = record ? ("출근 " + formatDeskAttendanceTime_(record.clockIn) + " · 퇴근 " + formatDeskAttendanceTime_(record.clockOut)) : "아직 출퇴근 기록이 없습니다.";
-      deskAttendanceTodayMetaEl.textContent = pending ? "정정 요청 검토 중 · " + pending.reason : (record && record.corrected ? "관리자 승인 정정 기록" : "로그인 계정 기준으로 서울 시간에 기록됩니다.");
       var isToday = day === getDeskSeoulDateKey_();
       if (deskClockInBtnEl) deskClockInBtnEl.disabled = !isToday || !!(record && record.clockIn);
       if (deskClockOutBtnEl) deskClockOutBtnEl.disabled = !isToday || !record || !record.clockIn || !!record.clockOut;
@@ -38510,13 +38433,6 @@
         state.desk.daily.memoTypeSettingsOpen = false;
         renderDeskMemoTypes_();
         if (deskMemoTypeSettingsBtnEl) deskMemoTypeSettingsBtnEl.focus();
-      });
-      document.getElementById("deskJumpToMemoBtn").addEventListener("click", function() {
-        var target = deskJournalMemoInputEl.disabled ? deskJournalWorkerTabsEl.querySelector("button.active, button") : deskJournalMemoInputEl;
-        if (target) {
-          target.scrollIntoView({ block: "center" });
-          target.focus({ preventScroll: true });
-        }
       });
       if (deskJournalMemoInputEl) {
         deskJournalMemoInputEl.addEventListener("input", function() {
@@ -46493,7 +46409,7 @@ window.SeduHubAdapter={
 <script src="./journal-layout.js?v=20261017-tabs"></script>
 <link rel="stylesheet" href="./desk-breaks.css?v=20261201-assignment">
 <script src="./desk-breaks.js?v=20261202-report"></script>
-<script src="./mini-office.js?v=20261202-covered"></script>
+<script src="./mini-office.js?v=20261202-journal-tools"></script>
 <script>
 DeskBreaks.init({
  context: function() { return { date: state.desk.daily.dateKey || getDeskDateKey_(new Date()), uid: state.cloudIdentity && state.cloudIdentity.uid, active: state.activeModule === "expense" && state.desk.activeTab === "dailyJournal" }; },
