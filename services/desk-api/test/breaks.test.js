@@ -26,7 +26,7 @@ function fixture() {
   let day = dateKey;
   const handlers = createBreakHandlers({ firestore, managementUids:async()=>['manager-an','manager-hong'], now:()=>new Date(day+'T12:00:00+09:00'),
     roster:async()=>[person('a',shift('09:00','17:00')),person('b',shift('09:00','13:00')),
-      person('c',shift('22:00','06:00')),person('d',shift('00:00','08:00'))] });
+      person('c',shift('00:00','01:00'),shift('22:00','06:00')),person('d',shift('00:00','08:00'))] });
   let i=0;
   const add = (uid,start,end,id) => handlers.saveDeskBreak({action:'add',dateKey:day,start,end,clientRequestId:id||'test-reservation-'+(++i)},actor(uid));
   const cancel = (uid,slotId) => handlers.saveDeskBreak({action:'cancel',dateKey:day,slotId,clientRequestId:'test-cancel-slot-'+(++i)},actor(uid));
@@ -43,24 +43,26 @@ test('assigns threshold minutes from the union of scheduled shifts and excludes 
 test('competing overlapping requests, adjacent slots, split allowance, replay and cancellation history',async()=>{
   const f=fixture(), id='test-reservation-fixed';
   const [one,two]=await Promise.all([f.add('a',600,625,id),f.add('b',610,620)]);
-  assert.equal(one.success,true);assert.match(two.message,/겹칩니다/);
+  assert.equal(one.success,true);assert.equal(two.success,true);
+  assert.match((await f.add('a',610,620)).message,/겹칩니다/);
   assert.equal((await f.add('a',600,625,id)).success,true);
   assert.match((await f.add('a',599,625,id)).message,/사용된/);
-  assert.equal((await f.add('b',625,655)).success,true);
+  assert.equal((await f.add('b',620,640)).success,true);
   assert.equal((await f.add('a',655,690)).success,true);
   assert.match((await f.add('b',690,691)).message,/초과/);
   assert.match((await f.add('b',780,790)).message,/근무시간/);
   assert.match((await f.cancel('b',id)).message,/본인/);
   assert.equal((await f.cancel('a',id)).success,true);
   const state=await f.read();
-  assert.equal(state.slots.length,2);assert.equal(state.history.length,4);
+  assert.equal(state.slots.length,3);assert.equal(state.history.length,5);
   assert.equal(state.history.filter(e=>e.id===id).length,2);
 });
 
-test('an overnight reservation conflicts with the following day and remains visible',async()=>{
+test('overnight breaks block only the same worker across dates and remain visible',async()=>{
   const f=fixture();
   assert.equal((await f.add('c',1470,1500)).success,true);
-  f.next();assert.match((await f.add('d',45,60)).message,/겹칩니다/);
+  f.next();assert.match((await f.add('c',45,60)).message,/겹칩니다/);
+  assert.equal((await f.add('d',45,60)).success,true);
   assert.equal((await f.add('d',60,75)).success,true);
   const board=await f.read();assert.equal(board.slots.find(s=>s.uid==='c').start,30);
 });
@@ -109,7 +111,7 @@ test('delegates record against the selected worker and retain the authenticated 
     assert.equal(state.history.length,1);
     assert.equal(state.history[0].actorUid,recorder.uid);assert.equal(state.history[0].actorName,recorder.name);
     assert.match((await save({start:600,end:601,clientRequestId:'delegate-operation-02'})).message,/초과/);
-    assert.match((await save({targetUid:'a',clientRequestId:'delegate-operation-03'})).message,/겹칩니다/);
+    assert.equal((await save({targetUid:'a',clientRequestId:'delegate-operation-03'})).success,true);
     assert.equal((await save({targetUid:'missing',clientRequestId:'delegate-operation-04'})).success,false);
     assert.equal((await save({action:'cancel',slotId:payload.clientRequestId,clientRequestId:'delegate-operation-05'},actor('b'))).success,true);
   }

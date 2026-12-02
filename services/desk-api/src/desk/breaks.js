@@ -89,7 +89,7 @@ export function createBreakHandlers({ firestore, roster, managementUids = async 
         if (action === 'add') {
           if (!person || !Number.isInteger(start) || !Number.isInteger(end) || end <= start ||
               !person.shifts.some(s => start >= s.start && end <= s.end)) return fail('대상자의 근무시간 안에서 휴게 구간을 선택해 주세요.');
-          const conflict = intervals(snapshots).find(s => start < s.end && end > s.start);
+          const conflict = intervals(snapshots).find(s => s.uid === targetUid && start < s.end && end > s.start);
           if (conflict) return fail(conflict.name + '님의 휴게와 겹칩니다. 다른 시간대를 선택해 주세요.');
           const used = slots.filter(s => s.uid === targetUid).reduce((n, s) => n + s.end - s.start, 0);
           if (used + end - start > person.allowance) return fail('배정된 휴게시간을 초과합니다.');

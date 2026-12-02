@@ -63,7 +63,8 @@ window.DeskBreaks = (() => {
     const picker = find('[data-target]');
     let targetUid;
     let data, session, busy, pending, poll, request = 0;
-    const ownSlots = () => data.slots.filter(s => s.uid === targetUid && s.dateKey === session.date);
+    const targetSlots = () => data.slots.filter(s => s.uid === targetUid);
+    const ownSlots = () => targetSlots().filter(s => s.dateKey === session.date);
     const worker = () => data.workers.find(w => w.uid === targetUid);
     const remaining = () => (worker()?.allowance || 0) - ownSlots().reduce((n,s)=>n+s.end-s.start,0);
     const current = () => {
@@ -80,7 +81,7 @@ window.DeskBreaks = (() => {
       if (!Number.isInteger(duration.valueAsNumber) || duration.valueAsNumber <= 0 || duration.valueAsNumber > remaining()) return '남은 휴게시간 안에서 분 단위로 입력해 주세요.';
       const slot = proposal();
       if (slot.start === undefined) return '선택한 근무자의 근무시간 안에서 선택해 주세요.';
-      const other = data.slots.find(s => overlap(slot,s));
+      const other = targetSlots().find(s => overlap(slot,s));
       return other ? other.name+'님의 휴게('+range(other)+')와 겹칩니다.' : '';
     }
     function diagnose(announce) {
@@ -104,12 +105,12 @@ window.DeskBreaks = (() => {
       form.hidden = session.date !== data.today || !me?.allowance;
       if (first) {start.value='';duration.value='';}
       if (first && me && left > 0) {
-        duration.value = Math.min(30,left);
+        duration.value = left;
         const local = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()).split(':').map(Number);
         const now = local[0]*60+local[1];
         for (const s of me.shifts) {
           let n = Math.max(s.start,now);
-          for (const other of [...data.slots].sort((a,b)=>a.start-b.start)) {
+          for (const other of targetSlots().sort((a,b)=>a.start-b.start)) {
             if (overlap({start:n,end:n+Number(duration.value)},other)) n=other.end;
           }
           if (n+Number(duration.value)<=s.end) {start.value=time(n);break;}
@@ -139,6 +140,7 @@ window.DeskBreaks = (() => {
     async function save(fields) {
       if (!current() || busy || !data) return;
       const activeSession = session;
+      let saved = false;
       const key=JSON.stringify(fields);
       if (pending?.key!==key) pending={key,id:crypto.randomUUID()};
       busy=true;picker.disabled=true;request++;dialog.setAttribute('aria-busy','true');diagnose(false);
@@ -146,9 +148,9 @@ window.DeskBreaks = (() => {
         const result=await call('saveDeskBreak',{...fields,dateKey:session.date,clientRequestId:pending.id});
         if(session!==activeSession || !current()) return;
         if (!result?.success) {pending=null;throw Error(result?.message || '휴게시간을 저장하지 못했습니다.');}
-        pending=null;status.textContent=fields.action==='add'?(targetUid===session.uid?'휴게시간을 등록했습니다.':worker().name+'님의 휴게시간을 등록했습니다.'):'휴게시간을 취소했습니다.';
+        saved=true;pending=null;status.textContent=fields.action==='add'?(targetUid===session.uid?'휴게시간을 등록했습니다.':worker().name+'님의 휴게시간을 등록했습니다.'):'휴게시간을 취소했습니다.';
       } catch(e) {if(session===activeSession && current())status.textContent=e.message;}
-      finally {if(session===activeSession && current()) {await refresh();busy=false;picker.disabled=false;dialog.removeAttribute('aria-busy');if(data) diagnose(false);}}
+      finally {if(session===activeSession && current()) {await refresh(saved);busy=false;picker.disabled=false;dialog.removeAttribute('aria-busy');if(data) diagnose(false);}}
     }
     picker.onchange=()=>{
       if (!data || busy || !data.canAssignOthers) return;
