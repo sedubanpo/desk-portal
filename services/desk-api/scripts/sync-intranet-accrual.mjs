@@ -9,9 +9,10 @@ if(!source||!tooling)throw Error('Provide the deployed functions directory and e
 const root=resolve(source),out=fileURLToPath(new URL('../src/tuition/accrual-projection.js',import.meta.url));
 const {build}=createRequire(join(resolve(tooling),'package.json'))('esbuild');
 const contents=[
- ['feecalcBilling.generated','billingModelVersion,projectMonthlyLessons,estimatedCharge,inheritFees,recoverIssueFees'],
+ ['feecalcBilling.generated','billingModelVersion,projectMonthlyLessons,projectBalanceMonth,estimatedCharge,inheritFees,recoverIssueFees'],
  ['savedBillingLessons','savedBillingLessons'],['studentDiscounts','discountPolicyFor'],['carriedFees','readCarriedFees'],
- ['reviewFeeInputs','reviewFeeInputs'],['deskLinks','resolveDeskLinks']
+ ['reviewFeeInputs','reviewFeeInputs'],['deskLinks','resolveDeskLinks'],['feecalcDesk','readMonthlyDesk'],
+ ['balanceAnchor','balanceHistoryStart,resolveBalanceOpening'],['balanceHistory','historyMonths']
 ].map(([file,names])=>'export {'+names+'} from "./'+file+'.js";').join('\n');
 const result=await build({absWorkingDir:root,stdin:{contents,resolveDir:root,sourcefile:'accrual-entry.js'},bundle:true,platform:'node',format:'esm',outfile:out,metafile:true,
  banner:{js:'// Read-only billing helpers from the deployed intranetApi. Regenerate with scripts/sync-intranet-accrual.mjs.'}});

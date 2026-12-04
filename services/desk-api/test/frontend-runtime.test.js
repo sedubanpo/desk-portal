@@ -98,7 +98,7 @@ test('student ledger consolidates confirmed amounts and keeps the desk edit acti
   vm.runInContext(await readFile(new URL('../../../docs/tuition-reconciliation.js',import.meta.url),'utf8'),context);
   for(const name of ['buildTuitionAmountCell','tuitionComparedCell_'])vm.runInContext(extractFunction(html,name),context);
   const row={studentName:'표본',guideAmount:100000,outstandingAmount:0};
-  const render=(kind,f,readOnly=false)=>context.tuitionComparedCell_(row,kind,f,readOnly);
+  const render=(kind,f,readOnly=false)=>context.tuitionComparedCell_(row,kind,{opening:0,charge:f.incurred,...f},readOnly);
   const same=render('guide',{incurred:100000,owed:0});
   assert.equal((same.replace(/<[^>]*>/g,'').match(/100,000원/g)||[]).length,1);
   assert.match(same,/data-comparison="same"/);assert.match(same,/data-tuition-amount-focus="guide"/);
@@ -116,6 +116,34 @@ test('student ledger consolidates confirmed amounts and keeps the desk edit acti
     const missing=render('guide',{reason});assert.match(missing,/data-comparison="unknown"/);
     assert.ok(missing.includes(reason));assert.doesNotMatch(missing,/tr-compare-delta/);
   }
+  const credit={incurred:660000,opening:-660000,charge:0,owed:0,balance:0};
+  const zero={...row,guideAmount:0};
+  const offset=context.tuitionComparedCell_(zero,'guide',credit,false);
+  assert.match(offset,/data-comparison="same"/);assert.match(offset,/당월 수업료 660,000원/);assert.match(offset,/전월 이월금 −660,000원/);
+  assert.doesNotMatch(offset,/tr-compare-delta/);
+  assert.match(context.tuitionComparedCell_(zero,'outstanding',credit,false),/data-comparison="same"/);
+  assert.match(render('guide',{incurred:100000,opening:20000,charge:120000,owed:20000}),/이월 반영액이 20,000원 많음.*전월 초과금 \+20,000원/);
+  assert.match(render('outstanding',{...credit,balance:-20000}),/잔여 이월금 20,000원/);
+  const unknown=render('guide',{incurred:100000,opening:null,openingReason:'이전 달 수업료 확인',charge:null,owed:null});
+  assert.match(unknown,/data-comparison="unknown"/);assert.match(unknown,/당월 수업료.*100,000원.*이전 달 수업료 확인/);assert.doesNotMatch(unknown,/tr-compare-delta/);
+
+});
+
+test('last contact moves to the history drawer and belongs to the selected accounting month', async () => {
+  const html=await readFile(frontendPath,'utf8');
+  const js=await readFile(new URL('../../../docs/tuition-redesign.js',import.meta.url),'utf8');
+  assert.doesNotMatch(html.match(/<table class="tuition-table" aria-label="학생별 수납 현황"[^]*?<\/table>/)[0],/마지막 연락/);
+  assert.match(js,/contactPanel.innerHTML=lastContactSection\(name,contacts,true\)/);
+  const row={studentName:'가상',lastContactAt:'2026-11-02T06:15:00Z',contactChannel:'전화',lastContactMemo:'통화함'};
+  const state={tuition:{selectedMonth:'26-11s',allRows:[row]}};
+  const last=loadFunction(js,'lastContactSection',{state,formatTuitionMonthLabel_:k=>k.replace(/s$/,''),esc:s=>String(s).replaceAll('<','&lt;')});
+  const later={contactAt:'2026-12-01T07:00:00Z',monthName:'26-11s',contactChannel:'문자',memo:'<금액 안내>'};
+  const other={...later,contactAt:'2026-12-03T09:00:00Z',monthName:'26-12s',memo:'다른 달 기록'};
+  assert.match(last('가상',[],false),/마지막 연락.*전화.*통화함/);
+  assert.match(last('가상',[other,later],true),/마지막 연락.*문자.*&lt;금액 안내>/);
+  assert.doesNotMatch(last('가상',[later,other],true),/다른 달 기록/);
+  assert.match(last('빈 학생',[other],true),/이 달에 기록된 연락이 없습니다/);
+  assert.equal(last('빈 학생',[],false),'');
 });
 
 async function nextTurn() {

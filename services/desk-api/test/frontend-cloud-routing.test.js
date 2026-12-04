@@ -321,8 +321,9 @@ test('tuition settlement exposes compact editing, payment methods, contact chann
   assert.match(source, /grid-template-columns: minmax\(0, 1fr\) 12px/);
   assert.match(source, /\.tuition-amount-cell\.is-editable i,[\s\S]*?\.tuition-amount-cell\.is-editable svg \{[\s\S]*?width: 11px;[\s\S]*?height: 11px;/);
   assert.match(source, /\.tuition-student-name\.tuition-name-link \{[\s\S]*?font-weight: 950;/);
-  assert.match(source, /class="tuition-col-contact-head">마지막 연락<\/th>/);
-  assert.match(source, /\.tuition-col-contact \{[\s\S]*?width: 136px;[\s\S]*?min-width: 136px;[\s\S]*?max-width: 136px;/);
+  assert.doesNotMatch(source, /<th[^>]*>마지막 연락<\/th>/);
+  assert.match(source, /class="tuition-school-head">학교 \/ 학년<\/th>/);
+  assert.match(source, /data-contact-student="[^\n]+?>기록 보기<\/button>/);
   assert.match(source, /\.tuition-amount-cell \.v \{[\s\S]*?white-space: nowrap;/);
   assert.match(source, /function isTuitionAdjustmentPayment_\(row\)/);
   assert.match(source, /function isTuitionDatedPayment_\(row\)/);

@@ -1,4 +1,6 @@
 {
+  "balanceAnchor.js": "d39238b2cf15fe1e0a00efd95bea7b22857b9c280142d198c1fd41abaaf59dba",
+  "balanceHistory.js": "a86f8df0eda0d827dff5b9302ec0e75b8f00c303d731db4e165c2028da83b568",
   "carriedFees.js": "d8bc07cbece2a3d77bd076967ba88ea2c6756cf074d4e6a82647c3a05f78e58d",
   "contracts.js": "7dfe52da19bb0b8b34b8ef26f43afc998fcb49adbe4c84bd030fef1b72066acd",
   "deskLinks.js": "9f9543395ba374b2197950b8d34f631157ab34c29dfdb132f7acb2949324106e",
@@ -7,6 +9,7 @@
   "feeMerge.js": "24ca06ae5996b89e083375d8221916eee6d5daed93de644401046bd59d29ba55",
   "feeScope.js": "baabc6bc02df1efe11e88bff0df65f7b5a25f3238a336eac90e936390f707e17",
   "feecalcBilling.generated.js": "e825c9845e2a72e07ec3a0314d4dea5f917007525edf4b798b21a9182f2c3be6",
+  "feecalcDesk.js": "125633bb8b8cf25578b76a9a40c552a42987a9588f566ebc28fae8f1baa7a16f",
   "lessonTime.js": "8c17c8361456e933c5cde64857ecb05a0b9ad246291293e1ea525845307431fb",
   "makeupHours.js": "9428f3331062eeab33ca0f3f7fb26ecac405dd7dcc69c58dac1f7a82fe68bce2",
   "portalChanges.js": "bc0666a6718659df2efea9718210d80f73fdea93a493dacf7d483d9f5eb69fd8",

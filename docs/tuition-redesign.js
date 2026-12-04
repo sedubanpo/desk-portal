@@ -18,14 +18,14 @@
   var monthBrowser = $('.tuition-month-browser');
   monthBrowser.appendChild($('.tuition-month-search'));
   var amountFields = [
-    {key:'guideAmount', label:'안내금액', column:'charge'}, {key:'incurred', label:'발생액', column:'charge'},
+    {key:'guideAmount', label:'안내금액', column:'charge'}, {key:'incurred', label:'이월 반영 청구액', column:'charge'},
     {key:'collectedAmount', label:'순수납액', column:'paid'}, {key:'outstandingAmount', label:'안내 기준 미납', column:'due'}, {key:'incurredDue', label:'발생 기준 미납', column:'due'}
   ];
   function fieldAmount(row,key) {
     if(key==='incurred'||key==='incurredDue'){
       var info=tuitionAccrualFigures_(row);
       if(info.reason || info.pending)return null;
-      return key==='incurred'?info.incurred:info.owed;
+      return key==='incurred'?info.charge:info.owed;
     }
     return Number(row[key])||0;
   }
@@ -145,7 +145,7 @@
   $('.tuition-table th').insertAdjacentHTML('afterbegin','<input type="checkbox" id="tuitionSelectPage" aria-label="현재 페이지 학생 모두 선택"> ');
   $('#tuitionSelectPage').onchange=function(){var checked=this.checked;tuitionStudentBodyEl.querySelectorAll('[data-tr-select]').forEach(function(el){el.checked=checked;if(checked)ui.selected.add(el.dataset.trSelect);else ui.selected.delete(el.dataset.trSelect);});if(ui.onlySelected)applyTuitionLocalFilters_();else TuitionRedesign.afterRows();};
   var toolbar=document.createElement('div');toolbar.className='tr-table-tools';toolbar.innerHTML=
-    '<details class="tr-columns"><summary>⚙ 표시 항목 설정</summary><div>'+[ ['school','학교 / 학년'],['contact','마지막 연락'],['count','연락 횟수'] ].map(function(c){return '<label><input type="checkbox" data-column="'+c[0]+'" checked> '+c[1]+'</label>';}).join('')+'</div></details>' +
+    '<details class="tr-columns"><summary>⚙ 표시 항목 설정</summary><div>'+[ ['school','학교 / 학년'],['count','연락 횟수'] ].map(function(c){return '<label><input type="checkbox" data-column="'+c[0]+'" checked> '+c[1]+'</label>';}).join('')+'</div></details>' +
     '<select aria-label="학생 목록 정렬" id="tuitionStudentSort"><option value="name">정렬: 이름순</option><option value="outstanding">상태별 미납액순</option><option value="previous">정렬: 전월 납부일순</option></select>'+
     '<select aria-label="페이지당 학생 수" id="tuitionStudentPageSize"><option value="25">25명씩 보기</option><option value="50" selected>50명씩 보기</option><option value="100">100명씩 보기</option></select>';
   $('.table-head',tablePanel).appendChild(toolbar);
@@ -183,7 +183,7 @@
     differenceOnly = value === '수강료 차이';
   });
   var differenceButton = managementFilters.querySelector('[data-filter-value="수강료 차이"]');
-  differenceButton.title = '안내액과 확정된 발생액이 다른 학생만 보기';
+  differenceButton.title = '안내액과 전월 잔액 반영 후 청구액이 다른 학생만 보기';
   var differenceCount = document.createElement('span');
   differenceCount.className='tr-difference-count';
   differenceButton.appendChild(differenceCount);
@@ -316,6 +316,7 @@
       ['순수납액',buildTuitionAmountCell(row,'collected',row.collectedAmount||0,'순수납액',true)],
       ['미납액',tuitionComparedCell_(row,'outstanding',figures,true)]
     ].map(function(item){return '<div><small class="tr-drawer-amount-title">'+item[0]+'</small>'+item[1]+'</div>';}).join('')+'</div>'+
+      (figures.opening===0?'<p class="tr-scheduled-note">전월 잔액 0원</p>':'')+
       (figures.scheduledCount?'<p class="tr-scheduled-note">예정 수업 '+Number(figures.scheduledCount)+'건 · '+
       (figures.scheduledPending?'확정분 '+formatWon(figures.scheduled)+' · 단가 미확정 '+Number(figures.scheduledPending)+'건':'예정액 '+formatWon(figures.scheduled))+'</p>':'');
   }
@@ -341,13 +342,34 @@
     }).join('');
     return heading + warning + (items || '<p class="tr-empty">조회된 상태 변경 기록이 없습니다.</p>');
   }
-  function renderContacts(name,contacts,truncated,changes,changesTruncated){contactPanel.innerHTML=renderStatusChanges(changes,changesTruncated)+'<div class="tr-section-heading"><strong>안내/연락 기록</strong>'+button('+ 새 기록','data-new-contact')+'</div>'+(truncated?'<p>최대 5,000건을 표시합니다.</p>':'')+
+  function lastContactSection(name,contacts,loaded) {
+    var month=state.tuition.selectedMonth;
+    var row=(state.tuition.allRows||[]).find(function(r){return r.studentName===name;})||{};
+    var latest=row.lastContactAt||row.contactChannel||row.lastContactMemo?{contactAt:row.lastContactAt,contactChannel:row.contactChannel,memo:row.lastContactMemo}:null;
+    function timeOf(at) {
+      var value=String(at||'').trim();
+      if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(value)) value=value.replace(' ','T')+'+09:00';
+      return value ? Date.parse(value) : NaN;
+    }
+    (contacts||[]).forEach(function(c) {
+      if (!c.monthName || formatTuitionMonthLabel_(c.monthName)!==formatTuitionMonthLabel_(month)) return;
+      var t=timeOf(c.contactAt), previous=timeOf(latest?.contactAt);
+      if (!latest || Number.isFinite(t) && (!Number.isFinite(previous) || t>previous)) latest=c;
+      else if (Number.isFinite(t) && t===previous) latest={contactAt:c.contactAt,contactChannel:c.contactChannel||latest.contactChannel,memo:c.memo||latest.memo};
+    });
+    var heading='<section class="tr-last-contact"><h3>'+esc(formatTuitionMonthLabel_(month))+' 마지막 연락</h3>';
+    if (!latest) return loaded?heading+'<p>이 달에 기록된 연락이 없습니다.</p></section>':'';
+    var stamp=timeOf(latest.contactAt);
+    return heading+'<div><time>'+esc(Number.isFinite(stamp)?new Date(stamp).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'}):latest.contactAt||'시각 미기록')+'</time> '+
+      '<span class="tr-channel">'+esc(latest.contactChannel||'연락 수단 미기록')+'</span></div><p>'+esc(latest.memo||'메모 없음')+'</p></section>';
+  }
+  function renderContacts(name,contacts,truncated,changes,changesTruncated){contactPanel.innerHTML=lastContactSection(name,contacts,true)+renderStatusChanges(changes,changesTruncated)+'<div class="tr-section-heading"><strong>안내/연락 기록</strong>'+button('+ 새 기록','data-new-contact')+'</div>'+(truncated?'<p>최대 5,000건을 표시합니다.</p>':'')+
     (contacts.length?contacts.map(function(c){return '<article class="tr-contact-entry"><time>'+esc(c.contactAt?new Date(c.contactAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'-')+'</time><span class="tr-channel">'+esc(c.contactChannel||'기록')+'</span><p>'+esc(c.memo||'메모 없음')+'</p><p class="tr-contact-amount">'+(c.guideAmountMode==='add'?'기존 '+formatWon(c.previousGuideAmount)+' + 추가 '+formatWon(c.addedGuideAmount)+' = ':'')+'안내 합계 '+formatWon(c.guideAmount)+'</p><small><span class="tr-actor" aria-hidden="true">'+esc((c.actorName||'?').slice(0,1))+'</span>'+esc(c.actorName||'입력자 미기록')+' · '+esc((c.monthName||'').replace(/s$/,''))+'</small></article>';}).join(''):'<p class="tr-empty">저장된 연락 기록이 없습니다.</p>');
     $('[data-new-contact]',contactPanel).onclick=function(){drawer.style.display='none';openTuitionContactModal(name);};
   }
   var baseRenderHistory=renderTuitionStudentHistory_;
   renderTuitionStudentHistory_=function(name,rows,overview,contacts,truncated,changes,changesTruncated){baseRenderHistory(name,rows,overview);headerStudent(name);renderContacts(name,contacts||[],truncated,changes||[],changesTruncated);};
-  function openStudent(name,tab){openTuitionStudentHistoryModal_(name);headerStudent(name);renderReceipts(name);contactPanel.innerHTML='<p class="tr-empty" role="status">상태·연락 기록을 불러오는 중입니다.</p>';setTuitionStudentHistoryTab_(tab||'receipts');}
+  function openStudent(name,tab){openTuitionStudentHistoryModal_(name);headerStudent(name);renderReceipts(name);contactPanel.innerHTML=lastContactSection(name,[],false)+'<p class="tr-empty" role="status">상태·연락 기록을 불러오는 중입니다.</p>';setTuitionStudentHistoryTab_(tab||'receipts');}
   // Compact contact composer retains its optional assistant.
   var assistant=document.querySelector('#tuitionContactModal .tuition-assistant');
   var assistDetails=document.createElement('details');assistDetails.className='tr-assistant-details';assistDetails.open=true;assistDetails.innerHTML='<summary>학부모 응대 도우미</summary>';assistant.before(assistDetails);assistDetails.appendChild(assistant);
@@ -374,7 +396,7 @@
     hasDifficultyFilter:function(){return selectedDifficulty !== '전체';},
     listEmptyMessage:function(){
       if((differenceOnly || incurredDueOnly) && !accrualsReady())return state.tuition.accruals?.status==='error'?'발생액을 불러오지 못했습니다. 위의 다시 조회 버튼을 눌러 주세요.':'인트라넷 발생액을 불러오는 중입니다.';
-      if(differenceOnly && !difficultyNotice())return '선택한 조건에서 안내액과 확정된 발생액이 다른 학생이 없습니다.';
+      if(differenceOnly && !difficultyNotice())return '선택한 조건에서 안내액과 전월 잔액 반영 후 청구액이 다른 학생이 없습니다.';
       return difficultyNotice() || '선택한 조건에 해당하는 학생이 없습니다.';
     },
     listRows:function(rows){
@@ -422,7 +444,7 @@
       tuitionRowsPillEl.textContent=(difficultyNotice() ? '—' : listCount+'명');
       if(!listCount){counts.textContent='';pager.innerHTML='';}
     },
-    historyError:function(message){contactPanel.innerHTML='<p class="tr-empty" role="alert">'+esc(message)+' · 패널을 다시 열어 재시도해 주세요.</p>';},
+    historyError:function(message){contactPanel.innerHTML=lastContactSection(state.tuition.studentHistoryTarget,[],false)+'<p class="tr-empty" role="alert">'+esc(message)+' · 패널을 다시 열어 재시도해 주세요.</p>';},
     openStudent:openStudent,
     openContacts:function(name){openStudent(name,'contacts');}
   };

@@ -114,6 +114,11 @@ var emptyStore = () => ({
   batches: [],
   demo: false
 });
+var monthShift = (m, n) => {
+  const [y, mo] = m.split("-").map(Number);
+  const d = new Date(Date.UTC(y, mo - 1 + n, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+};
 function medicalAbsenceWaived(l) {
   return !!l.medicalAbsence && l.kind === "absence" && l.billMinutes === 0 && l.payMinutes === 0;
 }
@@ -179,6 +184,93 @@ function estimatedCharge(l) {
     payMinutes: 0,
     ...free ? { rate: 0, rateUnit: "perHour" } : {}
   });
+}
+function monthLedger(store, student, month) {
+  let opening = student.opening;
+  const adjustments = Object.keys(store.financials || {}).filter((k) => k.startsWith(student.id + "|") && store.financials?.[k]?.opening?.amount != null).map((k) => k.slice(student.id.length + 1)).filter((m2) => m2 <= month);
+  let m = [student.originMonth, ...adjustments].sort()[0];
+  if (m < student.originMonth) opening = null;
+  let blockers = [];
+  if (month < m) {
+    const amounts = store.lessons.filter((l) => l.studentId === student.id && l.date.startsWith(month)).map(estimatedCharge);
+    const cash = cashTotals(
+      store.payments.filter(
+        (p) => p.studentId === student.id && paymentMonth(p) === month
+      )
+    );
+    return {
+      opening: null,
+      charges: amounts.reduce((sum, amount) => sum + (amount ?? 0), 0),
+      paid: store.financials?.[`${student.id}|${month}`]?.paid?.amount ?? cash.receipts - cash.refunds,
+      closing: null,
+      unresolved: amounts.filter((amount) => amount === null).length,
+      blockers: [
+        "\uC774\uAD00 \uAE30\uC900\uC6D4 \uC774\uC804\uC785\uB2C8\uB2E4. \uC870\uD68C\uD55C \uAC70\uB798\uB9CC \uD45C\uC2DC\uD558\uBA70 \uC774\uC6D4 \uC794\uC561\uC740 \uACC4\uC0B0\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4."
+      ]
+    };
+  }
+  for (let guard = 0; guard < 2400 && m <= month; guard++, m = monthShift(m, 1)) {
+    const adjustment = store.financials?.[`${student.id}|${m}`];
+    if (adjustment?.opening?.amount != null) opening = adjustment.opening.amount;
+    const rows = store.lessons.filter(
+      (l) => l.studentId === student.id && l.date.startsWith(m)
+    );
+    const amounts = rows.map(estimatedCharge);
+    const unresolved = amounts.filter((a) => a === null).length;
+    const cash = cashTotals(
+      store.payments.filter(
+        (p) => p.studentId === student.id && paymentMonth(p) === m
+      )
+    );
+    const charges = amounts.reduce((s, a) => s + (a ?? 0), 0);
+    const paid = adjustment?.paid?.amount ?? cash.receipts - cash.refunds;
+    const checked = adjustment?.paid?.amount != null || store.paymentChecks.includes(`${student.id}|${m}`);
+    const closing = opening === null || unresolved > 0 || !checked ? null : opening + charges - paid;
+    const reasons = [
+      ...opening === null ? [
+        m === student.originMonth ? "\uC804\uC6D4 \uC794\uC561\uC744 \uC785\uB825\uD558\uC138\uC694." : "\uC774\uC804 \uB2EC\uC758 \uBBF8\uD655\uC815 \uD56D\uBAA9\uC744 \uBA3C\uC800 \uD655\uC778\uD558\uC138\uC694."
+      ] : [],
+      ...unresolved ? [`\uC218\uC5C5 ${unresolved}\uAC74\uC758 \uB2E8\uAC00\xB7\uCCAD\uAD6C \uAE30\uC900\uC744 \uD655\uC778\uD558\uC138\uC694.`] : [],
+      ...!checked ? ["\uC774\uB2EC \uC218\uB0A9\uB0B4\uC5ED \uD655\uC778\uC744 \uC644\uB8CC\uD558\uC138\uC694."] : []
+    ];
+    if (m === month)
+      return { opening, charges, paid, closing, unresolved, blockers: reasons };
+    opening = closing;
+    blockers = reasons;
+  }
+  return {
+    opening: null,
+    charges: 0,
+    paid: 0,
+    closing: null,
+    unresolved: 0,
+    blockers: blockers.length ? blockers : ["\uC870\uD68C \uBC94\uC704\uB97C \uD655\uC778\uD558\uC138\uC694."]
+  };
+}
+function cashTotals(payments) {
+  return payments.reduce(
+    (a, p) => {
+      switch (p.kind || "payment") {
+        case "payment":
+          a.receipts += p.amount;
+          break;
+        case "refund":
+          a.refunds += p.amount;
+          break;
+        case "bookCharge":
+          a.bookCharges += p.amount;
+          break;
+        case "bookPayment":
+          a.bookPayments += p.amount;
+          break;
+      }
+      return a;
+    },
+    { receipts: 0, refunds: 0, bookCharges: 0, bookPayments: 0 }
+  );
+}
+function paymentMonth(p) {
+  return p.accountingMonth || p.date.slice(0, 7);
 }
 function automaticCourseFees(rows, studentId, month) {
   const individualKey = (row) => {
@@ -1076,6 +1168,71 @@ function projectLessonPeriods(rows, studentId, periods, decisions, linkedStudent
 function projectMonthlyLessons(rows, studentId, month, period, decisions, linked = false) {
   return projectLessonPeriods(rows, studentId, { [month]: period }, decisions, linked ? [studentId] : []).lessons;
 }
+function studentDeskExceptions(desk, studentId) {
+  const records = [...desk.payments || [], ...desk.statuses || [], ...desk.contacts || []];
+  const names = new Set(records.filter((r) => r.studentId === studentId).map((r) => r.studentName));
+  return (desk.exceptions || []).filter((e) => (e.candidates || []).includes(studentId) || names.has(e.deskName));
+}
+function mergeDeskPayments(store, id, canonical, month, desk) {
+  if (studentDeskExceptions(desk, canonical).length)
+    return { store, state: "unlinked", statuses: [] };
+  const names = (desk.mappings || []).filter((m) => m.studentId === canonical).map((m) => m.deskName);
+  if (!names.length) return { store, state: "unlinked", statuses: [] };
+  const rows = desk.payments.filter((p) => names.includes(p.studentName));
+  const statuses = desk.statuses.filter(
+    (p) => names.includes(p.studentName)
+  );
+  if (rows.some((p) => p.blocked))
+    return { store, state: "blocked", statuses };
+  const manual = store.payments.some(
+    (p) => p.studentId === id && paymentMonth(p) === month && p.source !== "desk" && ["payment", "refund"].includes(p.kind || "payment")
+  );
+  const other = rows.some(
+    (r) => store.payments.some((p) => p.externalId === r.id && p.studentId !== id)
+  );
+  if (manual || other) return { store, state: "conflict", statuses };
+  const payments = rows.map((r) => ({
+    id: "desk-" + r.id,
+    externalId: r.id,
+    studentId: id,
+    date: r.date,
+    accountingMonth: month,
+    amount: r.amount,
+    kind: r.kind,
+    note: r.note,
+    paymentType: r.paymentType || "",
+    cardCompany: r.cardCompany || "",
+    approvalNo: r.approvalNo || "",
+    inputAt: r.inputAt || "",
+    enteredBy: r.enteredBy || "",
+    source: "desk"
+  }));
+  const previous = store.payments.filter(
+    (p) => p.studentId === id && paymentMonth(p) === month && p.source === "desk"
+  );
+  const changed2 = JSON.stringify(previous) !== JSON.stringify(payments);
+  return {
+    state: "loaded",
+    statuses,
+    store: {
+      ...store,
+      payments: [
+        ...store.payments.filter(
+          (p) => !(p.studentId === id && paymentMonth(p) === month && p.source === "desk")
+        ),
+        ...payments
+      ],
+      paymentChecks: changed2 ? store.paymentChecks.filter((k) => k !== id + "|" + month) : store.paymentChecks
+    }
+  };
+}
+function projectBalanceMonth(student, month, rows, period, decisions, desk) {
+  const lessons = projectMonthlyLessons(rows.map((l) => ({ ...l, studentId: student.id })), student.id, month, period, decisions, true);
+  const merged = mergeDeskPayments({ ...emptyStore(), students: [student], lessons }, student.id, student.id, month, desk);
+  if (merged.state !== "loaded") throw Error(`${month} \uC218\uB0A9 \uC5F0\uACB0\uC744 \uD655\uC778\uD558\uC138\uC694.`);
+  const ledger = monthLedger(merged.store, { ...student, originMonth: month, opening: 0 }, month);
+  return { month, charges: ledger.charges, paid: ledger.paid, unresolved: ledger.unresolved };
+}
 function lessonRateType(text) {
   const value = text.replace(/\s/g, "").replace(/：/g, ":");
   const ratios = [...new Set((text.replace(/：/g, ":").match(/\d+\s*:\s*\d+/g) || []).map((v) => v.replace(/\s/g, "")))];
@@ -1096,6 +1253,86 @@ function lessonClockMinutes2(value, allowEndOfDay = false) {
 function lessonTimeSpan2(start, end) {
   const a = lessonClockMinutes2(start), b = lessonClockMinutes2(end, true);
   return a !== null && b !== null && b > a ? b - a : null;
+}
+
+// contracts.js
+function validMonth(m) {
+  return typeof m === "string" && /^20\d{2}-(0[1-9]|1[0-2])$/.test(m);
+}
+function deskMonth(m) {
+  const v = String(m || "").replace(/s$/i, "");
+  return /^\d{2}-\d{2}$/.test(v) ? "20" + v : v;
+}
+function deskMonthVariants(m) {
+  if (!validMonth(m)) throw Error("\uC870\uD68C \uC6D4\uC744 \uD655\uC778\uD558\uC138\uC694.");
+  return [m, m + "s", m.slice(2), m.slice(2) + "s"];
+}
+function validIsoDate(value) {
+  const date = String(value || "").trim();
+  return /^20\d{2}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date;
+}
+function validImportTimestamp(value) {
+  const timestamp = String(value || "").trim();
+  return /^20\d{2}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/.test(timestamp) && validIsoDate(timestamp.slice(0, 10));
+}
+function isTrustedDeskPaymentLink(row, amount = Number(row?.amount)) {
+  const event = String(row?.importEventType || "").trim();
+  const cancelledAt = String(row?.importCancelledAt || "").trim();
+  if (row?.source !== "desk_portal_payment_link" || row?.entryKind !== "payment" || row?.countsAsPayment !== true || !validImportTimestamp(row?.importOriginalPaidAt)) return false;
+  if (event === "\uACB0\uC81C") return amount < 0 && !cancelledAt;
+  return event === "\uD658\uBD88" && amount > 0 && validImportTimestamp(cancelledAt);
+}
+function isDeskSettlementAdjustment(row) {
+  return row?.source === "desk_portal_adjustment" && row?.entryKind === "adjustment" && row?.countsAsPayment === false && row?.itemName === "\uC218\uAC15\uB8CC \uC815\uC815" && row?.paymentType === "\uC218\uAC15\uB8CC \uC815\uC815" && row?.approvalNo === "PORTAL-ADJ";
+}
+function isDeskLedgerPayment(row) {
+  return isDeskSettlementAdjustment(row) || row?.countsAsPayment !== false && row?.entryKind !== "adjustment" && row?.source !== "desk_portal_adjustment" && !(row?.paymentType === "\uC218\uAC15\uB8CC \uC815\uC815" && row?.approvalNo === "PORTAL-ADJ");
+}
+function deskPayment(id, row) {
+  const accountingMonth = deskMonth(
+    row.sourceDueMonth || row.sourceMonth || row.originMonth
+  );
+  if (!validMonth(accountingMonth))
+    return {
+      id,
+      studentName: String(row.studentName || ""),
+      studentId: String(row.studentId || ""),
+      amount: 0,
+      blocked: "\uC218\uB0A9 \uADC0\uC18D\uC6D4 \uD655\uC778 \uD544\uC694"
+    };
+  let paid = String(row.paidAt || "").trim().replace(/\./g, "/");
+  if (/^\d{1,2}\/\d{1,2}$/.test(paid)) {
+    const [m, d] = paid.split("/");
+    paid = `${accountingMonth.slice(0, 4)}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
+  } else if (/^\d{2}-\d{2}-\d{2}$/.test(paid)) paid = "20" + paid;
+  const amount = Number(row.amount);
+  const validDate = validIsoDate(paid);
+  const adjustment = isDeskSettlementAdjustment(row);
+  const manualRefund = row.source === "desk_portal" && row.entryKind === "payment" && row.countsAsPayment === true && row.itemName === "\uD658\uBD88\uAE08\uC561" && amount > 0;
+  const acceptedItem = manualRefund || row.itemName === "\uB0A9\uBD80\uAE08\uC561" || isTrustedDeskPaymentLink(row, amount) || adjustment;
+  const branch = String(row.business || "").trim().replace(/관$/, "");
+  const campus = ["\uBC18\uD3EC", "\uC138\uACE1", "\uC555\uAD6C\uC815", "\uB300\uCE58"].includes(branch) ? branch + "\uAD00" : "";
+  const linkLifecycleCandidate = row?.source === "desk_portal_payment_link";
+  const blocked = !validDate ? "\uC2E4\uC81C \uB0A9\uBD80\uC77C \uD655\uC778 \uD544\uC694" : !Number.isSafeInteger(amount) || !amount || Math.abs(amount) > 1e10 ? "\uB0A9\uBD80\uAE08\uC561 \uD655\uC778 \uD544\uC694" : !acceptedItem ? linkLifecycleCandidate ? "\uACB0\uC81C\uB9C1\uD06C \uACB0\uC81C\xB7\uD658\uBD88 \uAE30\uB85D \uD655\uC778 \uD544\uC694" : "\uC218\uB0A9 \uD56D\uBAA9 \uD655\uC778 \uD544\uC694" : !campus ? "\uC218\uB0A9 \uAD00 \uD655\uC778 \uD544\uC694" : null;
+  return {
+    id,
+    studentName: String(row.studentName || ""),
+    studentId: String(row.studentId || ""),
+    accountingMonth,
+    date: paid,
+    campus,
+    amount: Math.abs(amount),
+    kind: amount < 0 ? "payment" : "refund",
+    ...adjustment ? { adjustment: true } : {},
+    note: String(row.issueMemo || ""),
+    paymentType: String(row.paymentType || ""),
+    cardCompany: String(row.cardCompany || ""),
+    approvalNo: String(row.approvalNo || ""),
+    inputAt: String(row.inputAt || ""),
+    enteredBy: String(row.enteredBy || row.inputByName || row.createdByName || ""),
+    updatedAt: String(row.updatedAt || ""),
+    blocked
+  };
 }
 
 // portalChanges.js
@@ -1657,14 +1894,69 @@ function resolveDeskLinks(students, payments, statuses, manual = []) {
   }
   return { mappings, exceptions };
 }
+
+// feecalcDesk.js
+async function readMonthlyDesk(db, month, students) {
+  const variants = deskMonthVariants(month);
+  const [a, b, follow, contacts, mapped] = await Promise.all([
+    ...["sourceMonth", "sourceDueMonth"].map((field) => db.collection("tuitionPayments").where(field, "in", variants).limit(5001).get()),
+    db.collection("tuitionFollowups").where("monthName", "in", variants).limit(5001).get(),
+    db.collection("tuitionContactLogs").where("monthName", "in", variants).limit(5001).get(),
+    db.collection("intranetDeskStudentMappings").where("month", "==", month).limit(5001).get()
+  ]);
+  if ([a, b, follow, contacts, mapped].some((s) => s.size > 5e3)) throw Object.assign(Error("\uC6D4\uBCC4 \uC218\uB0A9 \uC870\uD68C \uD55C\uB3C4\uB97C \uCD08\uACFC\uD588\uC2B5\uB2C8\uB2E4."), { status: 413 });
+  const docs = new Map([...a.docs, ...b.docs].map((d) => [d.id, d]));
+  const payments = [...docs.values()].filter((d) => isDeskLedgerPayment(d.data())).map((d) => deskPayment(d.id, d.data())).filter((p) => p.accountingMonth === month || p.blocked);
+  const statuses = [...follow.docs, ...contacts.docs].map((d) => ({ studentId: d.data().studentId || "", studentName: d.data().studentName || "" }));
+  const links = resolveDeskLinks(students, payments, statuses, mapped.docs.map((d) => d.data()));
+  return { payments, statuses: [], ...links };
+}
+
+// balanceAnchor.js
+var BALANCE_START = "2026-09";
+function balanceHistoryStart(month, periods = {}) {
+  return Object.keys(periods).filter((m) => /^20\d{2}-(0[1-9]|1[0-2])$/.test(m) && m <= month && periods[m]?.opening?.amount != null).sort().at(-1) || BALANCE_START;
+}
+function resolveBalanceOpening(month, periods, loadedMonths, summaries) {
+  let opening = 0;
+  for (let m = balanceHistoryStart(month, periods); m <= month; ) {
+    const saved = periods[m]?.opening?.amount;
+    if (saved != null) opening = Number.isFinite(saved) ? saved : null;
+    if (m === month) break;
+    const row = summaries.find((s) => s.month === m);
+    const paid = periods[m]?.paid?.amount ?? row?.paid;
+    opening = opening === null || !loadedMonths.includes(m) || !row || row.unresolved || !Number.isFinite(row.charges) || !Number.isFinite(paid) ? null : Math.round((opening + row.charges - paid) * 100) / 100;
+    const [year, number] = m.split("-").map(Number);
+    m = number === 12 ? `${year + 1}-01` : `${year}-${String(number + 1).padStart(2, "0")}`;
+  }
+  return opening;
+}
+
+// balanceHistory.js
+function historyMonths(start, end) {
+  if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(start) || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(end) || start > end) throw Object.assign(Error("\uC774\uC6D4 \uC870\uD68C \uAE30\uAC04 \uC624\uB958"), { status: 400 });
+  const months = [];
+  for (let m = start; m < end; ) {
+    months.push(m);
+    const [y, n] = m.split("-").map(Number);
+    m = n === 12 ? `${y + 1}-01` : `${y}-${String(n + 1).padStart(2, "0")}`;
+  }
+  if (months.length > 240) throw Object.assign(Error("\uC774\uC6D4 \uC870\uD68C \uAE30\uAC04\uC740 240\uAC1C\uC6D4 \uC774\uB0B4\uB85C \uC120\uD0DD\uD558\uC138\uC694."), { status: 413 });
+  return months;
+}
 export {
+  balanceHistoryStart,
   billingModelVersion,
   discountPolicyFor,
   estimatedCharge,
+  historyMonths,
   inheritFees,
+  projectBalanceMonth,
   projectMonthlyLessons,
   readCarriedFees,
+  readMonthlyDesk,
   recoverIssueFees,
+  resolveBalanceOpening,
   resolveDeskLinks,
   reviewFeeInputs,
   savedBillingLessons
