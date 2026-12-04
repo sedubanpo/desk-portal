@@ -15,5 +15,15 @@
     const collected=Number(row.collectedAmount)||0;
     return {...info,owed:info.pending?null:Math.max(0,info.incurred-collected)};
   }
-  root.TuitionReconciliation={guideInput,figures};
+  // A settled balance can agree even when the underlying tuition differs.
+  // Do not turn a partial subtotal or an absent data source into an agreement.
+  function compare(row,info,kind) {
+    const due=kind==='outstanding';
+    const desk=Number(due?row.outstandingAmount:row.guideAmount)||0;
+    const source=due?info?.owed:info?.incurred;
+    if(info?.pending || info?.reason || !Number.isFinite(source))return {state:'unknown',desk,source,delta:null};
+    const delta=source-desk;
+    return {state:delta===0?'same':'different',desk,source,delta};
+  }
+  root.TuitionReconciliation={guideInput,figures,compare};
 })(globalThis);

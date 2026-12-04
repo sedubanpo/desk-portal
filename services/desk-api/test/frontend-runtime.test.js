@@ -89,6 +89,35 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
+test('student ledger consolidates confirmed amounts and keeps the desk edit action only on tuition', async () => {
+  const html=await readFile(frontendPath,'utf8');
+  const context=vm.createContext({
+    formatWon:n=>Number(n).toLocaleString('ko-KR')+'원',
+    formatStudentName:s=>s, escapeHtml:s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+  });
+  vm.runInContext(await readFile(new URL('../../../docs/tuition-reconciliation.js',import.meta.url),'utf8'),context);
+  for(const name of ['buildTuitionAmountCell','tuitionComparedCell_'])vm.runInContext(extractFunction(html,name),context);
+  const row={studentName:'표본',guideAmount:100000,outstandingAmount:0};
+  const render=(kind,f,readOnly=false)=>context.tuitionComparedCell_(row,kind,f,readOnly);
+  const same=render('guide',{incurred:100000,owed:0});
+  assert.equal((same.replace(/<[^>]*>/g,'').match(/100,000원/g)||[]).length,1);
+  assert.match(same,/data-comparison="same"/);assert.match(same,/data-tuition-amount-focus="guide"/);
+  assert.doesNotMatch(same,/tr-compare-line|tr-compare-delta/);
+  assert.doesNotMatch(render('guide',{incurred:100000,owed:0},true),/<button/);
+  const over=render('guide',{incurred:125000,owed:25000});
+  assert.match(over,/발생이 25,000원 많음/);assert.match(over,/125,000원/);
+  assert.match(render('guide',{incurred:75000,owed:0}),/안내가 25,000원 많음/);
+  const bothPaid=render('outstanding',{incurred:75000,owed:0});
+  assert.match(bothPaid,/data-comparison="same"/);assert.doesNotMatch(bothPaid,/tr-compare-line|<button|[+-]0원/);
+  assert.match(render('outstanding',{incurred:125000,owed:25000}),/발생 기준.*25,000원/);
+  const partial=render('guide',{incurred:100000,pending:2});
+  assert.match(partial,/발생 산정분/);assert.match(partial,/단가 미확정 2건/);assert.doesNotMatch(partial,/tr-compare-delta/);
+  for(const reason of ['조회 중','조회 실패','학생 연결 확인','수업 자료 없음']){
+    const missing=render('guide',{reason});assert.match(missing,/data-comparison="unknown"/);
+    assert.ok(missing.includes(reason));assert.doesNotMatch(missing,/tr-compare-delta/);
+  }
+});
+
 async function nextTurn() {
   await Promise.resolve();
   await Promise.resolve();

@@ -17766,7 +17766,7 @@
   <link rel="stylesheet" href="./login.css">
   <link rel="stylesheet" href="./supplies-assets.css?v=20261202-ledger">
 <link rel="stylesheet" href="./tuition-import.css?v=20260915-payments">
-<link rel="stylesheet" href="./tuition-redesign.css?v=20261204-accrual">
+<link rel="stylesheet" href="./tuition-redesign.css?v=20261204-compare">
 <link rel="stylesheet" href="./tuition-groups.css?v=20261110-difficulty">
 <link rel="stylesheet" href="./mini-office.css?v=20261202-journal-tools">
 <link rel="stylesheet" href="./student-rewards.css?v=20261013">
@@ -18354,22 +18354,27 @@
             <header class="table-head">
               <div>
                 <h2 class="table-title">학생별 수납 현황</h2>
-                <div class="desk-muted">안내한 수강료와 인트라넷 수업에서 발생한 금액을 비교합니다. 각 기준 금액에서 이 달의 순수납액을 빼서 미납액을 표시합니다.</div>
+                <div class="desk-muted" id="tuitionComparisonHelp">데스크 안내액과 인트라넷 발생액이 같으면 한 번만 표시합니다. 차이가 있는 학생은 ‘수강료 차이’에서 모아 볼 수 있습니다.</div>
               </div>
               <div class="meta-bar">
                 <button class="tuition-hidden-toggle-btn" id="tuitionHiddenStudentsBtn" type="button" title="숨긴 학생 표시" aria-pressed="false" hidden><i data-lucide="eye" aria-hidden="true"></i><span>숨김 0명</span></button>
                 <span class="pill" id="tuitionRowsPill">0 rows</span>
               </div>
             </header>
-            <p class="tr-accrual-note" id="tuitionAccrualNote" role="status"></p>
+            <div class="tr-ledger-context">
+              <p class="tr-accrual-note" id="tuitionAccrualNote" role="status"></p>
+              <details class="tr-basis"><summary>계산 기준</summary>
+                <p>발생액은 선택한 달의 수업 중 오늘 날짜까지의 수업료입니다. 미납액은 안내액 또는 발생액에서 당월 순수납액을 빼고 남은 금액입니다. 예정 수업과 전월 이월금은 발생 기준 미납에서 제외합니다. 예정 수업료는 학생 이름을 눌러 확인할 수 있습니다.</p>
+              </details>
+            </div>
             <div class="tuition-table-wrap">
-              <table class="tuition-table">
+              <table class="tuition-table" aria-label="학생별 수납 현황" aria-describedby="tuitionComparisonHelp tuitionAccrualNote">
                 <thead>
                   <tr>
-                    <th>학생</th><th>학교 / 학년</th>
-                    <th data-money-column="charge">안내금액 / 발생액</th>
-                    <th data-money-column="paid">순수납액</th>
-                    <th data-money-column="due">안내 기준 / 발생 기준 미납</th>
+                    <th scope="col"><span class="tr-student-heading">학생</span><span class="tr-page-select-label">전체 선택</span></th><th scope="col">학교 / 학년</th>
+                    <th scope="col" data-money-column="charge">수강료</th>
+                    <th scope="col" data-money-column="paid">순수납액</th>
+                    <th scope="col" data-money-column="due">미납액</th>
                     <th>안내·수납 상태</th>
                     <th class="tuition-col-contact-head">마지막 연락</th>
                     <th>연락횟수</th>
@@ -40548,9 +40553,9 @@
         return '<tr class="' + rowClass + '">' +
           '<td>' + buildTuitionStudentCell(row, carryInfo) + '</td>' +
           '<td class="tuition-school-cell">' + StudentGenderIcons.school(row.school || '학교 미입력', row.grade || '') + '</td>' +
-          '<td>' + tuitionComparedCell_(row, "guide", figures) + '</td>' +
-          '<td>' + buildTuitionAmountCell(row, "collected", row.collectedAmount || 0) + '</td>' +
-          '<td>' + tuitionComparedCell_(row, "outstanding", figures) + '</td>' +
+          '<td data-ledger-label="수강료">' + tuitionComparedCell_(row, "guide", figures) + '</td>' +
+          '<td data-ledger-label="순수납액">' + buildTuitionAmountCell(row, "collected", row.collectedAmount || 0) + '</td>' +
+          '<td data-ledger-label="미납액">' + tuitionComparedCell_(row, "outstanding", figures) + '</td>' +
           '<td>' + buildTuitionStatusControl(row) + '</td>' +
           '<td class="tuition-col-contact">' +
             '<div class="tuition-contact-last"><i data-lucide="' + getTuitionContactChannelIcon_(row.contactChannel) + '"></i><span>' + escapeHtml(formatContactDateText_(row.lastContactAt)) + '</span>' + buildTuitionContactChannelTag_(row.contactChannel) + '</div>' +
@@ -40558,7 +40563,7 @@
               ? ('<div class="tuition-contact-memo">' + escapeHtml(row.lastContactMemo) + '</div>')
               : '<div class="tuition-contact-memo muted">메모 없음</div>') +
           '</td>' +
-          '<td><span class="tuition-contact-count">' + Math.max(0,toNumber(row.contactCount,0)) + '회</span></td>' +
+          '<td><span class="tuition-contact-count"><span class="tr-mobile-count-label">연락 </span>' + Math.max(0,toNumber(row.contactCount,0)) + '회</span></td>' +
           '<td><div class="tuition-contact-actions"><button class="act-btn" data-guide-student="' + escapeHtml(row.studentName) + '">안내 연락</button><button class="act-btn" data-contact-student="' + escapeHtml(row.studentName) + '">기록 보기</button></div></td>' +
           '<td><div class="tuition-contact-actions"><button class="act-btn" data-pay-student="' + escapeHtml(row.studentName) + '"><i data-lucide="circle-plus"></i>수납 입력</button><button type="button" class="act-btn" data-refund-student="' + escapeHtml(row.studentName) + '">환불</button></div></td>' +
         '</tr>';
@@ -41065,29 +41070,40 @@
       }).catch(function() { entry.status = "error"; }).finally(function() {
         if (state.tuition.accruals !== entry || state.tuition.selectedMonth !== month) return;
         note.textContent = entry.status === "ready"
-          ? entry.through + " 기준 · 발생액은 선택한 달의 오늘까지 수업료입니다. 이후 수업과 전월 이월금은 발생 기준 미납에서 제외됩니다."
+          ? "인트라넷 수업료 · " + entry.through + " 기준"
           : "인트라넷 발생액을 불러오지 못했습니다. 안내·수납 기록은 계속 확인할 수 있습니다. ";
         if (entry.status === "error") {
           var retry = document.createElement("button"); retry.type = "button"; retry.className = "act-btn"; retry.textContent = "발생액 다시 조회";
           retry.onclick = function() { state.tuition.accruals = null; state.tuition.refreshAccruals = true; loadTuitionAccruals_(); renderTuitionStudentRows(); };
           note.appendChild(retry);
         }
+        if (window.TuitionRedesign) TuitionRedesign.refreshReceiptAmounts();
         applyTuitionLocalFilters_();
       });
     }
     function tuitionAccrualFigures_(row) {
       return TuitionReconciliation.figures(row, state.tuition.accruals, state.tuition.selectedMonth);
     }
-    function tuitionComparedCell_(row, kind, figures) {
+    function tuitionComparedCell_(row, kind, figures, readOnly) {
       var due = kind === "outstanding";
-      var value = due ? figures.owed : figures.incurred;
-      var detail = figures.reason || (due && figures.pending ? "단가 확인 중" : formatWon(value));
-      var pending = !due && !figures.reason && figures.pending ? '<small>산정분 · 미확정 ' + figures.pending + '건</small>' : '';
-      var gap = !due && !figures.pending && figures.incurred > (Number(row.guideAmount)||0) ? '<small>미안내 차액 '+formatWon(figures.incurred-(Number(row.guideAmount)||0))+'</small>' : '';
-      var future = !due && figures.scheduledCount ? '<small>예정 ' + formatWon(figures.scheduled) + (figures.scheduledPending ? ' · 미확정 '+figures.scheduledPending+'건' : '') + '</small>' : '';
-      return '<div class="tr-money-pair"><div><small>안내'+(due?" 기준":"")+'</small>' +
-        buildTuitionAmountCell(row, kind, due ? row.outstandingAmount : row.guideAmount) +
-        '</div><div class="tr-incurred'+(due && figures.owed>0?' tr-incurred-due':'')+'"><small>발생'+(due?" 기준":"")+'</small><span>'+escapeHtml(detail)+'</span></div>'+pending+gap+future+'</div>';
+      var comparison = TuitionReconciliation.compare(row, figures, kind);
+      var same = comparison.state === "same", different = comparison.state === "different";
+      var deskLabel = due ? "안내 기준" : "안내", sourceLabel = due ? "발생 기준" : "발생";
+      var sharedLabel = due ? "안내·발생 기준 미납액" : "안내·발생 수강료";
+      var deskAmount = buildTuitionAmountCell(row, kind, comparison.desk, same ? sharedLabel : deskLabel + (due ? " 미납액" : " 수강료"), readOnly);
+      var body = deskAmount;
+      if (!same) {
+        var partial = !due && !figures.reason && figures.pending && Number.isFinite(comparison.source);
+        var source = different || partial ? formatWon(comparison.source) : figures.reason || "단가 확인 중";
+        body = '<div class="tr-compare-line"><span class="tr-compare-label" aria-hidden="true">' + deskLabel + '</span>' + deskAmount + '</div>' +
+          '<div class="tr-compare-line"><span class="tr-compare-label">' + (partial ? "발생 산정분" : sourceLabel) +
+          '</span><span class="tr-compare-source">' + escapeHtml(source) + '</span></div>';
+        if (different && !due) body += '<span class="tr-compare-delta">' + (comparison.delta > 0 ? "발생이 " : "안내가 ") +
+          formatWon(Math.abs(comparison.delta)) + ' 많음</span>';
+        if (partial) body += '<small class="tr-compare-note">단가 미확정 ' + Number(figures.pending) + '건</small>';
+      }
+      return '<div class="tr-compare" data-comparison="' + comparison.state + '"' +
+        (different ? ' data-higher="' + (comparison.delta > 0 ? 'source' : 'desk') + '"' : '') + '>' + body + '</div>';
     }
     function loadTuitionDifficulty_() {
       var month = state.tuition.selectedMonth;
@@ -41161,20 +41177,16 @@
       return raw;
     }
 
-    function buildTuitionAmountCell(row, kind, amount) {
-      var keyText = "금액";
-      if (kind === "guide") keyText = "안내";
-      else if (kind === "collected") keyText = "수납";
-      else if (kind === "outstanding") keyText = "미납";
-      var editable = kind === "guide" || kind === "collected";
+    function buildTuitionAmountCell(row, kind, amount, label, readOnly) {
+      var keyText = kind === "guide" ? "안내" : kind === "collected" ? "수납" : "미납";
+      var editable = !readOnly && (kind === "guide" || kind === "collected");
       var studentName = escapeHtml(formatStudentName(row && row.studentName));
-      var inner =
-        '<span class="tuition-amount-copy">' +
-          '<span class="k">' + keyText + '</span>' +
-          '<span class="v">' + (kind === 'collected' && amount >= 0 ? '-' : '+') + formatWon(Math.abs(amount || 0)) + '</span>' +
-        '</span>';
-      if (!editable) return '<div class="tuition-amount-cell ' + kind + '">' + inner + '</div>';
-      return '<button type="button" class="tuition-amount-cell ' + kind + ' is-editable" data-tuition-amount-edit="' + studentName + '" data-tuition-amount-focus="' + kind + '" title="' + keyText + ' 금액 수정">' +
+      var display = kind === "collected" && amount ? (amount > 0 ? "−" : "+") + formatWon(Math.abs(amount)) : formatWon(amount);
+      var classes = 'tuition-amount-cell ' + kind + (amount ? '' : ' is-zero');
+      var inner = '<span class="tuition-amount-copy"><span class="tr-ledger-sr">' + escapeHtml(label || keyText) + ' </span><span class="v">' + display + '</span></span>';
+      if (!editable) return '<span class="' + classes + '">' + inner + '</span>';
+      return '<button type="button" class="' + classes + ' is-editable" data-tuition-amount-edit="' + studentName + '" data-tuition-amount-focus="' + kind +
+        '" aria-label="' + escapeHtml(label || keyText) + ' ' + display + ', ' + keyText + ' 금액 수정" title="' + keyText + ' 금액 수정">' +
         inner + '<i data-lucide="pencil" aria-hidden="true"></i></button>';
     }
 
@@ -46782,9 +46794,9 @@ window.SeduHubAdapter={
   </script>
 <script src="./payment-link-parser.js?v=20261121-due-month"></script>
 <script src="./payment-link-upload.js?v=20261121-due-month"></script>
-<script src="./tuition-reconciliation.js?v=20261204-accrual"></script>
+<script src="./tuition-reconciliation.js?v=20261204-compare"></script>
 <script src="./tuition-blacklist.js?v=20261121-contact"></script>
-<script src="./tuition-redesign.js?v=20261204-accrual"></script>
+<script src="./tuition-redesign.js?v=20261204-compare"></script>
 <link rel="stylesheet" href="./tuition-sales.css?v=20261104-3">
 <script src="./tuition-sales.js?v=20261104-3"></script>
 <script src="./tuition-groups.js?v=20261104-grade"></script>

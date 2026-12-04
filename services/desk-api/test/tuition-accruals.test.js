@@ -41,6 +41,19 @@ test('incurred dues remain visible when notified dues are zero; incomplete or st
   assert.equal(ui.figures(row,{month:'2026-10'},m).reason,'조회 중');
   assert.equal(ui.figures(row,{month:m,status:'error'},m).reason,'조회 실패');
 });
+test('charge and outstanding agreement are independent and signed in both directions',()=>{
+  const row={guideAmount:100000,outstandingAmount:0};
+  const summary={incurred:125000,owed:0,scheduled:40000,scheduledPending:1};
+  assert.equal(ui.compare(row,summary,'guide').delta,25000);
+  assert.equal(ui.compare(row,summary,'outstanding').state,'same');
+  assert.equal(ui.compare(row,{incurred:75000,owed:0},'guide').delta,-25000);
+  assert.equal(ui.compare(row,{incurred:100000,owed:0},'guide').state,'same');
+  assert.equal(ui.compare({guideAmount:0},{incurred:0},'guide').state,'same');
+  assert.equal(ui.compare(row,{incurred:100000,owed:1200},'outstanding').delta,1200);
+  for(const info of [undefined,{reason:'조회 실패'},{reason:'수업 자료 없음',incurred:0},{incurred:100000,owed:0,pending:2},{}]){
+    for(const kind of ['guide','outstanding'])assert.equal(ui.compare(row,info,kind).state,'unknown');
+  }
+});
 test('malformed month cannot trigger any source read',async()=>{
   assert.equal((await createAccrualReader({})({monthName:'bad'})).success,false);
 });
