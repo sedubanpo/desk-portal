@@ -40809,7 +40809,7 @@
         .then(function(res) {
           if (!isCurrentHistoryRequest()) return;
           if (!res || !res.success) throw new Error(res && res.message ? res.message : "학생 이력 조회 실패");
-          renderTuitionStudentHistory_(targetName, res.rows || [], res.overview || {}, res.contacts || [], res.contactsTruncated);
+          renderTuitionStudentHistory_(targetName, res.rows || [], res.overview || {}, res.contacts || [], res.contactsTruncated, res.statusChanges || [], res.statusChangesTruncated);
         })
         .catch(function(err) {
           if (!isCurrentHistoryRequest()) return;
@@ -40945,7 +40945,7 @@
         '<article class="tuition-history-kpi"><div class="k">최다 안내</div><div class="v">' + toNumber(stats.maxContacts, 0) + '회</div><div class="sub">한 달 기준 최고 안내 횟수</div></article>' +
       '</section>';
       var cardsHtml = list.map(function(row) {
-        var status = row.paid ? "납부완료" : (row.unpaidStatus || "안내이전");
+        var status = row.unpaidStatus || (row.paid ? "납부완료" : "안내이전");
         var paidDates = (row.paidDates || []).length ? row.paidDates.join(", ") : "-";
         var routes = (row.paymentRoutes || []).length ? row.paymentRoutes.join(", ") : "-";
         var contactCount = Math.max(0, toNumber(row.contactCount, 0));
@@ -46699,7 +46699,7 @@ window.SeduHubAdapter={
 <script src="./payment-link-parser.js?v=20261121-due-month"></script>
 <script src="./payment-link-upload.js?v=20261121-due-month"></script>
 <script src="./tuition-blacklist.js?v=20261121-contact"></script>
-<script src="./tuition-redesign.js?v=20261202-menu-ux"></script>
+<script src="./tuition-redesign.js?v=20261204-status-history"></script>
 <link rel="stylesheet" href="./tuition-sales.css?v=20261104-3">
 <script src="./tuition-sales.js?v=20261104-3"></script>
 <script src="./tuition-groups.js?v=20261104-grade"></script>

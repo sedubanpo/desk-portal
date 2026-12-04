@@ -261,7 +261,7 @@
   var drawer=document.getElementById('tuitionStudentHistoryModal');drawer.classList.add('tr-drawer');
   var drawerBox=$('.tuition-wide-modal',drawer);drawerBox.setAttribute('role','dialog');drawerBox.setAttribute('aria-modal','true');drawerBox.setAttribute('aria-label','학생 상세 정보');
   var drawerTabs=$('.tuition-history-tabs',drawer);
-  drawerTabs.insertAdjacentHTML('afterbegin',button('수납 현황','class="tuition-history-tab" data-tr-tab="receipts" role="tab"')+button('연락 기록','class="tuition-history-tab" data-tr-tab="contacts" role="tab"'));
+  drawerTabs.insertAdjacentHTML('afterbegin',button('수납 현황','class="tuition-history-tab" data-tr-tab="receipts" role="tab"')+button('상태·연락 기록','class="tuition-history-tab" data-tr-tab="contacts" role="tab"'));
   drawerTabs.insertAdjacentHTML('beforeend','<button type="button" class="tuition-history-tab" disabled title="수업 데이터 연결 준비 중">수업 내역 · 준비 중</button>');
   var receiptPanel=document.createElement('div');receiptPanel.id='tuitionDrawerReceipts';receiptPanel.setAttribute('role','tabpanel');drawerTabs.after(receiptPanel);
   var contactPanel=document.createElement('div');contactPanel.id='tuitionDrawerContacts';contactPanel.setAttribute('role','tabpanel');receiptPanel.after(contactPanel);
@@ -282,13 +282,26 @@
     $('[data-drawer-pay]',receiptPanel).onclick=function(){drawer.style.display='none';openTuitionPaymentModal(name);};
     receiptPanel.querySelectorAll('[data-receipt-key]').forEach(function(b){b.onclick=function(){drawer.style.display='none';openTuitionPaymentEditModal_(b.dataset.receiptKey);};});
   }
-  function renderContacts(name,contacts,truncated){contactPanel.innerHTML='<div class="tr-section-heading"><strong>안내/연락 기록</strong>'+button('+ 새 기록','data-new-contact')+'</div>'+(truncated?'<p>최대 5,000건을 표시합니다.</p>':'')+
+  function renderStatusChanges(changes, truncated) {
+    var month = state.tuition.selectedMonth;
+    var entries = changes.filter(function(change) { return change.monthName === month; });
+    var heading = '<div class="tr-section-heading"><strong>'+esc(formatTuitionMonthLabel_(month))+' 상태 변경 이력</strong></div>';
+    var warning = truncated ? '<p>조회 한도에 도달해 일부 변경 기록이 누락될 수 있습니다.</p>' : '';
+    var items = entries.map(function(change) {
+      var at = new Date(change.changedAt);
+      var date = Number.isNaN(at.getTime()) ? '시각 미기록' : at.toLocaleString('ko-KR', {timeZone:'Asia/Seoul'});
+      return '<article class="tr-contact-entry"><time>'+esc(date)+'</time><span>'+esc(change.actorName || '입력자 미기록')+'</span>'+
+        '<p>'+esc(change.previousStatus || '이전 상태 미기록')+' → <strong>'+esc(change.nextStatus)+'</strong></p></article>';
+    }).join('');
+    return heading + warning + (items || '<p class="tr-empty">조회된 상태 변경 기록이 없습니다.</p>');
+  }
+  function renderContacts(name,contacts,truncated,changes,changesTruncated){contactPanel.innerHTML=renderStatusChanges(changes,changesTruncated)+'<div class="tr-section-heading"><strong>안내/연락 기록</strong>'+button('+ 새 기록','data-new-contact')+'</div>'+(truncated?'<p>최대 5,000건을 표시합니다.</p>':'')+
     (contacts.length?contacts.map(function(c){return '<article class="tr-contact-entry"><time>'+esc(c.contactAt?new Date(c.contactAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'-')+'</time><span class="tr-channel">'+esc(c.contactChannel||'기록')+'</span><p>'+esc(c.memo||'메모 없음')+'</p><small><span class="tr-actor" aria-hidden="true">'+esc((c.actorName||'?').slice(0,1))+'</span>'+esc(c.actorName||'입력자 미기록')+' · '+esc((c.monthName||'').replace(/s$/,''))+'</small></article>';}).join(''):'<p class="tr-empty">저장된 연락 기록이 없습니다.</p>');
     $('[data-new-contact]',contactPanel).onclick=function(){drawer.style.display='none';openTuitionContactModal(name);};
   }
   var baseRenderHistory=renderTuitionStudentHistory_;
-  renderTuitionStudentHistory_=function(name,rows,overview,contacts,truncated){baseRenderHistory(name,rows,overview);headerStudent(name);renderContacts(name,contacts||[],truncated);};
-  function openStudent(name,tab){openTuitionStudentHistoryModal_(name);headerStudent(name);renderReceipts(name);contactPanel.innerHTML='<p class="tr-empty" role="status">연락 기록을 불러오는 중입니다.</p>';setTuitionStudentHistoryTab_(tab||'receipts');}
+  renderTuitionStudentHistory_=function(name,rows,overview,contacts,truncated,changes,changesTruncated){baseRenderHistory(name,rows,overview);headerStudent(name);renderContacts(name,contacts||[],truncated,changes||[],changesTruncated);};
+  function openStudent(name,tab){openTuitionStudentHistoryModal_(name);headerStudent(name);renderReceipts(name);contactPanel.innerHTML='<p class="tr-empty" role="status">상태·연락 기록을 불러오는 중입니다.</p>';setTuitionStudentHistoryTab_(tab||'receipts');}
   // Compact contact composer retains its optional assistant.
   var assistant=document.querySelector('#tuitionContactModal .tuition-assistant');
   var assistDetails=document.createElement('details');assistDetails.className='tr-assistant-details';assistDetails.open=true;assistDetails.innerHTML='<summary>학부모 응대 도우미</summary>';assistant.before(assistDetails);assistDetails.appendChild(assistant);

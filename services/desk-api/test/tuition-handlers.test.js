@@ -836,6 +836,24 @@ test('student history returns only that students contact events with trusted sav
   const result=await createTuitionHandlers({store}).getTuitionStudentMonthlyHistory({studentName:'가학생'});
   assert.equal(result.success,true);assert.equal(result.contacts.length,2);assert.equal(result.contacts[0].actorName,'담당자');assert.equal(result.contacts[1].memo,'첫 기록');assert.equal(result.contactsTruncated,false);
 });
+test('student history exposes recorded status transitions with their original actor, month and time', async () => {
+  const seed = tuitionSeed();
+  const store = memoryStore(seed.documents);
+  const changedAt = '2026-07-04T11:13:29.665Z';
+  const handlers = createTuitionHandlers({store, now: () => new Date(changedAt)});
+  const save = (student, id) => handlers.saveTuitionStatusOnly({
+    studentName: student, monthName: seed.month, unpaidStatus: '이월금', clientRequestId: id
+  }, {uid:'staff-1', name:'담당자'});
+  for (const [name,id] of [['테스트학생','first'],['테스트학생','repeat'],['다른학생','other']]) {
+    assert.equal((await save(name,id)).success,true);
+  }
+  const result = await handlers.getTuitionStudentMonthlyHistory({studentName:'테스트학생'});
+  assert.deepEqual(result.statusChanges, [{monthName:seed.month, previousStatus:'안내이전',
+    nextStatus:'이월금', changedAt, actorName:'담당자'}]);
+  assert.equal(result.statusChangesTruncated,false);
+  assert.equal(result.contacts.length,0);
+});
+
 test('identity links require administrator, reject aliases and retain audit without changing student or ledger',async()=>{
  const store=memoryStore({'students/real':{name:'정승현',gender:'male'},'students/alias':{isAlias:true}});
  const h=createTuitionHandlers({store});
