@@ -56,7 +56,7 @@ const MONTH_LIMIT = 1500;
 const DAILY_LIMIT = 500;
 
 export const TUITION_READ_METHODS = new Set([
-  'getTuitionDifficulty', 'getTuitionIdentityLinks', 'getTuitionBootstrapData', 'getTuitionMonthSummary', 'getTuitionStudentMonthlyHistory',
+  'getTuitionAccruals', 'getTuitionDifficulty', 'getTuitionIdentityLinks', 'getTuitionBootstrapData', 'getTuitionMonthSummary', 'getTuitionStudentMonthlyHistory',
   'getTuitionStudentMemoNotes', 'getTuitionGuideDashboard', 'getTuitionMonthlySalesOverview', 'getTuitionTeacherSales',
   'getTuitionInactiveStudentCandidates', 'getTuitionPaymentHistory', 'getTuitionPaymentLinkHistory', 'previewTuitionPaymentLink'
 ]);
@@ -358,7 +358,8 @@ export function createTuitionHandlers({ store, now = () => new Date(), timeZone 
         .sort((a, b) => b.changedAt.localeCompare(a.changedAt));
       const contacts = logs.map(log => ({ monthName: monthName(log.monthName), contactAt: text(log.contactAt),
         contactChannel: contactChannel(log.contactChannel), memo: text(log.memo, 2000), actorName: text(log.actorName),
-        guideAmount: number(log.guideAmount) })).sort((a,b) => b.contactAt.localeCompare(a.contactAt));
+        guideAmount: number(log.guideAmount),
+        ...(log.guideAmountMode === 'add' ? { guideAmountMode: 'add', addedGuideAmount: number(log.addedGuideAmount), previousGuideAmount: number(log.previousGuideAmount) } : {}) })).sort((a,b) => b.contactAt.localeCompare(a.contactAt));
       return { success: true, studentName: student, overview, rows, contacts, contactsTruncated: logs.length === 5000, statusChanges, statusChangesTruncated: changes.length === 5000, reportIndex: reportSource(snapshots) };
     },
 
@@ -689,13 +690,22 @@ async function saveFollowupMutation({ store, payload, identity, nowIso, incremen
   const keys = followupMutationKeys(month, student, requestId, incrementContact);
   return store.transaction(Object.values(keys), documents => {
     const duplicateDocument = incrementContact ? documents[keys.contactLog] : documents[keys.statusHistory];
-    if (duplicateDocument) return { result: { success: true, duplicate: true, status: duplicateDocument.nextStatus || duplicateDocument.unpaidStatus, contactAt: duplicateDocument.contactAt, contactCount: duplicateDocument.contactCount } };
-    const current = followup(documents[keys.followup]) || {
-      monthName: month, studentName: student, guideAmount: 0, unpaidStatus: '안내이전',
-      lastContactAt: '', lastContactMemo: '', contactChannel: '', contactCount: 0, lastUpdatedAt: ''
-    };
+    if (duplicateDocument) return { result: { success: true, duplicate: true, status: duplicateDocument.nextStatus || duplicateDocument.unpaidStatus, contactAt: duplicateDocument.contactAt, contactCount: duplicateDocument.contactCount, guideAmount: duplicateDocument.guideAmount } };
+    const indexed = documents[keys.followupIndex]?.rows?.find(row => studentName(row.studentName) === student);
+    const snapshotRow = documents[keys.snapshot]?.rows?.find(row => studentName(row.studentName) === student);
+    const current = followup(documents[keys.followup]) || followup({ ...(indexed || snapshotRow), monthName: month, studentName: student });
     const timestamp = nowIso();
-    const guideAmount = Math.max(0, Math.round(number(payload.guideAmount || current.guideAmount)));
+    const mode = payload.guideAmountMode ?? 'total';
+    if (incrementContact && !['total','add'].includes(mode)) return { result: failure('안내 금액 입력 방식을 확인해 주세요.') };
+    const additive = incrementContact && mode === 'add';
+    // Apply deltas to the authoritative value inside the same transaction as its audit entry.
+    // Older status-only clients echo the displayed total; a status change must not overwrite a concurrent addition.
+    const raw = additive ? payload.addedGuideAmount : payload.guideAmount;
+    const provided = raw !== null && raw !== undefined && raw !== '';
+    const validAmount = (typeof raw === 'number' || (typeof raw === 'string' && /^\d+$/.test(raw))) && Number.isSafeInteger(Number(raw)) && Number(raw) >= (additive ? 1 : 0);
+    if (incrementContact && (additive || provided) && !validAmount) return { result: failure('안내 금액을 원 단위 정수로 확인해 주세요.') };
+    const guideAmount = additive ? current.guideAmount + Number(raw) : incrementContact && provided ? Number(raw) : current.guideAmount;
+    if (!Number.isSafeInteger(guideAmount)) return { result: failure('안내 금액 합계가 입력 범위를 넘었습니다.') };
     const status = unpaidStatus(payload.unpaidStatus);
     const next = {
       ...current,
@@ -720,12 +730,14 @@ async function saveFollowupMutation({ store, payload, identity, nowIso, incremen
       [keys.guideHistory]: {
         monthName: month, studentName: student, previousGuideAmount: current.guideAmount,
         nextGuideAmount: guideAmount, unpaidStatus: status, changedAt: timestamp,
+        ...(additive ? {guideAmountMode: mode, addedGuideAmount: Number(raw)} : {}),
         requestId, reason: text(payload.reason, 300), actorUid: text(identity.uid), actorName: text(identity.name)
       }
     };
     if (incrementContact) {
       writes[keys.contactLog] = {
         monthName: month, studentName: student, guideAmount, unpaidStatus: status,
+        guideAmountMode: mode, previousGuideAmount: current.guideAmount, ...(additive ? {addedGuideAmount: Number(raw)} : {}),
         memo: next.lastContactMemo, contactChannel: next.contactChannel, contactAt: timestamp, contactCount: next.contactCount,
         requestId, actorUid: text(identity.uid), actorName: text(identity.name), source: 'desk_portal'
       };
@@ -743,7 +755,7 @@ async function saveFollowupMutation({ store, payload, identity, nowIso, incremen
       writes,
       deletes: [keys.guideReport, keys.studentReport],
       result: incrementContact
-        ? { success: true, contactAt: timestamp, contactCount: next.contactCount, sheetMirrorWarning: '', snapshotWarning: snapshot ? '' : '월별 요약 스냅샷이 없어 원장만 갱신되었습니다.' }
+        ? { success: true, guideAmount, contactAt: timestamp, contactCount: next.contactCount, sheetMirrorWarning: '', snapshotWarning: snapshot ? '' : '월별 요약 스냅샷이 없어 원장만 갱신되었습니다.' }
         : { success: true, status, hiddenFromTuition: Boolean(next.hiddenFromTuition), sheetMirrorWarning: '', snapshotWarning: snapshot ? '' : '월별 요약 스냅샷이 없어 원장만 갱신되었습니다.' }
     };
   });
@@ -1352,7 +1364,7 @@ function isInactiveStudent(document) {
   return document?.active === false || document?.isActive === false;
 }
 
-function isActiveStudent(document) {
+export function isActiveStudent(document) {
   if (isInactiveStudent(document)) return false;
   const status = text(document?.status || document?.registrationStatus || document?.enrollmentStatus).toUpperCase();
   return document?.active === true

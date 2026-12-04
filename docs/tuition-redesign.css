@@ -394,3 +394,21 @@ th[aria-sort="descending"] .tr-amount-sort::after { content:'↓'; color:current
     box-shadow:none;
   }
 }
+
+/* Keep the same column positions for contact actions and saved visibility preferences. */
+body #moduleTuition .tr-accrual-note {margin:4px 12px 9px;color:#475d64;font-size:12px;line-height:1.5;}
+body #moduleTuition th[data-money-column] .tr-amount-sort {display:block;margin-inline-start:auto;white-space:nowrap;line-height:1.5;}
+th[aria-sort] .tr-amount-sort:not([aria-pressed="true"])::after {content:'↕';color:#607268;}
+body #moduleTuition .tr-money-pair {display:grid;gap:2px;min-width:116px;font-variant-numeric:tabular-nums;text-align:right;}
+body #moduleTuition .tr-money-pair>div {display:flex;align-items:baseline;justify-content:space-between;gap:8px;}
+body #moduleTuition .tr-money-pair small {font-size:11px;line-height:1.4;color:#536973;font-weight:500;white-space:nowrap;}
+body #moduleTuition .tr-money-pair .tuition-amount-cell {min-height:22px;padding-block:0;}
+body #moduleTuition .tr-money-pair .tuition-amount-cell .k {display:none;}
+body #moduleTuition .tr-incurred span {font-size:13px;font-weight:650;color:var(--tr-ink);white-space:nowrap;}
+body #moduleTuition .tr-incurred-due span {color:#98420c;}
+#tuitionContactModal .tr-guide-mode {border:0;padding:0;margin:0 0 6px;display:flex;gap:12px;flex-wrap:wrap;}
+#tuitionContactModal .tr-guide-mode legend {font-size:13px;font-weight:700;margin-bottom:6px;}
+#tuitionContactModal .tr-guide-mode label {display:inline-flex;align-items:center;gap:5px;cursor:pointer;}
+#tuitionContactModal .tr-guide-mode input {margin:0;accent-color:#27654f;}
+#tuitionContactModal .tr-guide-preview {display:block;background:#f0f6f2;color:#214e38;padding:7px 10px;border-radius:6px;font-variant-numeric:tabular-nums;}
+.tr-contact-amount {font-variant-numeric:tabular-nums;}

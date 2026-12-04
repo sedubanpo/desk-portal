@@ -981,3 +981,36 @@ test('closing groups match paid month across due dates, methods, refunds and gra
   assert.equal(breakdown.undated,1);
   assert.equal(monthlyStats.find(m=>m.monthName==='26-08').paidTotal,5700);
 });
+
+test('additive contact uses the stored monthly guide and replays each delta once', async () => {
+  const seed=tuitionSeed(),store=memoryStore(seed.documents),api=createTuitionHandlers({store});
+  const base={monthName:seed.month,studentName:'김재희',unpaidStatus:'안내완료',guideAmountMode:'add'};
+  async function add(id,value) {return api.saveTuitionFollowup({...base,addedGuideAmount:value,clientRequestId:id},{uid:'staff',name:'담당'});}
+  assert.equal((await add('add1',25000)).guideAmount,125000);
+  assert.equal((await add('add2',5000)).guideAmount,130000);
+  const replay=await add('add1',25000);
+  assert.equal(replay.duplicate,true);
+  assert.equal(replay.guideAmount,125000);
+  await api.saveTuitionStatusOnly({...base,guideAmountMode:undefined,guideAmount:100000,clientRequestId:'status-echo'},{uid:'staff'});
+  const row=store.dump()[`tuitionMonthSnapshots/${snapshotId(seed.month)}`].rows[0];
+  assert.deepEqual([row.guideAmount,row.outstandingAmount,row.contactCount],[130000,30000,2]);
+  const history=await api.getTuitionStudentMonthlyHistory({studentName:base.studentName});
+  const record=history.contacts.find(c=>c.addedGuideAmount===25000);
+  assert.deepEqual([record.guideAmountMode,record.previousGuideAmount,record.guideAmount],['add',100000,125000]);
+  assert.equal((await api.saveTuitionFollowup({...base,guideAmountMode:'total',guideAmount:90000,clientRequestId:'total1'},{})).guideAmount,90000);
+  assert.equal((await api.saveTuitionFollowup({...base,guideAmountMode:'total',guideAmount:0,clientRequestId:'zero'},{})).guideAmount,0);
+});
+
+test('additions preserve a migrated index, reject invalid deltas, and stay within the selected month', async () => {
+  const seed=tuitionSeed();
+  seed.documents['tuitionMonthlyReadIndexes/followups_'+seed.month]={rows:[{monthName:seed.month,studentName:'김재희',guideAmount:70000,contactCount:3}]};
+  const store=memoryStore(seed.documents),api=createTuitionHandlers({store});
+  const base={monthName:seed.month,studentName:'김재희',guideAmountMode:'add',clientRequestId:'delta',unpaidStatus:'안내완료'};
+  for(const bad of [0,-200,1.5,undefined,'',true,'10.5',Number.MAX_SAFE_INTEGER]){
+    assert.equal((await api.saveTuitionFollowup({...base,addedGuideAmount:bad},{})).success,false);
+  }
+  const res=await api.saveTuitionFollowup({...base,addedGuideAmount:'25000'},{});
+  assert.deepEqual([res.guideAmount,res.contactCount],[95000,4]);
+  const newMonth=await api.saveTuitionFollowup({...base,monthName:'26-08s',addedGuideAmount:25000,clientRequestId:'delta-other-month'},{});
+  assert.equal(newMonth.guideAmount,25000);
+});

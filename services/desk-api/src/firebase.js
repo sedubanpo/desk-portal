@@ -1,3 +1,4 @@
+import {createAccrualReader} from './tuition/accruals.js';
 import { createCardUsageHandlers } from './desk/card-usage.js';
 import { createBreakHandlers, watchOfficeBreaks } from './desk/breaks.js';
 import {createOffice} from './desk/office.js';
@@ -83,7 +84,8 @@ export function createFirebaseDependencies({ projectId, checkRevokedTokens, lega
         })
       }),
       getDeskCalendarEvents: workspace.getDeskCalendarEvents,
-      ...createTuitionHandlers({ store: createTuitionStore(firestore) }),
+      ...createTuitionHandlers({ store: tuitionStore }),
+      getTuitionAccruals:createAccrualReader(firestore),
       ...workforce,
       ...payroll,
       getPayrollWorkbookExport:createPayrollExportHandler({payroll,workforce,tuitionStore})

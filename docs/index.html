@@ -17766,7 +17766,7 @@
   <link rel="stylesheet" href="./login.css">
   <link rel="stylesheet" href="./supplies-assets.css?v=20261202-ledger">
 <link rel="stylesheet" href="./tuition-import.css?v=20260915-payments">
-<link rel="stylesheet" href="./tuition-redesign.css?v=20261202-menu-ux">
+<link rel="stylesheet" href="./tuition-redesign.css?v=20261204-accrual">
 <link rel="stylesheet" href="./tuition-groups.css?v=20261110-difficulty">
 <link rel="stylesheet" href="./mini-office.css?v=20261202-journal-tools">
 <link rel="stylesheet" href="./student-rewards.css?v=20261013">
@@ -18354,22 +18354,23 @@
             <header class="table-head">
               <div>
                 <h2 class="table-title">학생별 수납 현황</h2>
-                <div class="desk-muted">학생별 수강료 납부 현황을 확인하고, 수납 처리 및 안내를 진행합니다.</div>
+                <div class="desk-muted">안내한 수강료와 인트라넷 수업에서 발생한 금액을 비교합니다. 각 기준 금액에서 이 달의 순수납액을 빼서 미납액을 표시합니다.</div>
               </div>
               <div class="meta-bar">
                 <button class="tuition-hidden-toggle-btn" id="tuitionHiddenStudentsBtn" type="button" title="숨긴 학생 표시" aria-pressed="false" hidden><i data-lucide="eye" aria-hidden="true"></i><span>숨김 0명</span></button>
                 <span class="pill" id="tuitionRowsPill">0 rows</span>
               </div>
             </header>
+            <p class="tr-accrual-note" id="tuitionAccrualNote" role="status"></p>
             <div class="tuition-table-wrap">
               <table class="tuition-table">
                 <thead>
                   <tr>
                     <th>학생</th><th>학교 / 학년</th>
-                    <th>안내금액</th>
-                    <th>순수납액</th>
-                    <th>미납액</th>
-                    <th>상태</th>
+                    <th data-money-column="charge">안내금액 / 발생액</th>
+                    <th data-money-column="paid">순수납액</th>
+                    <th data-money-column="due">안내 기준 / 발생 기준 미납</th>
+                    <th>안내·수납 상태</th>
                     <th class="tuition-col-contact-head">마지막 연락</th>
                     <th>연락횟수</th>
                     <th>안내/연락 기록</th>
@@ -20753,8 +20754,15 @@
       </div>
       <div class="tuition-modal-grid">
         <div class="field">
-          <label for="tuitionContactGuideAmount">안내 금액(원)</label>
-          <input id="tuitionContactGuideAmount" class="modal-input" type="number" min="0" step="1000">
+          <fieldset class="tr-guide-mode" id="tuitionGuideMode"><legend>안내 금액 입력 방식</legend>
+            <label><input type="radio" name="tuitionGuideMode" value="total" checked> 전체 금액</label>
+            <label><input type="radio" name="tuitionGuideMode" value="add"> 추가 금액</label>
+          </fieldset>
+          <div id="tuitionGuideTotalField"><label for="tuitionContactGuideAmount">전체 안내 금액(원)</label>
+            <input id="tuitionContactGuideAmount" class="modal-input" type="number" min="0" step="1" inputmode="numeric" aria-describedby="tuitionGuidePreview"></div>
+          <div id="tuitionGuideAddField" hidden><label for="tuitionContactAddedAmount">이번에 추가할 금액(원)</label>
+            <input id="tuitionContactAddedAmount" class="modal-input" type="number" min="1" step="1" inputmode="numeric" placeholder="예) 25000" aria-describedby="tuitionGuidePreview"></div>
+          <output id="tuitionGuidePreview" class="tr-guide-preview" aria-live="polite"></output>
         </div>
         <div class="field">
           <label for="tuitionContactStatus">연락 기록 상태(자동)</label>
@@ -21008,7 +21016,7 @@
       getDeskCardUsage: true, saveDeskCardUsage: true, getDeskCardUsageImportPreview: true, importDeskCardUsage: true, getDeskSuppliesData: true, adjustDeskSupplyConsumable: true, saveDeskSupplyConsumable: true, deleteDeskSupplyConsumable: true, saveDeskSupplyAsset: true, deleteDeskSupplyAsset: true, saveDeskSupplyPurchaseState: true, saveDeskSuppliesSnapshot: true,
       getDeskRecruitingApplicantsData: true, saveDeskRecruitingApplicant: true, addDeskRecruitingApplicantComment: true, deleteDeskRecruitingApplicant: true,
       getDeskBreakDay: true, saveDeskBreak: true, getDeskOfficeHistory: true, getDeskOffice: true, saveDeskOffice: true, getDeskRewards: true, getDeskRewardStudents: true, saveDeskReward: true,
-      getTuitionDifficulty: true, getTuitionIdentityLinks: true, saveTuitionIdentityLink: true, getTuitionBootstrapData: true, getTuitionMonthSummary: true, getTuitionStudentMonthlyHistory: true, getTuitionStudentMemoNotes: true, getTuitionGuideDashboard: true, getTuitionMonthlySalesOverview: true, getTuitionTeacherSales: true, getTuitionInactiveStudentCandidates: true, getTuitionPaymentHistory: true, previewTuitionPaymentLink: true, getTuitionPaymentLinkHistory: true, importTuitionPaymentLink: true,
+      getTuitionAccruals: true, getTuitionDifficulty: true, getTuitionIdentityLinks: true, saveTuitionIdentityLink: true, getTuitionBootstrapData: true, getTuitionMonthSummary: true, getTuitionStudentMonthlyHistory: true, getTuitionStudentMemoNotes: true, getTuitionGuideDashboard: true, getTuitionMonthlySalesOverview: true, getTuitionTeacherSales: true, getTuitionInactiveStudentCandidates: true, getTuitionPaymentHistory: true, previewTuitionPaymentLink: true, getTuitionPaymentLinkHistory: true, importTuitionPaymentLink: true,
       createTuitionMonth: true, saveTuitionStatusOnly: true, saveTuitionFollowup: true, saveTuitionStudentMemo: true, saveTuitionAmountAdjustment: true, appendTuitionPaymentEntry: true, updateTuitionPaymentEntry: true, deleteTuitionPaymentEntry: true,
       savePayrollCenterVisit: true, getPayrollCenterHistory: true, getPayrollStaffMonth: true, savePayrollStaffTimes: true, savePayrollStaffFinalization: true, getPayrollFinalizations: true, savePayrollFinalization: true, getPayrollBootstrapData: true, getPayrollMonthSummary: true, getPayrollWorkbookExport: true, getPayrollMonthlyAnalysis: true, getPayrollSettings: true, savePayrollSettings: true, savePayrollOverrides: true
     };
@@ -22953,9 +22961,10 @@
 
     function buildTuitionAssistantContext_() {
       var row = state.tuition.contactTarget || {};
-      var guideAmount = Math.max(0, toNumber(tuitionContactGuideAmountEl ? tuitionContactGuideAmountEl.value : row.guideAmount, row.guideAmount || 0));
+      var input = tuitionGuideInput_();
+      var guideAmount = input.valid ? input.total : input.previous;
       var collected = Math.max(0, toNumber(row.collectedAmount, 0));
-      var outstanding = Math.max(0, toNumber(row.outstandingAmount, Math.max(0, guideAmount - collected)));
+      var outstanding = Math.max(0, guideAmount - collected);
       return {
         student: formatStudentName(row.studentName || ""),
         month: state.tuition.selectedMonth || "",
@@ -39110,7 +39119,7 @@
       settingsWeeklyTeacherFilterEl.addEventListener("change", renderSettingsWeekdayReport);
 
       tuitionRefreshBtnEl.addEventListener("click", function() {
-        refreshTuitionSummary(true);
+        refreshTuitionSummary(true, { refreshAccruals: true });
       });
       tuitionExportBtnEl.addEventListener("click", exportTuitionMonthWorkbook_);
       tuitionMonthCreateBtnEl.addEventListener("click", createNextTuitionMonth_);
@@ -39163,6 +39172,9 @@
       });
       closeTuitionPaymentDeleteBtnEl.addEventListener("click", closeTuitionPaymentDeleteModal_);
       saveTuitionContactBtnEl.addEventListener("click", saveTuitionContactRecord);
+      document.getElementById("tuitionGuideMode").addEventListener("change", renderTuitionGuideInput_);
+      tuitionContactGuideAmountEl.addEventListener("input", renderTuitionGuideInput_);
+      document.getElementById("tuitionContactAddedAmount").addEventListener("input", renderTuitionGuideInput_);
       saveTuitionPaymentBtnEl.addEventListener("click", saveTuitionPaymentEntry);
       if (tuitionAssistantSituationEl) {
         tuitionAssistantSituationEl.addEventListener("change", function() {
@@ -39539,6 +39551,10 @@
       if (forceReload) {
         state.tuition.loaded = false;
         state.tuition.difficulty = null;
+        if (options.refreshAccruals || state.tuition.accruals?.status === "error") {
+          state.tuition.accruals = null;
+          state.tuition.refreshAccruals = true;
+        }
         state.tuition.unpaidCacheByMonth = {};
         state.tuition.monthlySales = null;
         state.tuition.guideDashboard = null;
@@ -39852,6 +39868,7 @@
 	    function renderTuitionSummary(data) {
 	      loadTuitionDifficulty_();
       loadTuitionPreviousCard_();
+      loadTuitionAccruals_();
       state.tuition.pendingSummary = !!(data && data.pendingSummary);
 	      state.tuition.indexStatus = data && data.indexStatus ? data.indexStatus : state.tuition.indexStatus;
       state.tuition.tuitionMemoWarnings = data && data.tuitionMemoWarnings ? data.tuitionMemoWarnings : {};
@@ -39969,7 +39986,7 @@
       }
       document.getElementById("tuitionExpectedAmount").textContent = "+" + formatWon(Math.abs(kpi.expectedAmount || 0));
       document.getElementById("tuitionCollectedAmount").textContent = "-" + formatWon(Math.abs(kpi.collectedAmount || 0));
-      document.getElementById("tuitionOutstandingMeta").textContent = "미납 +" + formatWon(Math.abs(kpi.outstandingAmount || 0));
+      document.getElementById("tuitionOutstandingMeta").textContent = "안내 기준 미납 +" + formatWon(Math.abs(kpi.outstandingAmount || 0));
 
       renderTuitionChart();
       renderTuitionStudentRows();
@@ -40518,6 +40535,7 @@
         if (row.__group) {
           return '<tr class="tuition-group-row"><td colspan="10">' + escapeHtml(row.status) + '<span class="g-meta">' + row.count + '명</span></td></tr>';
         }
+        var figures = tuitionAccrualFigures_(row);
         var carryInfo = getTuitionPreviousMonthCarryInfo_(row.studentName, state.tuition.selectedMonth, { currentRow: row });
         var rowClass = "tuition-row-default";
         if (row.unpaidStatus === "안내이전") rowClass = "tuition-row-unguided";
@@ -40530,9 +40548,9 @@
         return '<tr class="' + rowClass + '">' +
           '<td>' + buildTuitionStudentCell(row, carryInfo) + '</td>' +
           '<td class="tuition-school-cell">' + StudentGenderIcons.school(row.school || '학교 미입력', row.grade || '') + '</td>' +
-          '<td>' + buildTuitionAmountCell(row, "guide", row.guideAmount || 0) + '</td>' +
+          '<td>' + tuitionComparedCell_(row, "guide", figures) + '</td>' +
           '<td>' + buildTuitionAmountCell(row, "collected", row.collectedAmount || 0) + '</td>' +
-          '<td>' + buildTuitionAmountCell(row, "outstanding", row.outstandingAmount || 0) + '</td>' +
+          '<td>' + tuitionComparedCell_(row, "outstanding", figures) + '</td>' +
           '<td>' + buildTuitionStatusControl(row) + '</td>' +
           '<td class="tuition-col-contact">' +
             '<div class="tuition-contact-last"><i data-lucide="' + getTuitionContactChannelIcon_(row.contactChannel) + '"></i><span>' + escapeHtml(formatContactDateText_(row.lastContactAt)) + '</span>' + buildTuitionContactChannelTag_(row.contactChannel) + '</div>' +
@@ -41032,6 +41050,45 @@
       return { "결제링크": "link-2", "현장카드": "credit-card", "계좌이체": "landmark", "현금": "banknote", "서울페이": "scan-line", "기타": "ellipsis" }[method] || "wallet-cards";
     }
 
+    function loadTuitionAccruals_() {
+      var month = state.tuition.selectedMonth, prior = state.tuition.accruals;
+      if (!month || (prior && prior.month === month)) return;
+      var force = !!state.tuition.refreshAccruals;
+      state.tuition.refreshAccruals = false;
+      var entry = {month:month, status:"loading", byName:{}};
+      state.tuition.accruals = entry;
+      var note = document.getElementById("tuitionAccrualNote");
+      note.textContent = "인트라넷에서 이 달의 수업 발생액을 조회하고 있습니다.";
+      runServer("getTuitionAccruals", {monthName:month, forceRefresh:force}).then(function(data) {
+        if (!data || !data.success || data.monthName !== month || !data.byName) throw Error("발생액 조회 실패");
+        entry.status = "ready"; entry.byName = data.byName; entry.through = data.through;
+      }).catch(function() { entry.status = "error"; }).finally(function() {
+        if (state.tuition.accruals !== entry || state.tuition.selectedMonth !== month) return;
+        note.textContent = entry.status === "ready"
+          ? entry.through + " 기준 · 발생액은 선택한 달의 오늘까지 수업료입니다. 이후 수업과 전월 이월금은 발생 기준 미납에서 제외됩니다."
+          : "인트라넷 발생액을 불러오지 못했습니다. 안내·수납 기록은 계속 확인할 수 있습니다. ";
+        if (entry.status === "error") {
+          var retry = document.createElement("button"); retry.type = "button"; retry.className = "act-btn"; retry.textContent = "발생액 다시 조회";
+          retry.onclick = function() { state.tuition.accruals = null; state.tuition.refreshAccruals = true; loadTuitionAccruals_(); renderTuitionStudentRows(); };
+          note.appendChild(retry);
+        }
+        applyTuitionLocalFilters_();
+      });
+    }
+    function tuitionAccrualFigures_(row) {
+      return TuitionReconciliation.figures(row, state.tuition.accruals, state.tuition.selectedMonth);
+    }
+    function tuitionComparedCell_(row, kind, figures) {
+      var due = kind === "outstanding";
+      var value = due ? figures.owed : figures.incurred;
+      var detail = figures.reason || (due && figures.pending ? "단가 확인 중" : formatWon(value));
+      var pending = !due && !figures.reason && figures.pending ? '<small>산정분 · 미확정 ' + figures.pending + '건</small>' : '';
+      var gap = !due && !figures.pending && figures.incurred > (Number(row.guideAmount)||0) ? '<small>미안내 차액 '+formatWon(figures.incurred-(Number(row.guideAmount)||0))+'</small>' : '';
+      var future = !due && figures.scheduledCount ? '<small>예정 ' + formatWon(figures.scheduled) + (figures.scheduledPending ? ' · 미확정 '+figures.scheduledPending+'건' : '') + '</small>' : '';
+      return '<div class="tr-money-pair"><div><small>안내'+(due?" 기준":"")+'</small>' +
+        buildTuitionAmountCell(row, kind, due ? row.outstandingAmount : row.guideAmount) +
+        '</div><div class="tr-incurred'+(due && figures.owed>0?' tr-incurred-due':'')+'"><small>발생'+(due?" 기준":"")+'</small><span>'+escapeHtml(detail)+'</span></div>'+pending+gap+future+'</div>';
+    }
     function loadTuitionDifficulty_() {
       var month = state.tuition.selectedMonth;
       if (!month || (state.tuition.difficulty && state.tuition.difficulty.month === month)) return;
@@ -41114,7 +41171,7 @@
       var inner =
         '<span class="tuition-amount-copy">' +
           '<span class="k">' + keyText + '</span>' +
-          '<span class="v">' + (kind === 'collected' ? '-' : '+') + formatWon(Math.abs(amount || 0)) + '</span>' +
+          '<span class="v">' + (kind === 'collected' && amount >= 0 ? '-' : '+') + formatWon(Math.abs(amount || 0)) + '</span>' +
         '</span>';
       if (!editable) return '<div class="tuition-amount-cell ' + kind + '">' + inner + '</div>';
       return '<button type="button" class="tuition-amount-cell ' + kind + ' is-editable" data-tuition-amount-edit="' + studentName + '" data-tuition-amount-focus="' + kind + '" title="' + keyText + ' 금액 수정">' +
@@ -42903,9 +42960,30 @@
       });
     }
 
+    function tuitionGuideInput_() {
+      var add = document.querySelector('#tuitionGuideMode input[value="add"]').checked;
+      var field = add ? document.getElementById("tuitionContactAddedAmount") : tuitionContactGuideAmountEl;
+      return TuitionReconciliation.guideInput(add ? "add" : "total", field.value, (state.tuition.contactTarget || {}).guideAmount);
+    }
+    function renderTuitionGuideInput_() {
+      var input = tuitionGuideInput_();
+      document.getElementById("tuitionGuideTotalField").hidden = input.add;
+      document.getElementById("tuitionGuideAddField").hidden = !input.add;
+      var preview = input.add ? "기존 " + formatWon(input.previous) : "저장할 안내 합계";
+      if (input.add && input.valid) preview += " + 추가 " + formatWon(input.value) + " = " + formatWon(input.total);
+      else if (input.valid) preview += " " + formatWon(input.total);
+      else preview += input.add ? " · 1원 이상의 추가 금액을 입력하세요." : " · 0원 이상의 전체 금액을 입력하세요.";
+      document.getElementById("tuitionGuidePreview").textContent = preview;
+      saveTuitionContactBtnEl.disabled = !input.valid || !!state.tuition.savingContact;
+      updateTuitionAssistantDraft_();
+    }
     function openTuitionContactModal(studentName) {
       var row = findTuitionRowByStudent(studentName);
       state.tuition.contactTarget = row || null;
+      state.tuition.contactMonth = state.tuition.selectedMonth;
+      state.tuition.contactAttempt = null;
+      document.querySelector('#tuitionGuideMode input[value="total"]').checked = true;
+      document.getElementById("tuitionContactAddedAmount").value = "";
       tuitionContactTargetEl.innerHTML = escapeHtml(formatTuitionMonthLabel_(state.tuition.selectedMonth)) + escapeHtml(" / ") + tuitionIdentity_(studentName);
       tuitionContactGuideAmountEl.value = row ? String(Math.max(0, toNumber(row.guideAmount, 0))) : "";
       tuitionContactStatusEl.value = "안내완료";
@@ -42916,7 +42994,7 @@
       if (tuitionAssistantToneEl) tuitionAssistantToneEl.value = "polite";
       ensureTuitionParentReplyTemplatesLoaded_();
       renderTuitionAssistantTemplates_();
-      updateTuitionAssistantDraft_();
+      renderTuitionGuideInput_();
       tuitionContactModalEl.style.display = "flex";
       var contactBox = tuitionContactModalEl.querySelector(".modal-box");
       if (contactBox) contactBox.scrollTop = 0;
@@ -43385,7 +43463,20 @@
 
     function saveTuitionContactRecord() {
       var target = state.tuition.contactTarget;
-      if (!target || state.tuition.savingContact) return;
+      var input = tuitionGuideInput_();
+      if (!target || state.tuition.savingContact || !input.valid) return;
+      var payload = {
+        monthName: state.tuition.contactMonth, studentName: target.studentName,
+        guideAmountMode: input.add ? "add" : "total", unpaidStatus: "안내완료",
+        contactChannel: tuitionContactChannelEl.value, memo: tuitionContactMemoEl.value || ""
+      };
+      if (input.add) payload.addedGuideAmount = input.value;
+      else payload.guideAmount = input.value;
+      var signature = JSON.stringify(payload);
+      if (state.tuition.contactAttempt?.signature !== signature) {
+        state.tuition.contactAttempt = {signature:signature, id:buildClientRequestId_("saveTuitionFollowup")};
+      }
+      payload.clientRequestId = state.tuition.contactAttempt.id;
       state.tuition.savingContact = true;
       saveTuitionContactBtnEl.disabled = true;
       setLoading(true, "연락 기록을 저장하는 중입니다...");
@@ -43397,14 +43488,7 @@
         saveTuitionContactBtnEl.disabled = false;
         setLoading(false);
       }
-      runServerWriteWithRetry_("saveTuitionFollowup", {
-        monthName: state.tuition.selectedMonth,
-        studentName: target.studentName,
-        guideAmount: toNumber(tuitionContactGuideAmountEl.value, 0),
-        unpaidStatus: "안내완료",
-        contactChannel: tuitionContactChannelEl.value,
-        memo: tuitionContactMemoEl.value || ""
-      }, {
+      runServerWriteWithRetry_("saveTuitionFollowup", payload, {
         onRetry: function() {
           setLoading(true, "연락 기록 저장을 재시도하는 중입니다...");
         }
@@ -43412,7 +43496,7 @@
 	        .then(function(res) {
 	          cleanup();
 	          tuitionContactModalEl.style.display = "none";
-          if(window.TuitionRedesign) TuitionRedesign.toast("연락 기록이 저장되었습니다.");
+          if(window.TuitionRedesign) TuitionRedesign.toast("연락 기록을 저장했습니다." + (Number.isFinite(res.guideAmount) ? " 안내 합계 " + formatWon(res.guideAmount) : ""));
           state.tuition.lastWriteWarning = res && res.sheetMirrorWarning ? ("시트 미러링 확인 필요: " + res.sheetMirrorWarning) : "";
 	          state.tuition.guideDashboard = null;
 	          renderTuitionOpsStatus_();
@@ -46599,7 +46683,7 @@ window.SeduHubAdapter={
     function getRunServerTimeoutMs_(fnName) {
       var name = String(fnName || "");
       if (name === "getPayrollWorkbookExport") return 180000;
-      if (/^(getPayrollBootstrapData|getPayrollMonthSummary|getPayrollMonthlyAnalysis|getTuitionBootstrapData|getTuitionMonthSummary|getTuitionMonthlySalesOverview|getTuitionTeacherSales)$/.test(name)) return RUN_SERVER_HEAVY_READ_TIMEOUT_MS;
+      if (/^(getPayrollBootstrapData|getPayrollMonthSummary|getPayrollMonthlyAnalysis|getTuitionBootstrapData|getTuitionMonthSummary|getTuitionMonthlySalesOverview|getTuitionTeacherSales|getTuitionAccruals)$/.test(name)) return RUN_SERVER_HEAVY_READ_TIMEOUT_MS;
       if (isRunServerWriteApi_(name)) return RUN_SERVER_WRITE_TIMEOUT_MS;
       return RUN_SERVER_DEFAULT_TIMEOUT_MS;
     }
@@ -46698,8 +46782,9 @@ window.SeduHubAdapter={
   </script>
 <script src="./payment-link-parser.js?v=20261121-due-month"></script>
 <script src="./payment-link-upload.js?v=20261121-due-month"></script>
+<script src="./tuition-reconciliation.js?v=20261204-accrual"></script>
 <script src="./tuition-blacklist.js?v=20261121-contact"></script>
-<script src="./tuition-redesign.js?v=20261204-status-history"></script>
+<script src="./tuition-redesign.js?v=20261204-accrual"></script>
 <link rel="stylesheet" href="./tuition-sales.css?v=20261104-3">
 <script src="./tuition-sales.js?v=20261104-3"></script>
 <script src="./tuition-groups.js?v=20261104-grade"></script>

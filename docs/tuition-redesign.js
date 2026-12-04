@@ -18,8 +18,17 @@
   var monthBrowser = $('.tuition-month-browser');
   monthBrowser.appendChild($('.tuition-month-search'));
   var amountFields = [
-    {key:'guideAmount', label:'안내금액'}, {key:'collectedAmount', label:'순수납액'}, {key:'outstandingAmount', label:'미납액'}
+    {key:'guideAmount', label:'안내금액', column:'charge'}, {key:'incurred', label:'발생액', column:'charge'},
+    {key:'collectedAmount', label:'순수납액', column:'paid'}, {key:'outstandingAmount', label:'안내 기준 미납', column:'due'}, {key:'incurredDue', label:'발생 기준 미납', column:'due'}
   ];
+  function fieldAmount(row,key) {
+    if(key==='incurred'||key==='incurredDue'){
+      var info=tuitionAccrualFigures_(row);
+      if(info.reason || info.pending)return null;
+      return key==='incurred'?info.incurred:info.owed;
+    }
+    return Number(row[key])||0;
+  }
   var amountInputs = amountFields.map(function(field) {
     return ['Min','Max'].map(function(bound) {
       var label = bound === 'Min' ? '최소' : '최대';
@@ -141,7 +150,7 @@
     '<select aria-label="페이지당 학생 수" id="tuitionStudentPageSize"><option value="25">25명씩 보기</option><option value="50" selected>50명씩 보기</option><option value="100">100명씩 보기</option></select>';
   $('.table-head',tablePanel).appendChild(toolbar);
   var counts=document.createElement('div');counts.className='tr-list-summary';counts.setAttribute('aria-live','polite');$('.tuition-table-wrap').before(counts);
-  var selectedGrade = '전체', selectedDifficulty = '전체', blacklistOnly = false, listCount = 0;
+  var selectedGrade = '전체', selectedDifficulty = '전체', blacklistOnly = false, incurredDueOnly = false, listCount = 0;
   function addListFilter(title, accessibleName, labels, onSelect) {
     var group = document.createElement('div');
     group.className = 'tg-list-tabs';
@@ -166,8 +175,9 @@
   addListFilter('수강료 난이도', '수강료 난이도 선택', ['전체','S','A','B','C','미책정'], function(value) {
     selectedDifficulty = value;
   });
-  addListFilter('수납 관리', '블랙리스트 필터', ['전체','블랙리스트'], function(value) {
+  addListFilter('수납 관리', '수납 관리 필터', ['전체','블랙리스트','발생 기준 미납'], function(value) {
     blacklistOnly = value === '블랙리스트';
+    incurredDueOnly = value === '발생 기준 미납';
   });
 
   var blacklistDialog = document.createElement('dialog');
@@ -207,13 +217,15 @@
   var pager=document.createElement('nav');pager.className='tr-student-pagination';pager.setAttribute('aria-label','학생 목록 페이지');tablePanel.appendChild(pager);
   var sortMenu = $('#tuitionStudentSort');
   var sortHeaders = new Map();
-  amountFields.forEach(function(field, index) {
-    var header = tablePanel.querySelector('.tuition-table thead tr').cells[index + 2];
+  tablePanel.querySelectorAll('th[data-money-column]').forEach(function(th){th.replaceChildren();});
+  amountFields.forEach(function(field) {
+    var header = tablePanel.querySelector('th[data-money-column="'+field.column+'"]');
     var control = document.createElement('button');
     control.type = 'button';
     control.className = 'tr-amount-sort';
     control.textContent = field.label;
-    header.replaceChildren(control);
+    header.appendChild(control);
+    control.dataset.amountKey = field.key;
     sortHeaders.set(field.key, header);
     sortMenu.add(new Option(field.label + ' 높은순', field.key + '-desc'));
     sortMenu.add(new Option(field.label + ' 낮은순', field.key + '-asc'));
@@ -224,9 +236,13 @@
   });
   sortMenu.onchange = function() {
     state.tuition.studentSort = sortMenu.value;
-    sortHeaders.forEach(function(header, key) {
-      var active = sortMenu.value.split('-')[0] === key;
-      header.setAttribute('aria-sort', active ? (sortMenu.value.endsWith('-asc') ? 'ascending' : 'descending') : 'none');
+    tablePanel.querySelectorAll('th[data-money-column]').forEach(function(header) {
+      header.removeAttribute('aria-sort');
+      header.querySelectorAll('.tr-amount-sort').forEach(function(button) {
+        var active = sortMenu.value.split('-')[0] === button.dataset.amountKey;
+        button.setAttribute('aria-pressed',String(active));
+        if(active) header.setAttribute('aria-sort',sortMenu.value.endsWith('-asc')?'ascending':'descending');
+      });
     });
     ui.page = 1;
     renderTuitionStudentRows();
@@ -296,7 +312,7 @@
     return heading + warning + (items || '<p class="tr-empty">조회된 상태 변경 기록이 없습니다.</p>');
   }
   function renderContacts(name,contacts,truncated,changes,changesTruncated){contactPanel.innerHTML=renderStatusChanges(changes,changesTruncated)+'<div class="tr-section-heading"><strong>안내/연락 기록</strong>'+button('+ 새 기록','data-new-contact')+'</div>'+(truncated?'<p>최대 5,000건을 표시합니다.</p>':'')+
-    (contacts.length?contacts.map(function(c){return '<article class="tr-contact-entry"><time>'+esc(c.contactAt?new Date(c.contactAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'-')+'</time><span class="tr-channel">'+esc(c.contactChannel||'기록')+'</span><p>'+esc(c.memo||'메모 없음')+'</p><small><span class="tr-actor" aria-hidden="true">'+esc((c.actorName||'?').slice(0,1))+'</span>'+esc(c.actorName||'입력자 미기록')+' · '+esc((c.monthName||'').replace(/s$/,''))+'</small></article>';}).join(''):'<p class="tr-empty">저장된 연락 기록이 없습니다.</p>');
+    (contacts.length?contacts.map(function(c){return '<article class="tr-contact-entry"><time>'+esc(c.contactAt?new Date(c.contactAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'-')+'</time><span class="tr-channel">'+esc(c.contactChannel||'기록')+'</span><p>'+esc(c.memo||'메모 없음')+'</p><p class="tr-contact-amount">'+(c.guideAmountMode==='add'?'기존 '+formatWon(c.previousGuideAmount)+' + 추가 '+formatWon(c.addedGuideAmount)+' = ':'')+'안내 합계 '+formatWon(c.guideAmount)+'</p><small><span class="tr-actor" aria-hidden="true">'+esc((c.actorName||'?').slice(0,1))+'</span>'+esc(c.actorName||'입력자 미기록')+' · '+esc((c.monthName||'').replace(/s$/,''))+'</small></article>';}).join(''):'<p class="tr-empty">저장된 연락 기록이 없습니다.</p>');
     $('[data-new-contact]',contactPanel).onclick=function(){drawer.style.display='none';openTuitionContactModal(name);};
   }
   var baseRenderHistory=renderTuitionStudentHistory_;
@@ -318,15 +334,21 @@
   window.TuitionRedesign={
     toast:function(text,error){var el=document.createElement('div');el.className='tr-toast'+(error?' is-error':'');el.setAttribute('role',error?'alert':'status');var label=document.createElement('span');label.textContent=text;el.appendChild(label);var close=document.createElement('button');close.type='button';close.setAttribute('aria-label','알림 닫기');close.textContent='×';close.onclick=function(){el.remove();};el.appendChild(close);toastStack.appendChild(el);setTimeout(function(){el.remove();},8000);},
     matches:function(r){var f=ui.filters;return (!f.school||String(r.school||'')===f.school)&&(!f.grade||String(r.grade||'')===f.grade)&&amountFields.every(function(field){
-      var amount = Number(r[field.key]) || 0, min = f[field.key+'Min'], max = f[field.key+'Max'];
-      return (!min || amount >= Number(min)) && (!max || amount <= Number(max));
+      var min = f[field.key+'Min'], max = f[field.key+'Max'];
+      if (!min && !max) return true;
+      var amount = fieldAmount(r,field.key);
+      return amount!==null && (!min || amount >= Number(min)) && (!max || amount <= Number(max));
     })&&(!ui.onlySelected||ui.selected.has(r.studentName));},
-    hasListFilter:function(){return blacklistOnly || selectedGrade !== '전체' || selectedDifficulty !== '전체';},
+    hasListFilter:function(){return incurredDueOnly || blacklistOnly || selectedGrade !== '전체' || selectedDifficulty !== '전체';},
     hasDifficultyFilter:function(){return selectedDifficulty !== '전체';},
-    listEmptyMessage:function(){return difficultyNotice() || '선택한 조건에 해당하는 학생이 없습니다.';},
+    listEmptyMessage:function(){
+      if(incurredDueOnly && state.tuition.accruals?.status!=='ready')return state.tuition.accruals?.status==='error'?'발생 기준 미납을 조회하지 못했습니다.':'발생 기준 미납을 조회하고 있습니다.';
+      return difficultyNotice() || '선택한 조건에 해당하는 학생이 없습니다.';
+    },
     listRows:function(rows){
       var notice = difficultyNotice();
       var filtered = rows.filter(function(row) {
+        if (incurredDueOnly && !(fieldAmount(row,'incurredDue')>0)) return false;
         if (blacklistOnly && !(state.tuition.blacklist && state.tuition.blacklist.has(formatStudentName(row.studentName)))) return false;
         if (selectedGrade !== '전체' && tuitionGradeLabel_(row) !== selectedGrade) return false;
         if (selectedDifficulty === '전체') return true;
@@ -339,12 +361,14 @@
       var amountSort = sortHeaders.has(sort[0]);
       if (amountSort) {
         rows.sort(function(a,b) {
-          var delta = (Number(a[sort[0]]) || 0) - (Number(b[sort[0]]) || 0);
+          var left = fieldAmount(a,sort[0]), right = fieldAmount(b,sort[0]);
+          if ((left===null)!==(right===null)) return left===null?1:-1;
+          var delta = left-right;
           return (sort[1] === 'asc' ? delta : -delta) || a.studentName.localeCompare(b.studentName, 'ko');
         });
       }
       var pages=Math.max(1,Math.ceil(rows.length/ui.size));ui.page=Math.min(ui.page,pages);var start=(ui.page-1)*ui.size;
-      counts.innerHTML='<strong>전체 '+rows.length+'명</strong><span>납부완료 '+rows.filter(function(r){return isTuitionPaidStatus_(r.unpaidStatus);}).length+'명</span><span>미납 '+rows.filter(function(r){return !isTuitionPaidStatus_(r.unpaidStatus);}).length+'명</span><span>' + (amountSort ? sortMenu.selectedOptions[0].textContent : '안내이전 → 안내완료 → 확인필요 → 나머지') + '</span>';
+      counts.innerHTML='<strong>전체 '+rows.length+'명</strong><span>납부완료 '+rows.filter(function(r){return isTuitionPaidStatus_(r.unpaidStatus);}).length+'명</span><span>안내 상태 미납 '+rows.filter(function(r){return !isTuitionPaidStatus_(r.unpaidStatus);}).length+'명</span><span>' + (amountSort ? sortMenu.selectedOptions[0].textContent : '안내이전 → 안내완료 → 확인필요 → 나머지') + '</span>';
       var numbers=[];for(var n=Math.max(1,ui.page-2);n<=Math.min(pages,ui.page+2);n++)numbers.push(n);
       pager.innerHTML=button('‹ 이전','data-page="'+(ui.page-1)+'"'+(ui.page===1?' disabled':''))+numbers.map(function(n){return button(n,'data-page="'+n+'"'+(ui.page===n?' aria-current="page"':''));}).join('')+button('다음 ›','data-page="'+(ui.page+1)+'"'+(ui.page===pages?' disabled':''))+'<span>'+ui.page+' / '+pages+'페이지</span>';
       pager.querySelectorAll('[data-page]').forEach(function(b){b.onclick=function(){ui.page=Number(b.dataset.page);renderTuitionStudentRows();};});
