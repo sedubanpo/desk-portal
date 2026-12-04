@@ -89,44 +89,74 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-test('student ledger consolidates confirmed amounts and keeps the desk edit action only on tuition', async () => {
+test('ledger keeps the comparison compact and reveals the signed calculation on demand', async () => {
   const html=await readFile(frontendPath,'utf8');
   const context=vm.createContext({
     formatWon:n=>Number(n).toLocaleString('ko-KR')+'원',
     formatStudentName:s=>s, escapeHtml:s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
   });
-  vm.runInContext(await readFile(new URL('../../../docs/tuition-reconciliation.js',import.meta.url),'utf8'),context);
-  for(const name of ['buildTuitionAmountCell','tuitionComparedCell_'])vm.runInContext(extractFunction(html,name),context);
-  const row={studentName:'표본',guideAmount:100000,outstandingAmount:0};
-  const render=(kind,f,readOnly=false)=>context.tuitionComparedCell_(row,kind,{opening:0,charge:f.incurred,...f},readOnly);
-  const same=render('guide',{incurred:100000,owed:0});
-  assert.equal((same.replace(/<[^>]*>/g,'').match(/100,000원/g)||[]).length,1);
-  assert.match(same,/data-comparison="same"/);assert.match(same,/data-tuition-amount-focus="guide"/);
-  assert.doesNotMatch(same,/tr-compare-line|tr-compare-delta/);
-  assert.doesNotMatch(render('guide',{incurred:100000,owed:0},true),/<button/);
-  const over=render('guide',{incurred:125000,owed:25000});
-  assert.match(over,/발생이 25,000원 많음/);assert.match(over,/125,000원/);
-  assert.match(render('guide',{incurred:75000,owed:0}),/안내가 25,000원 많음/);
-  const bothPaid=render('outstanding',{incurred:75000,owed:0});
-  assert.match(bothPaid,/data-comparison="same"/);assert.doesNotMatch(bothPaid,/tr-compare-line|<button|[+-]0원/);
-  assert.match(render('outstanding',{incurred:125000,owed:25000}),/발생 기준.*25,000원/);
-  const partial=render('guide',{incurred:100000,pending:2});
-  assert.match(partial,/발생 산정분/);assert.match(partial,/단가 미확정 2건/);assert.doesNotMatch(partial,/tr-compare-delta/);
-  for(const reason of ['조회 중','조회 실패','학생 연결 확인','수업 자료 없음']){
-    const missing=render('guide',{reason});assert.match(missing,/data-comparison="unknown"/);
-    assert.ok(missing.includes(reason));assert.doesNotMatch(missing,/tr-compare-delta/);
+  for (const file of ['tuition-reconciliation','tuition-ledger-details'])
+    vm.runInContext(await readFile(new URL('../../../docs/'+file+'.js',import.meta.url),'utf8'),context);
+  for(const name of ['buildTuitionAmountCell','tuitionComparedCell_']) vm.runInContext(extractFunction(html,name),context);
+  const row={studentName:'표본',guideAmount:0,outstandingAmount:0,collectedAmount:0};
+  const render=(kind,info,r=row,readOnly=false)=>context.tuitionComparedCell_(r,kind,info,readOnly);
+  const detail=(kind,info,r=row)=>JSON.stringify(context.TuitionLedgerDetails.amountDetail(r,kind,info));
+  const source={incurred:112500,opening:93750,charge:206250,balance:206250,owed:206250};
+  for (const kind of ['guide','outstanding']) {
+    const cell=render(kind,source);
+    assert.match(cell,/data-comparison="different" data-higher="source"/);
+    assert.match(cell,/인트라넷<\/span><span class="tr-compare-source">206,250원/);
+    assert.doesNotMatch(cell,/많음|이월 반영|당월 수업료|전월 초과금|발생 산정분|tr-compare-delta/);
+    assert.match(detail(kind,source),/112,500원.*전월 초과금.*\+93,750원.*206,250원/);
   }
-  const credit={incurred:660000,opening:-660000,charge:0,owed:0,balance:0};
-  const zero={...row,guideAmount:0};
-  const offset=context.tuitionComparedCell_(zero,'guide',credit,false);
-  assert.match(offset,/data-comparison="same"/);assert.match(offset,/당월 수업료 660,000원/);assert.match(offset,/전월 이월금 −660,000원/);
-  assert.doesNotMatch(offset,/tr-compare-delta/);
-  assert.match(context.tuitionComparedCell_(zero,'outstanding',credit,false),/data-comparison="same"/);
-  assert.match(render('guide',{incurred:100000,opening:20000,charge:120000,owed:20000}),/이월 반영액이 20,000원 많음.*전월 초과금 \+20,000원/);
-  assert.match(render('outstanding',{...credit,balance:-20000}),/잔여 이월금 20,000원/);
-  const unknown=render('guide',{incurred:100000,opening:null,openingReason:'이전 달 수업료 확인',charge:null,owed:null});
-  assert.match(unknown,/data-comparison="unknown"/);assert.match(unknown,/당월 수업료.*100,000원.*이전 달 수업료 확인/);assert.doesNotMatch(unknown,/tr-compare-delta/);
+  assert.match(detail('guide',source),/이월 반영액이 206,250원 많음/);
+  assert.match(detail('guide',source,{...row,guideAmount:210000}),/안내액이 3,750원 많음/);
+  const offset={incurred:660000,opening:-660000,charge:0,balance:-20000,owed:0};
+  for(const kind of ['guide','outstanding']) {
+    const cell=render(kind,offset);
+    assert.match(cell,/data-comparison="same"/);
+    assert.equal((cell.replace(/<[^>]*>/g,'').match(/0원/g)||[]).length,1);
+    assert.match(cell,new RegExp('data-ledger-detail="'+kind+'"'));
+    assert.doesNotMatch(cell,/660,000원|20,000원/);
+    assert.match(detail(kind,offset),/660,000원.*전월 이월금.*−660,000원.*잔여 이월금.*20,000원/);
+  }
+  assert.match(render('guide',offset),/data-tuition-amount-focus="guide"/);
+  assert.doesNotMatch(render('outstanding',offset),/data-tuition-amount-edit/);
+  const pending={incurred:100000,pending:2,opening:25000,charge:null,owed:null};
+  assert.match(render('guide',pending),/단가 확인 중/);assert.doesNotMatch(render('guide',pending),/100,000원|많음/);
+  assert.match(detail('guide',pending),/단가가 확인된 수업료.*100,000원.*단가 미확정.*2건/);
+  for(const reason of ['조회 중','조회 실패','학생 연결 확인','수업 자료 없음']){
+    const missing=render('guide',{reason});assert.match(missing,/data-comparison="unknown"/);assert.ok(missing.includes(reason));
+    assert.doesNotMatch(detail('outstanding',{reason}),/두 기준의 미납액이 같습니다/);
+  }
+  const unknown={incurred:100000,opening:null,openingReason:'이전 달 수업료 확인',charge:null,owed:null};
+  assert.match(render('guide',unknown),/전월 잔액 확인 중/); assert.match(detail('guide',unknown),/100,000원.*이전 달 수업료 확인/);
+  const drawer=render('guide',source,row,true);
+  assert.doesNotMatch(drawer,/<button/); assert.match(drawer,/이월 반영액이 206,250원 많음/);
+});
 
+test('previous method detail uses actual receipts in the previous accounting month, without network reads',async()=>{
+  const html=await readFile(frontendPath,'utf8'),state={tuition:{selectedMonth:'27-01s',briefingPayments:[]}};
+  const context=vm.createContext({state,formatStudentName:s=>s.trim(),formatWon:n=>n.toLocaleString('ko-KR')+'원'});
+  for(const name of ['parseTuitionMonthYear_','pad2','getTuitionPrevMonthName_','parseTuitionPaidDateKey_','isTuitionAdjustmentPayment_'])
+    vm.runInContext(extractFunction(html,name),context);
+  vm.runInContext(await readFile(new URL('../../../docs/tuition-ledger-details.js',import.meta.url),'utf8'),context);
+  assert.equal(context.parseTuitionPaidDateKey_('01/02','26-12s'),'2027-01-02');
+  assert.equal(context.parseTuitionPaidDateKey_('26-12-31','27-01s'),'2026-12-31');
+  const {previousPayments,paymentDetail}=context.TuitionLedgerDetails;
+  const row={studentName:'표본',previousPaymentMethod:'현장카드',previousPaymentDate:'2026-12-03'};
+  const f=(overrides={})=>({studentName:'표본',sourceMonth:'26-12s',amount:-1234,paidAt:'2026-12-03',paymentType:'현장카드',...overrides});
+  state.tuition.briefingPayments=[f(),f({sourceMonth:'',originMonth:'26-12',paidAt:'2027-01-02',amount:-30000,paymentType:'결제링크'}),
+    f({amount:67000}),f({entryKind:'adjustment'}),f({studentName:'다른학생'}),f({sourceDueMonth:'27-01s'})];
+  const data=previousPayments(row), content=JSON.stringify(paymentDetail(data));
+  assert.equal(data.method,'결제링크');assert.equal(data.receipts.length,2);
+  assert.match(content,/2026년 12월.*결제링크 · 현장카드.*2027-01-02.*30,000원.*2026-12-03.*1,234원/); assert.doesNotMatch(content,/67,000원/);
+  state.tuition.briefingPayments=[f({amount:1})];assert.equal(previousPayments(row).method,'');
+  state.tuition.briefingPayments=[];const fallback=JSON.stringify(paymentDetail(previousPayments(row)));
+  assert.match(fallback,/등록된 수납 방식.*현장카드.*첫 납부일.*2026-12-03/);assert.doesNotMatch(fallback,/1,234원/);
+  assert.equal(previousPayments({studentName:'미기록'}).method,'');
+  state.tuition.briefingPayments=[f()];assert.equal(previousPayments(row).receipts.length,1);
+  state.tuition.selectedMonth='27-02s';assert.equal(previousPayments(row).receipts.length,0);
 });
 
 test('last contact moves to the history drawer and belongs to the selected accounting month', async () => {

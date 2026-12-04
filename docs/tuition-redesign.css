@@ -503,9 +503,24 @@ body #moduleTuition #tuitionStudentListPanel .tuition-amount-cell.is-editable:fo
 @media (min-width:701px) {
   body #moduleTuition #tuitionStudentListPanel .tuition-table {min-width:850px;}
 }
-#tuitionStudentListPanel .tr-student-school {display:block;margin-inline-start:32px;max-width:20ch;color:#52646a;line-height:1.25;}
-#tuitionStudentListPanel .tr-student-school .school-identity {display:inline-flex;align-items:center;gap:4px;max-width:100%;font-size:11px;font-weight:550;text-align:left;}
-#tuitionStudentListPanel .tr-student-school .school-identity>:is(img,.identity-fallback) {width:15px;height:15px;min-width:15px;flex:0 0 15px;object-fit:contain;}
+/* Share both the icon centre and the text edge across the two identity lines. */
+#tuitionStudentListPanel .tuition-student-text {--identity-track:30px;--identity-gap:6px;gap:1px;}
+body #moduleTuition #tuitionStudentListPanel .tuition-student-primary-line {column-gap:var(--identity-gap);}
+body #moduleTuition #tuitionStudentListPanel :is(.tuition-name-link .student-identity,.tr-student-school .school-identity) {
+  display:inline-grid;grid-template-columns:var(--identity-track) minmax(0,1fr);align-items:center;column-gap:var(--identity-gap);
+}
+#tuitionStudentListPanel .student-identity>span:last-child,#tuitionStudentListPanel .school-identity>span:last-child {grid-column:2;}
+#tuitionStudentListPanel .student-identity:not(:has(img))::before {
+  content:"";width:21px;height:21px;grid-column:1;grid-row:1;justify-self:center;
+  background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235a6c70' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='12' cy='8' r='3.5'/%3E%3Cpath d='M5 21v-3a7 7 0 0 1 14 0v3'/%3E%3C/svg%3E");
+}
+#tuitionStudentListPanel .tuition-student-primary-line>.tr-blacklist-icon {width:var(--identity-track);height:var(--identity-track);margin:0;flex:none;}
+#tuitionStudentListPanel .tr-student-school {max-width:24ch;color:#52646a;line-height:1.25;}
+#tuitionStudentListPanel .tr-student-school .school-identity {max-width:100%;font-size:11px;font-weight:550;text-align:left;}
+#tuitionStudentListPanel .tr-student-school .school-identity>:is(img,.identity-fallback) {
+  grid-column:1;grid-row:1;justify-self:center;width:17px;height:17px;min-width:0;object-fit:contain;
+}
+#tuitionStudentListPanel .tr-student-school .identity-fallback svg {width:14px;height:14px;}
 #tuitionStudentListPanel .tr-student-school .school-identity>span:last-child {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
 #tuitionStudentListPanel.tr-hide-school .tr-student-school {display:none;}
 #tuitionStudentHistoryModal .tr-student-visibility {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 12px;font-size:12px;color:#405b51;}
@@ -522,3 +537,41 @@ body #moduleTuition #tuitionStudentListPanel .tuition-amount-cell.is-editable:fo
 .tr-last-contact h3 {margin:0 0 8px;font-size:14px;}
 .tr-last-contact div {display:flex;align-items:center;flex-wrap:wrap;gap:7px;font-size:13px;}
 .tr-last-contact p {margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;}
+
+/* Amount details are mounted outside the scrolling table when a reader opens them. */
+#tuitionStudentListPanel [data-ledger-detail] {box-sizing:border-box;cursor:help;}
+#tuitionStudentListPanel button.tuition-difficulty {border:0;padding:0;font-family:inherit;}
+#tuitionStudentListPanel .tuition-previous-method {padding:2px;margin:0;}
+#tuitionStudentListPanel :is(.tr-source-trigger,.tr-shared-label) {
+  border:0;margin:0;padding:2px 0;background:transparent;color:inherit;font:inherit;text-align:inherit;border-radius:3px;
+}
+#tuitionStudentListPanel .tr-source-trigger {width:100%;}
+#tuitionStudentListPanel .tr-shared-label {color:#52646a;font-size:11px;font-weight:500;white-space:nowrap;}
+#tuitionStudentListPanel :is(.tr-source-trigger .tr-compare-source,.tr-shared-label) {
+  text-decoration:underline dotted #8a9d96;text-underline-offset:3px;
+}
+#tuitionStudentListPanel [data-ledger-detail]:is(:hover,:focus-visible) {background-color:#dae5de;}
+#tuitionStudentListPanel [data-ledger-detail]:focus-visible {outline:2px solid #426c54;outline-offset:2px;}
+#tuitionStudentListPanel .tr-compare-line {align-items:center;min-height:23px;}
+#tuitionStudentListPanel .tr-source-trigger .tr-compare-source {text-align:end;}
+.tr-ledger-tooltip {
+  position:fixed;z-index:10500;box-sizing:border-box;width:max-content;min-width:min(195px,calc(100vw - 16px));
+  max-width:min(320px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;
+  padding:11px 13px;border:1px solid #465763;border-radius:8px;background:#243542;color:#fff;
+  box-shadow:0 4px 14px #152a3829;font-family:inherit;font-size:12px;font-weight:500;line-height:1.5;
+  text-align:left;word-break:keep-all;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;
+}
+.tr-ledger-tooltip[hidden] {display:none;}
+.tr-ledger-tooltip>strong {display:block;color:#fff;font-size:13px;font-weight:700;}
+.tr-ledger-tooltip dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 16px;margin:6px 0 0;}
+.tr-ledger-tooltip dt {margin:0;color:#cbd8df;}
+.tr-ledger-tooltip dd {margin:0;color:#fff;text-align:end;}
+.tr-ledger-tooltip p {margin:7px 0 0;padding-top:6px;border-top:1px solid #53636d;color:#e4eddd;}
+@media (max-width:700px) {
+  #tuitionStudentListPanel .tr-compare-line {justify-content:flex-start;gap:0 5px;}
+  #tuitionStudentListPanel .tr-source-trigger .tr-compare-source {text-align:start;}
+}
+@media (pointer:coarse) {
+  #tuitionStudentListPanel :is(.tr-source-trigger,.tr-shared-label) {min-height:36px;}
+  #tuitionStudentListPanel .tuition-difficulty {min-width:26px;min-height:26px;}
+}

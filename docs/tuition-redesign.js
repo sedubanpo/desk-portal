@@ -18,8 +18,8 @@
   var monthBrowser = $('.tuition-month-browser');
   monthBrowser.appendChild($('.tuition-month-search'));
   var amountFields = [
-    {key:'guideAmount', label:'안내금액', column:'charge'}, {key:'incurred', label:'이월 반영 청구액', column:'charge'},
-    {key:'collectedAmount', label:'순수납액', column:'paid'}, {key:'outstandingAmount', label:'안내 기준 미납', column:'due'}, {key:'incurredDue', label:'발생 기준 미납', column:'due'}
+    {key:'guideAmount', label:'안내금액', column:'charge'}, {key:'incurred', label:'인트라넷 청구액', column:'charge'},
+    {key:'collectedAmount', label:'순수납액', column:'paid'}, {key:'outstandingAmount', label:'안내 기준 미납', column:'due'}, {key:'incurredDue', label:'인트라넷 미납', column:'due'}
   ];
   function fieldAmount(row,key) {
     if(key==='incurred'||key==='incurredDue'){
@@ -177,9 +177,9 @@
   addListFilter('수강료 난이도', '수강료 난이도 선택', ['전체','S','A','B','C','미책정'], function(value) {
     selectedDifficulty = value;
   });
-  var managementFilters = addListFilter('수납 관리', '수납 관리 필터', ['전체','수강료 차이','발생 기준 미납','블랙리스트'], function(value) {
+  var managementFilters = addListFilter('수납 관리', '수납 관리 필터', ['전체','수강료 차이','인트라넷 미납','블랙리스트'], function(value) {
     blacklistOnly = value === '블랙리스트';
-    incurredDueOnly = value === '발생 기준 미납';
+    incurredDueOnly = value === '인트라넷 미납';
     differenceOnly = value === '수강료 차이';
   });
   var differenceButton = managementFilters.querySelector('[data-filter-value="수강료 차이"]');
@@ -273,6 +273,7 @@
   reportIds.slice(1).forEach(function(id){var el=document.getElementById(id);el.classList.add('tr-inline-report');reports.appendChild(el);el.querySelectorAll('.tuition-wide-close').forEach(function(b){b.addEventListener('click',function(){selectView(0);});});});
   tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','수강료 정산 보기');
   tablePanel.id='tuitionStudentListPanel';tablePanel.setAttribute('role','tabpanel');
+  TuitionLedgerDetails.bind(tablePanel);
   function selectView(index) {
     ui.view=index; reports.hidden=index===0; tablePanel.hidden=index!==0;archive.hidden=index!==0;
     tabButtons.forEach(function(b,i){b.classList.toggle('primary',i===index);b.setAttribute('aria-selected',String(i===index));b.tabIndex=i===index?0:-1;});
@@ -400,9 +401,9 @@
       var figures=tuitionAccrualFigures_(row);
       [['수강료','guide'],['미납액','outstanding']].forEach(function(pair){
         var cell=tr.querySelector('[data-ledger-label="'+pair[0]+'"]');
-        var focused=cell.contains(document.activeElement);
+        var focused=cell.contains(document.activeElement), hint=focused && document.activeElement.hasAttribute('data-ledger-detail');
         cell.innerHTML=tuitionComparedCell_(row,pair[1],figures);
-        if(focused)cell.querySelector('button')?.focus({preventScroll:true});
+        if(focused)cell.querySelector(hint ? '[data-ledger-detail]' : '[data-tuition-amount-edit]')?.focus({preventScroll:true});
       });
     });
     refreshLucideIcons_();

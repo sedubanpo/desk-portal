@@ -313,7 +313,7 @@ test('tuition settlement exposes compact editing, payment methods, contact chann
   ['카톡', '전화', '문자', '구두\\(대화\\)'].forEach(channel => {
     assert.match(source, new RegExp(`data-tuition-choice="${channel}"`));
   });
-  assert.match(source, /buildTuitionPreviousMethod_\(row\.previousPaymentMethod\)/);
+  assert.match(source, /buildTuitionPreviousMethod_\(row\)/);
   assert.match(source, /return \(d\.getMonth\(\) \+ 1\) \+ "\/" \+ d\.getDate\(\)/);
   assert.match(source, /id="tuitionTemplateSettingsModal"/);
   assert.match(source, /ensureTuitionStudentPrefix_/);
