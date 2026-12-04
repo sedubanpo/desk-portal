@@ -166,6 +166,7 @@ test('tuition refresh clears a visible spinner when a newer silent refresh super
   let call = 0;
   const refreshTuitionSummary = loadFunction(source, 'refreshTuitionSummary', {
     state,
+    loadTuitionAccruals_: () => {},
     setLoading: (visible) => loading.push(visible),
     renderTuitionOpsStatus_: () => {},
     runServer: () => (call += 1) === 1 ? first.promise : second.promise,
@@ -381,6 +382,7 @@ function historyHarness(source) {
   const state = { tuition: {} };
   const openTuitionStudentHistoryModal = loadFunction(source, 'openTuitionStudentHistoryModal_', {
     state,
+    renderTuitionStudentVisibility_: () => {},
     formatStudentName: (name) => String(name || '').trim(),
     tuitionStudentHistorySummaryEl: summary,
     tuitionIdentity_: genderContext.StudentGenderIcons.render,

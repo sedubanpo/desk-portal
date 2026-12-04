@@ -7647,8 +7647,7 @@
       opacity: 0.55;
     }
     .tuition-row-hidden td {
-      background: #f4f7f5 !important;
-      color: #6b7c72;
+      color: #596a60;
     }
     .tuition-row-hidden .tuition-student-dot {
       background: #94a39b;
@@ -17723,7 +17722,7 @@
   <link rel="stylesheet" href="./login.css">
   <link rel="stylesheet" href="./supplies-assets.css?v=20261202-ledger">
 <link rel="stylesheet" href="./tuition-import.css?v=20260915-payments">
-<link rel="stylesheet" href="./tuition-redesign.css?v=20261204-opening">
+<link rel="stylesheet" href="./tuition-redesign.css?v=20261204-ledger">
 <link rel="stylesheet" href="./tuition-groups.css?v=20261110-difficulty">
 <link rel="stylesheet" href="./mini-office.css?v=20261202-journal-tools">
 <link rel="stylesheet" href="./student-rewards.css?v=20261013">
@@ -18328,7 +18327,7 @@
               <table class="tuition-table" aria-label="학생별 수납 현황" aria-describedby="tuitionComparisonHelp tuitionAccrualNote">
                 <thead>
                   <tr>
-                    <th scope="col"><span class="tr-student-heading">학생</span><span class="tr-page-select-label">전체 선택</span></th><th scope="col" class="tuition-school-head">학교 / 학년</th>
+                    <th scope="col"><span class="tr-student-heading">학생</span><span class="tr-page-select-label">전체 선택</span></th>
                     <th scope="col" data-money-column="charge">수강료</th>
                     <th scope="col" data-money-column="paid">순수납액</th>
                     <th scope="col" data-money-column="due">미납액</th>
@@ -20478,6 +20477,12 @@
         <button class="tuition-wide-close" id="closeTuitionStudentHistoryBtn" type="button">닫기</button>
       </div>
       <div class="panel-sub" id="tuitionStudentHistorySummary">학생을 선택하면 이력이 표시됩니다.</div>
+      <div class="tr-student-visibility" id="tuitionStudentVisibility" hidden>
+        <span id="tuitionVisibilityScope"></span>
+        <button type="button" id="tuitionVisibilityToggle" class="act-btn"></button>
+        <button type="button" id="tuitionCarryNoticeHide" class="act-btn" hidden>전월 미납 표시 숨기기</button>
+        <span role="status" id="tuitionVisibilityResult"></span>
+      </div>
       <div class="tuition-history-tabs" role="tablist" aria-label="학생 수강료 정보">
         <button class="tuition-history-tab active" type="button" data-tuition-history-tab="history" role="tab" aria-selected="true">월별 수강료 이력</button>
         <button class="tuition-history-tab" type="button" data-tuition-history-tab="memo" role="tab" aria-selected="false"><i data-lucide="triangle-alert" aria-hidden="true"></i>수강료 메모<span class="tuition-history-tab-count" id="tuitionStudentMemoCount">0</span></button>
@@ -39079,6 +39084,10 @@
       settingsTeacherFilterEl.addEventListener("change", renderSettingsReports);
       settingsWeeklyTeacherFilterEl.addEventListener("change", renderSettingsWeekdayReport);
 
+      tuitionStudentBodyEl.addEventListener("click", function(event) {
+        var button = event.target.closest("[data-tuition-amount-edit]");
+        if (button) openTuitionAmountAdjustModal_(button.dataset.tuitionAmountEdit, button.dataset.tuitionAmountFocus || "guide");
+      });
       tuitionRefreshBtnEl.addEventListener("click", function() {
         refreshTuitionSummary(true, { refreshAccruals: true });
       });
@@ -39406,7 +39415,7 @@
     }
 
 	    function ensureTuitionLoaded() {
-	      if (state.tuition.loaded) return Promise.resolve();
+	      if (state.tuition.loaded) { loadTuitionAccruals_(); return Promise.resolve(); }
 	      return loadTuitionBootstrap();
 	    }
 
@@ -39509,13 +39518,10 @@
       function isCurrentRequest() {
         return state.tuition.summaryRequestVersion === requestVersion && state.tuition.selectedMonth === requestedMonth;
       }
+      loadTuitionAccruals_(!!options.refreshAccruals || (!!forceReload && state.tuition.accruals?.status === "error"));
       if (forceReload) {
         state.tuition.loaded = false;
         state.tuition.difficulty = null;
-        if (options.refreshAccruals || state.tuition.accruals?.status === "error") {
-          state.tuition.accruals = null;
-          state.tuition.refreshAccruals = true;
-        }
         state.tuition.unpaidCacheByMonth = {};
         state.tuition.monthlySales = null;
         state.tuition.guideDashboard = null;
@@ -39827,6 +39833,7 @@
     }
 
 	    function renderTuitionSummary(data) {
+      state.tuition.ledgerMonth = state.tuition.selectedMonth;
 	      loadTuitionDifficulty_();
       loadTuitionPreviousCard_();
       loadTuitionAccruals_();
@@ -40445,7 +40452,7 @@
           '</button>';
         }).join("")
         : '<button type="button" class="tuition-inactive-chip" data-pay-inactive-manual="1">' + escapeHtml(keyword) + ' 수납 입력</button>';
-      return '<tr class="tuition-inactive-search-row"><td colspan="9">' +
+      return '<tr class="tuition-inactive-search-row"><td colspan="8">' +
         '<div class="tuition-inactive-search">' +
           '<span class="muted">' + (matches.length ? '중지·퇴원 학생 검색 결과' : '현재 조건에 맞는 재원생이 없습니다.') + '</span>' +
           chips +
@@ -40476,14 +40483,14 @@
       tuitionRowsPillEl.textContent = rows.length + "명";
       if (!rows.length) {
         if (state.tuition.pendingSummary) {
-          tuitionStudentBodyEl.innerHTML = '<tr><td colspan="9">월별 수강료 요약을 백그라운드에서 준비 중입니다.</td></tr>';
+          tuitionStudentBodyEl.innerHTML = '<tr><td colspan="8">월별 수강료 요약을 백그라운드에서 준비 중입니다.</td></tr>';
         } else {
           if (window.TuitionRedesign && TuitionRedesign.hasListFilter()) {
-            tuitionStudentBodyEl.innerHTML = '<tr><td colspan="9">' + escapeHtml(TuitionRedesign.listEmptyMessage()) + '</td></tr>';
+            tuitionStudentBodyEl.innerHTML = '<tr><td colspan="8">' + escapeHtml(TuitionRedesign.listEmptyMessage()) + '</td></tr>';
             TuitionRedesign.afterRows();
             return;
           }
-          tuitionStudentBodyEl.innerHTML = renderTuitionInactiveSearchRow_() || '<tr><td colspan="9">표시할 수강료 데이터가 없습니다.</td></tr>';
+          tuitionStudentBodyEl.innerHTML = renderTuitionInactiveSearchRow_() || '<tr><td colspan="8">표시할 수강료 데이터가 없습니다.</td></tr>';
           bindTuitionInactiveSearchActions_();
           if (state.tuition.keyword) loadTuitionInactiveStudentMatches_(state.tuition.keyword);
         }
@@ -40494,21 +40501,18 @@
 
       tuitionStudentBodyEl.innerHTML = sortedRows.map(function(row) {
         if (row.__group) {
-          return '<tr class="tuition-group-row"><td colspan="9">' + escapeHtml(row.status) + '<span class="g-meta">' + row.count + '명</span></td></tr>';
+          return '<tr class="tuition-group-row"><td colspan="8">' + escapeHtml(row.status) + '<span class="g-meta">' + row.count + '명</span></td></tr>';
         }
         var figures = tuitionAccrualFigures_(row);
         var carryInfo = getTuitionPreviousMonthCarryInfo_(row.studentName, state.tuition.selectedMonth, { currentRow: row });
-        var rowClass = "tuition-row-default";
-        if (row.unpaidStatus === "안내이전") rowClass = "tuition-row-unguided";
-        else if (row.unpaidStatus === "안내완료") rowClass = "tuition-row-guided";
-        else if (row.unpaidStatus === "일부완료") rowClass = "tuition-row-partial";
-        else if (row.unpaidStatus === "확인필요") rowClass = "tuition-row-check";
-        else if (row.unpaidStatus === "납부완료" || row.unpaidStatus === "이월금") rowClass = "tuition-row-paid";
+        var savedStatus = row.unpaidStatus || "안내이전";
+        var tone = {"안내이전":"unguided","안내완료":"guided","확인필요":"check","일부완료":"partial",
+          "납부예정":"planned","연락두절":"unreachable","이월금":"credit","납부완료":"paid"}[savedStatus] || "default";
+        var rowClass = "tuition-row-" + tone;
         if (carryInfo) rowClass += " tuition-row-carryover";
         if (row.hiddenFromTuition) rowClass += " tuition-row-hidden";
-        return '<tr class="' + rowClass + '">' +
+        return '<tr class="' + rowClass + '" data-ledger-status="' + escapeHtml(savedStatus) + '">' +
           '<td>' + buildTuitionStudentCell(row, carryInfo) + '</td>' +
-          '<td class="tuition-school-cell" title="' + escapeHtml((row.school || '학교 미입력') + ' / ' + formatTuitionGradeLabel(row.grade)) + '">' + StudentGenderIcons.school(row.school || '학교 미입력', row.grade || '') + '</td>' +
           '<td data-ledger-label="수강료">' + tuitionComparedCell_(row, "guide", figures) + '</td>' +
           '<td data-ledger-label="순수납액">' + buildTuitionAmountCell(row, "collected", row.collectedAmount || 0) + '</td>' +
           '<td data-ledger-label="미납액">' + tuitionComparedCell_(row, "outstanding", figures) + '</td>' +
@@ -40540,11 +40544,6 @@
           openTuitionPaymentModal(studentName);
         });
       });
-      Array.prototype.forEach.call(document.querySelectorAll("[data-tuition-amount-edit]"), function(btn) {
-        btn.addEventListener("click", function() {
-          openTuitionAmountAdjustModal_(btn.getAttribute("data-tuition-amount-edit") || "", btn.getAttribute("data-tuition-amount-focus") || "guide");
-        });
-      });
       Array.prototype.forEach.call(document.querySelectorAll("[data-status-save-student]"), function(btn) {
         btn.addEventListener("click", function() {
           var studentName = btn.getAttribute("data-status-save-student") || "";
@@ -40559,20 +40558,6 @@
           if (!studentName) return;
           if (window.TuitionRedesign) TuitionRedesign.openStudent(studentName);
           else openTuitionStudentHistoryModal_(studentName);
-        });
-      });
-      Array.prototype.forEach.call(document.querySelectorAll("[data-hide-tuition-carryover]"), function(btn) {
-        btn.addEventListener("click", function(event) {
-          event.preventDefault();
-          event.stopPropagation();
-          hideTuitionPreviousMonthCarryover_(btn.getAttribute("data-hide-tuition-carryover") || "");
-        });
-      });
-      Array.prototype.forEach.call(document.querySelectorAll("[data-toggle-tuition-hidden]"), function(btn) {
-        btn.addEventListener("click", function(event) {
-          event.preventDefault();
-          event.stopPropagation();
-          saveTuitionStudentHidden_(btn.getAttribute("data-toggle-tuition-hidden") || "", btn.getAttribute("data-hidden-next") === "true");
         });
       });
       if (window.TuitionRedesign) TuitionRedesign.afterRows();
@@ -40777,6 +40762,7 @@
       tuitionStudentHistoryListEl.innerHTML = '<div class="tuition-cal-empty">데이터 계산 중...</div>';
       renderTuitionStudentMemoPanel_();
       tuitionStudentHistoryModalEl.style.display = "flex";
+      renderTuitionStudentVisibility_(true);
       setTuitionStudentHistoryTab_("history");
       runServer("getTuitionStudentMonthlyHistory", { studentName: targetName })
         .then(function(res) {
@@ -40970,20 +40956,17 @@
     }
 
     function buildTuitionStudentCell(row, carryInfo) {
-      var carryHtml = "";
-      var school = String(row.school || "학교미입력").trim();
+      var school = String(row.school || "").trim() || "학교 미입력";
       var grade = String(row.grade || "").trim();
-      var compactGrade = /^\d+$/.test(grade) ? grade : grade.replace(/학년$/, "");
-      var identity = school + (compactGrade ? " " + compactGrade : "");
-      if (carryInfo) {
-        carryHtml = '<span class="tuition-student-carryover">전월 미납 ' + formatWon(carryInfo.outstandingAmount || 0) +
-          '<button type="button" class="tuition-carryover-hide-btn" data-hide-tuition-carryover="' + escapeHtml(formatStudentName(row.studentName)) + '" title="이 학생의 전월 미납 표시 숨김">숨김</button></span>';
-      }
+      if (/^[1-6]$/.test(grade)) grade += "학년";
+      var identity = school + (grade ? " " + grade : "");
+      var carryHtml = carryInfo ? '<span class="tuition-student-carryover">전월 미납 ' + formatWon(carryInfo.outstandingAmount || 0) + '</span>' : "";
       return '<div class="tuition-student-cell">' +
         '<span class="tuition-student-dot"></span>' +
         '<div class="tuition-student-text">' +
           '<div class="tuition-student-primary-line">' + tuitionBlacklistIcon_(row.studentName) + '<button type="button" class="tuition-student-name tuition-name-link" data-student-history="' + escapeHtml(formatStudentName(row.studentName)) + '">' + tuitionActionName_(row.studentName) + '</button>' + tuitionDifficultyBadge_(row.studentName) + buildTuitionPreviousMethod_(row.previousPaymentMethod) + buildTuitionStudentMemoWarning_(row.studentName, row.tuitionMemoWarning) +
-            '<button type="button" class="tuition-student-hide-btn" data-toggle-tuition-hidden="' + escapeHtml(formatStudentName(row.studentName)) + '" data-hidden-next="' + (row.hiddenFromTuition ? 'false' : 'true') + '" title="' + (row.hiddenFromTuition ? '정산 상세에 다시 표시' : '정산 상세에서 숨기기') + '" aria-label="' + escapeHtml(formatStudentName(row.studentName)) + (row.hiddenFromTuition ? ' 정산 상세에 다시 표시' : ' 정산 상세에서 숨기기') + '"><i data-lucide="' + (row.hiddenFromTuition ? 'eye' : 'eye-off') + '" aria-hidden="true"></i></button></div>' +
+            '</div><div class="tr-student-school" title="' + escapeHtml(identity) + '">' + StudentGenderIcons.school(school, grade) + '</div>' +
+          (row.hiddenFromTuition ? '<small class="tr-hidden-label">정산 목록에서 숨김</small>' : '') +
           (row.autoHiddenBeforeAttendance ? '<small>첫 등원 예정 · ' + escapeHtml(row.firstAttendanceDate) + '</small>' : '') + carryHtml +
         '</div>' +
       '</div>';
@@ -41005,31 +40988,53 @@
       return { "결제링크": "link-2", "현장카드": "credit-card", "계좌이체": "landmark", "현금": "banknote", "서울페이": "scan-line", "기타": "ellipsis" }[method] || "wallet-cards";
     }
 
-    function loadTuitionAccruals_() {
-      var month = state.tuition.selectedMonth, prior = state.tuition.accruals;
-      if (!month || (prior && prior.month === month)) return;
-      var force = !!state.tuition.refreshAccruals;
-      state.tuition.refreshAccruals = false;
-      var entry = {month:month, status:"loading", byName:{}};
+    function clearTuitionAccruals_() {
+      if (state.tuition.accrualCache) state.tuition.accrualCache.clear();
+      state.tuition.accruals = null;
+      state.tuition.ledgerMonth = "";
+    }
+    function loadTuitionAccruals_(force) {
+      var month = state.tuition.selectedMonth;
+      if (!month) return;
+      var account = state.cloudIdentity?.uid || state.firebaseUser?.uid || "";
+      var day = new Intl.DateTimeFormat("sv-SE", {timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+      var prior = state.tuition.accruals;
+      if (!force && prior?.status === "error" && prior.month === month && prior.day === day && prior.account === account) return;
+      var cache = state.tuition.accrualCache || (state.tuition.accrualCache = TuitionReconciliation.monthCache());
+      var entry = cache.get({month:month, account:account, day:day, force:!!force, load:function() {
+        return runServer("getTuitionAccruals", {monthName:month, forceRefresh:!!force});
+      }});
+      if (prior === entry) return;
+      entry.day = day; entry.account = account;
       state.tuition.accruals = entry;
       var note = document.getElementById("tuitionAccrualNote");
-      note.textContent = "전월 잔액과 당월 수업료를 조회하고 있습니다.";
-      runServer("getTuitionAccruals", {monthName:month, forceRefresh:force}).then(function(data) {
-        if (!data || !data.success || data.monthName !== month || !data.byName) throw Error("발생액 조회 실패");
-        entry.status = "ready"; entry.byName = data.byName; entry.through = data.through;
-      }).catch(function() { entry.status = "error"; }).finally(function() {
-        if (state.tuition.accruals !== entry || state.tuition.selectedMonth !== month) return;
-        note.textContent = entry.status === "ready"
-          ? "인트라넷 수업료 · 전월 잔액 반영 · " + entry.through + " 기준"
-          : "인트라넷 발생액을 불러오지 못했습니다. 안내·수납 기록은 계속 확인할 수 있습니다. ";
+      function showPhase() {
+        note.dataset.phase = entry.status;
+        note.textContent = entry.status === "ready" ? "인트라넷 수업료 · 전월 잔액 반영 · " + entry.through + " 기준"
+          : entry.status === "loading" ? "전월 잔액과 당월 수업료를 불러오는 중입니다. 안내액과 수납액은 먼저 확인할 수 있습니다."
+          : "전월 잔액과 당월 수업료를 불러오지 못했습니다. ";
         if (entry.status === "error") {
           var retry = document.createElement("button"); retry.type = "button"; retry.className = "act-btn"; retry.textContent = "발생액 다시 조회";
-          retry.onclick = function() { state.tuition.accruals = null; state.tuition.refreshAccruals = true; loadTuitionAccruals_(); renderTuitionStudentRows(); };
+          retry.onclick = function() { loadTuitionAccruals_(true); };
           note.appendChild(retry);
         }
-        if (window.TuitionRedesign) TuitionRedesign.refreshReceiptAmounts();
-        applyTuitionLocalFilters_();
-      });
+      }
+      function updateAmounts() {
+        if (state.tuition.ledgerMonth !== month) return;
+        if (window.TuitionRedesign) TuitionRedesign.refreshAccrualAmounts();
+        else renderTuitionStudentRows();
+      }
+      showPhase();
+      if (force || (entry.status === "loading" && prior?.month === month && prior.status === "ready")) updateAmounts();
+      if (entry.status === "loading" && !entry.observed) {
+        entry.observed = true;
+        entry.promise.then(function() {
+          if (state.tuition.accruals !== entry || state.tuition.selectedMonth !== month ||
+              (state.cloudIdentity?.uid || state.firebaseUser?.uid || "") !== account) return;
+          showPhase();
+          updateAmounts();
+        });
+      }
     }
     function tuitionAccrualFigures_(row) {
       return TuitionReconciliation.figures(row, state.tuition.accruals, state.tuition.selectedMonth);
@@ -42785,38 +42790,56 @@
         });
     }
 
+    function renderTuitionStudentVisibility_(opening) {
+      var panel = document.getElementById("tuitionStudentVisibility");
+      var month = state.tuition.selectedMonth, name = state.tuition.studentHistoryTarget;
+      if (opening === true) {
+        panel.dataset.month = month || "";
+        document.getElementById("tuitionVisibilityResult").textContent = "";
+      }
+      var row = (state.tuition.allRows || []).find(function(item) { return formatStudentName(item.studentName) === name; });
+      panel.hidden = !row || !month || panel.dataset.month !== month || (state.tuition.ledgerMonth && state.tuition.ledgerMonth !== month);
+      if (panel.hidden) return;
+      var button = document.getElementById("tuitionVisibilityToggle");
+      var key = JSON.stringify([state.cloudIdentity?.uid || "", month, name]);
+      button.disabled = !!state.tuition.visibilityWrites?.has(key);
+      button.textContent = button.disabled ? "저장 중…" : row.hiddenFromTuition ? "정산 목록에 다시 표시" : "정산 목록에서 숨기기";
+      document.getElementById("tuitionVisibilityScope").textContent = formatTuitionMonthLabel_(month) + " 목록";
+      button.onclick = function() { saveTuitionStudentHidden_(name, !row.hiddenFromTuition); };
+      var carry = document.getElementById("tuitionCarryNoticeHide");
+      carry.hidden = !getTuitionPreviousMonthCarryInfo_(name, month, {currentRow:row});
+      carry.onclick = function() { Promise.resolve(hideTuitionPreviousMonthCarryover_(name)).finally(renderTuitionStudentVisibility_); };
+    }
+
     function saveTuitionStudentHidden_(studentName, hidden) {
-      var row = (state.tuition.allRows || []).find(function(item) {
-        return formatStudentName(item.studentName) === formatStudentName(studentName);
-      });
-      if (!row) return;
-      Array.prototype.forEach.call(document.querySelectorAll("[data-toggle-tuition-hidden]"), function(button) {
-        button.disabled = true;
-      });
-      runServerWriteWithRetry_("saveTuitionStatusOnly", {
-        monthName: state.tuition.selectedMonth,
-        studentName: row.studentName,
-        guideAmount: toNumber(row.guideAmount, 0),
-        unpaidStatus: row.unpaidStatus,
-        hiddenFromTuition: Boolean(hidden),
-        reason: hidden ? "수강 종료 학생 정산 상세 숨김" : "정산 상세 숨김 해제"
-      }, {
-        onRetry: function() {
-          setLoading(true, hidden ? "학생을 정산 상세에서 숨기는 중입니다..." : "숨긴 학생을 다시 표시하는 중입니다...");
-        }
-      }).then(function() {
+      var month = state.tuition.selectedMonth, uid = state.cloudIdentity?.uid || "";
+      var row = (state.tuition.allRows || []).find(function(item) { return formatStudentName(item.studentName) === studentName; });
+      if (!row || !month) return;
+      var key = JSON.stringify([uid, month, studentName]);
+      var writes = state.tuition.visibilityWrites || (state.tuition.visibilityWrites = new Set());
+      if (writes.has(key)) return;
+      writes.add(key);
+      renderTuitionStudentVisibility_();
+      var message = document.getElementById("tuitionVisibilityResult");
+      message.textContent = "";
+      function sameLedger() { return state.tuition.selectedMonth === month && (state.cloudIdentity?.uid || "") === uid; }
+      function sameStudent() { return sameLedger() && state.tuition.studentHistoryTarget === studentName; }
+      return runServerWriteWithRetry_("saveTuitionStatusOnly", {
+        monthName: month, studentName: row.studentName, hiddenFromTuition: Boolean(hidden),
+        reason: hidden ? "학생 정산 목록 숨김" : "학생 정산 목록 숨김 해제"
+      }).then(function(res) {
+        if (!sameLedger()) return;
         state.tuition.allRows = (state.tuition.allRows || []).map(function(item) {
-          if (formatStudentName(item.studentName) !== formatStudentName(row.studentName)) return item;
-          return Object.assign({}, item, { hiddenFromTuition: Boolean(hidden) });
+          if (formatStudentName(item.studentName) !== studentName) return item;
+          return Object.assign({}, item, { hiddenFromTuition: Boolean(hidden), unpaidStatus: res.status || item.unpaidStatus });
         });
         applyTuitionLocalFilters_();
-      }).catch(function(err) {
-        alert("학생 숨김 저장 오류: " + (err.message || String(err)));
+        if (sameStudent()) message.textContent = hidden ? "목록에서 숨겼습니다." : "목록에 다시 표시했습니다.";
+      }).catch(function() {
+        if (sameStudent()) message.textContent = "저장하지 못했습니다. 다시 시도해 주세요.";
       }).finally(function() {
-        setLoading(false);
-        Array.prototype.forEach.call(document.querySelectorAll("[data-toggle-tuition-hidden]"), function(button) {
-          button.disabled = false;
-        });
+        writes.delete(key);
+        if (sameStudent()) renderTuitionStudentVisibility_();
       });
     }
 
@@ -43577,6 +43600,7 @@
     }
 
     function showEntryGate() {
+      clearTuitionAccruals_();
       var welcome = document.getElementById("deskWelcome");
       if (welcome) welcome.remove();
       entryGateEl.style.display = "flex";
@@ -43660,6 +43684,7 @@ window.SeduHubAdapter={
               if (state.firebaseUser) resetDeskSupplySession_();
               state.firebaseUser = null;
               window.StudentGenderIcons.stop();
+              clearTuitionAccruals_();
               state.cloudIdentity = null;
               state.cloudApiReady = false;
               if (openPasswordChangeBtnEl) openPasswordChangeBtnEl.style.display = "none";
@@ -43672,6 +43697,7 @@ window.SeduHubAdapter={
             }).catch(function(err) {
               state.firebaseUser = null;
               window.StudentGenderIcons.stop();
+              clearTuitionAccruals_();
               state.cloudIdentity = null;
               state.cloudApiReady = false;
               entryErrorTextEl.textContent = err.message || "근무자 권한을 확인하지 못했습니다.";
@@ -46745,9 +46771,9 @@ window.SeduHubAdapter={
   </script>
 <script src="./payment-link-parser.js?v=20261121-due-month"></script>
 <script src="./payment-link-upload.js?v=20261121-due-month"></script>
-<script src="./tuition-reconciliation.js?v=20261204-opening"></script>
+<script src="./tuition-reconciliation.js?v=20261204-ledger"></script>
 <script src="./tuition-blacklist.js?v=20261121-contact"></script>
-<script src="./tuition-redesign.js?v=20261204-opening"></script>
+<script src="./tuition-redesign.js?v=20261204-ledger"></script>
 <link rel="stylesheet" href="./tuition-sales.css?v=20261104-3">
 <script src="./tuition-sales.js?v=20261104-3"></script>
 <script src="./tuition-groups.js?v=20261104-grade"></script>

@@ -383,7 +383,33 @@
     });
   });
   var toastStack=document.createElement('div');toastStack.className='tr-toasts';toastStack.setAttribute('aria-live','polite');document.body.appendChild(toastStack);
+  function refreshAccrualAmounts(){
+    refreshReceiptAmounts();
+    var filters=ui.filters;
+    if (differenceOnly || incurredDueOnly || /^incurred(?:Due)?-/.test(sortMenu.value) ||
+        [filters.incurredMin,filters.incurredMax,filters.incurredDueMin,filters.incurredDueMax].some(Boolean)) {
+      applyTuitionLocalFilters_();
+      return;
+    }
+    // Preserve the current page, scroll position, selection and unsaved status edits.
+    var rows=state.tuition.rows||[], byName=new Map(rows.map(function(row){return [formatStudentName(row.studentName),row];}));
+    TuitionRedesign.listRows(rows); // update the difference count for the current grade and difficulty
+    tuitionStudentBodyEl.querySelectorAll('tr[data-ledger-status]').forEach(function(tr){
+      var row=byName.get(tr.querySelector('[data-student-history]')?.dataset.studentHistory);
+      if(!row)return;
+      var figures=tuitionAccrualFigures_(row);
+      [['수강료','guide'],['미납액','outstanding']].forEach(function(pair){
+        var cell=tr.querySelector('[data-ledger-label="'+pair[0]+'"]');
+        var focused=cell.contains(document.activeElement);
+        cell.innerHTML=tuitionComparedCell_(row,pair[1],figures);
+        if(focused)cell.querySelector('button')?.focus({preventScroll:true});
+      });
+    });
+    refreshLucideIcons_();
+  }
+
   window.TuitionRedesign={
+    refreshAccrualAmounts:refreshAccrualAmounts,
     refreshReceiptAmounts:refreshReceiptAmounts,
     toast:function(text,error){var el=document.createElement('div');el.className='tr-toast'+(error?' is-error':'');el.setAttribute('role',error?'alert':'status');var label=document.createElement('span');label.textContent=text;el.appendChild(label);var close=document.createElement('button');close.type='button';close.setAttribute('aria-label','알림 닫기');close.textContent='×';close.onclick=function(){el.remove();};el.appendChild(close);toastStack.appendChild(el);setTimeout(function(){el.remove();},8000);},
     matches:function(r){var f=ui.filters;return (!f.school||String(r.school||'')===f.school)&&(!f.grade||String(r.grade||'')===f.grade)&&amountFields.every(function(field){
@@ -441,7 +467,7 @@
       tuitionStudentBodyEl.querySelectorAll('tr').forEach(function(row){var name=row.querySelector('[data-student-history]');if(!name||row.querySelector('[data-tr-select]'))return;var cb=document.createElement('input');cb.type='checkbox';cb.dataset.trSelect=name.dataset.studentHistory;cb.setAttribute('aria-label',name.dataset.studentHistory+' 선택');cb.checked=ui.selected.has(cb.dataset.trSelect);row.cells[0].prepend(cb);cb.onchange=function(){if(cb.checked)ui.selected.add(cb.dataset.trSelect);else ui.selected.delete(cb.dataset.trSelect);if(ui.onlySelected)applyTuitionLocalFilters_();else TuitionRedesign.afterRows();};});
       $('span',selectedControl).textContent=ui.selected.size+'명';var checks=Array.from(tuitionStudentBodyEl.querySelectorAll('[data-tr-select]'));var selected=checks.filter(function(c){return c.checked;}).length;$('#tuitionSelectPage').checked=checks.length>0&&selected===checks.length;$('#tuitionSelectPage').indeterminate=selected>0&&selected<checks.length;
       var k=state.tuition.kpi||{},pct=k.expectedAmount>0?100*(k.collectedAmount||0)/k.expectedAmount:null;rate.style.setProperty('--rate',Math.max(0,Math.min(100,pct||0))+'%');$('strong',rate).textContent=pct==null?'—':pct.toFixed(1)+'%';rate.setAttribute('aria-label','안내 금액 대비 수납률 '+(pct==null?'산정 불가':pct.toFixed(1)+'%'));
-      tuitionRowsPillEl.textContent=(difficultyNotice() ? '—' : listCount+'명');
+      tuitionRowsPillEl.textContent=(difficultyNotice() || ((differenceOnly || incurredDueOnly) && !accrualsReady()) ? '—' : listCount+'명');
       if(!listCount){counts.textContent='';pager.innerHTML='';}
     },
     historyError:function(message){contactPanel.innerHTML=lastContactSection(state.tuition.studentHistoryTarget,[],false)+'<p class="tr-empty" role="alert">'+esc(message)+' · 패널을 다시 열어 재시도해 주세요.</p>';},

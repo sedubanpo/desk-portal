@@ -322,7 +322,8 @@ test('tuition settlement exposes compact editing, payment methods, contact chann
   assert.match(source, /\.tuition-amount-cell\.is-editable i,[\s\S]*?\.tuition-amount-cell\.is-editable svg \{[\s\S]*?width: 11px;[\s\S]*?height: 11px;/);
   assert.match(source, /\.tuition-student-name\.tuition-name-link \{[\s\S]*?font-weight: 950;/);
   assert.doesNotMatch(source, /<th[^>]*>마지막 연락<\/th>/);
-  assert.match(source, /class="tuition-school-head">학교 \/ 학년<\/th>/);
+  assert.doesNotMatch(source, /<th[^>]+tuition-school-head/);
+  assert.match(source, /class="tr-student-school"/);
   assert.match(source, /data-contact-student="[^\n]+?>기록 보기<\/button>/);
   assert.match(source, /\.tuition-amount-cell \.v \{[\s\S]*?white-space: nowrap;/);
   assert.match(source, /function isTuitionAdjustmentPayment_\(row\)/);
@@ -350,7 +351,8 @@ test('tuition settlement exposes compact editing, payment methods, contact chann
   assert.match(source, /state\.tuition\.briefingMonths/);
   assert.match(source, />일일 수납 브리핑<\/button>/);
   assert.match(source, /var routeOrder = \["결제링크", "계좌", "서울페이", "현장결제", "현금", "카드", "기타"\]/);
-  assert.match(source, /data-toggle-tuition-hidden=/);
+  assert.doesNotMatch(source, /data-toggle-tuition-hidden=/);
+  assert.match(source, /id="tuitionStudentHistoryModal"[\s\S]*?id="tuitionVisibilityToggle"/);
   assert.match(source, /hiddenFromTuition: Boolean\(hidden\)/);
   assert.match(source, /id="tuitionHiddenStudentsBtn"/);
   assert.match(source, /usesBriefingBundle \? state\.tuition\.briefingPayments/);

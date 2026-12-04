@@ -1014,3 +1014,19 @@ test('additions preserve a migrated index, reject invalid deltas, and stay withi
   const newMonth=await api.saveTuitionFollowup({...base,monthName:'26-08s',addedGuideAmount:25000,clientRequestId:'delta-other-month'},{});
   assert.equal(newMonth.guideAmount,25000);
 });
+
+test('hiding and restoring from the drawer preserve the authoritative notice, contact count and status',async()=>{
+  const seed=tuitionSeed(),store=memoryStore(seed.documents);
+  const api=createTuitionHandlers({store,now:()=>new Date('2026-07-15T05:20:00Z')});
+  const student='김재희',base={monthName:seed.month,studentName:student};
+  const current=()=>store.dump()['tuitionMonthSnapshots/tm_26-07s'].rows.find(r=>r.studentName===student);
+  await api.saveTuitionStatusOnly({...base,unpaidStatus:'납부예정',clientRequestId:'drawer-status'});
+  const before=current();
+  for(const hidden of [true,false]){
+    const res=await api.saveTuitionStatusOnly({...base,hiddenFromTuition:hidden,clientRequestId:'drawer-'+hidden});
+    assert.equal(res.success,true);
+    const row=current();assert.equal(row.hiddenFromTuition,hidden);
+    for(const field of ['guideAmount','collectedAmount','unpaidStatus','contactCount'])assert.equal(row[field],before[field]);
+    assert.equal(row.unpaidStatus,'납부예정');
+  }
+});

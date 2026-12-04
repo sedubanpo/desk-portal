@@ -706,7 +706,9 @@ async function saveFollowupMutation({ store, payload, identity, nowIso, incremen
     if (incrementContact && (additive || provided) && !validAmount) return { result: failure('안내 금액을 원 단위 정수로 확인해 주세요.') };
     const guideAmount = additive ? current.guideAmount + Number(raw) : incrementContact && provided ? Number(raw) : current.guideAmount;
     if (!Number.isSafeInteger(guideAmount)) return { result: failure('안내 금액 합계가 입력 범위를 넘었습니다.') };
-    const status = unpaidStatus(payload.unpaidStatus);
+    // A drawer visibility change must preserve the status currently stored in this transaction.
+    const visibilityOnly = !incrementContact && Object.hasOwn(payload, 'hiddenFromTuition') && !Object.hasOwn(payload, 'unpaidStatus');
+    const status = unpaidStatus(visibilityOnly ? current.unpaidStatus : payload.unpaidStatus);
     const next = {
       ...current,
       guideAmount,

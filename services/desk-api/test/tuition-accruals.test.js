@@ -140,3 +140,53 @@ test('previous-month actual receipts and revised lessons feed signed opening for
   assert.equal(res.byName['다른학생'].opening,-11000);assert.equal(res.byName['다른학생'].incurred,0);
   assert.equal(res.byName['다른학생'].noCurrentLessons,true);
 });
+
+test('tab-local accruals share in-flight reads and respect source age, account, Seoul day and explicit refresh',async()=>{
+  let time=Date.parse('2026-12-04T08:00:00Z'),calls=0;
+  const cache=ui.monthCache(()=>time),day='2026-12-04';
+  const response=(month,value=1,through=day)=>({success:true,monthName:month,through,computedAt:new Date(time-30000).toISOString(),byName:{표본:{incurred:value}}});
+  let finish;
+  const ask=(month,options={})=>cache.get({account:'staff1',day,month,load:()=>{calls++;return response(month);},...options});
+  const nov=ask('26-11s',{load:()=>{calls++;return new Promise(r=>{finish=r;});}});
+  const dec=ask('26-12s');await dec.promise;
+  assert.equal(ask('26-11s'),nov);
+  assert.equal(ui.figures({studentName:'표본'},nov,nov.month).reason,'조회 중');
+  finish(response(nov.month));await nov.promise;
+  assert.equal(ask(nov.month),nov);assert.equal(calls,2);
+  time+=90001;
+  const expired=ask(nov.month);assert.notEqual(expired,nov);await expired.promise;
+  const fresh=ask(nov.month,{force:true});await fresh.promise;assert.notEqual(fresh,expired);
+  const other=ask(nov.month,{account:'staff2'});await other.promise;assert.notEqual(other,fresh);
+  const nextDay=ask(nov.month,{account:'staff2',day:'2026-12-05',load:()=>response(nov.month,1,'2026-12-05')});
+  await nextDay.promise;assert.equal(nextDay.status,'ready');assert.notEqual(nextDay,other);
+  cache.clear();assert.notEqual(ask(nov.month),nov);
+});
+
+test('failed, stale and superseded reads cannot replace a fresh month result',async()=>{
+  let resolveFirst;
+  const cache=ui.monthCache(),month='26-11s',day='2026-12-04';
+  const get=(load,force=false)=>cache.get({month,day,account:'user',load,force});
+  const value=n=>({success:true,monthName:month,through:day,byName:{표본:{incurred:n}}});
+  const first=get(()=>new Promise(r=>{resolveFirst=r;}));
+  const second=get(()=>value(2),true);assert.equal(get(()=>value(3),true),second);
+  await second.promise;resolveFirst(value(1));await first.promise;
+  assert.equal(get(()=>value(4)).byName['표본'].incurred,2);
+  const failed=get(()=>Promise.reject(Error('offline')),true);await failed.promise;
+  assert.equal(failed.status,'error');const retry=get(()=>value(5));await retry.promise;assert.equal(retry.status,'ready');
+  const wrong=get(()=>({...value(1),through:'2026-12-03'}),true);await wrong.promise;assert.equal(wrong.status,'error');
+});
+
+test('history reads overlap at most two batches across simultaneous month requests and include every account',async()=>{
+  const students=Object.fromEntries(Array.from({length:55},(_,i)=>['s'+i,{name:'표본'+i,active:true}]));
+  const db=database({students}),get=db.getAll.bind(db);
+  let active=0,peak=0,groups=0;
+  db.getAll=async(...refs)=>{
+    if(!refs[0].path.startsWith('intranetFinancials/'))return get(...refs);
+    groups++;active++;peak=Math.max(peak,active);
+    try{await new Promise(r=>setTimeout(r,2));return await get(...refs);}finally{active--;}
+  };
+  const read=createAccrualReader(db);
+  const results=await Promise.all(['26-07s','26-08s'].map(monthName=>read({monthName})));
+  assert.equal(peak,2);assert.equal(groups,6);
+  for(const result of results)assert.equal(Object.keys(result.byName).length,55);
+});

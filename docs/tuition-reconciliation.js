@@ -32,5 +32,38 @@
     const delta=source-desk;
     return {state:delta===0?'same':'different',desk,source,delta};
   }
-  root.TuitionReconciliation={guideInput,figures,compare};
+  // Memory only. Keep pending reads separate so rapidly revisiting a month shares the same request.
+  function monthCache(now=Date.now) {
+    const pending=new Map(), ready=new Map();
+    let scope;
+    function clear() { pending.clear(); ready.clear(); scope=undefined; }
+    function get({account,day,month,force=false,load}) {
+      const nextScope=JSON.stringify([account,day]);
+      if(scope!==nextScope){clear();scope=nextScope;}
+      const flight=pending.get(month);
+      if(flight && (!force || flight.forced)) return flight;
+      const hit=ready.get(month);
+      if(!force && hit && now()<hit.expires) {
+        ready.delete(month);ready.set(month,hit);
+        return hit;
+      }
+      ready.delete(month);
+      const entry={month,status:'loading',byName:{},forced:force};
+      pending.set(month,entry);
+      entry.promise=Promise.resolve().then(load).then(data=>{
+        if(!data?.success || data.monthName!==month || !data.byName || data.through!==day) throw Error('발생액 조회 실패');
+        entry.status='ready';entry.byName=data.byName;entry.through=data.through;
+        const computed=Date.parse(data.computedAt);
+        entry.expires=Math.min(now(),Number.isFinite(computed)?computed:now())+120000;
+        if(pending.get(month)!==entry) return;
+        ready.set(month,entry);
+        if(ready.size>4)ready.delete(ready.keys().next().value);
+      }).catch(()=>{entry.status='error';}).finally(()=>{
+        if(pending.get(month)===entry)pending.delete(month);
+      });
+      return entry;
+    }
+    return {get,clear};
+  }
+  root.TuitionReconciliation={guideInput,figures,compare,monthCache};
 })(globalThis);
