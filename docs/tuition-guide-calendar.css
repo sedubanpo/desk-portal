@@ -56,3 +56,11 @@
   .guide-cal-match small {font-size:10px;padding:0 1px}
   .guide-cal-caption {min-height:36px;font-size:12px}
 }
+.guide-staff-totals {display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 12px}
+#guideStaffTitle {font-size:13px;font-weight:650;color:#3f5448}
+#guideStaffButtons {display:flex;flex-wrap:wrap;gap:5px}
+#guideStaffButtons button {display:inline-flex;align-items:baseline;gap:6px;min-height:32px;padding:5px 9px;border:1px solid #bccbc1;border-radius:6px;background:#fff;color:#294333;font:inherit;font-size:13px;cursor:pointer}
+#guideStaffButtons strong {font-variant-numeric:tabular-nums}
+#guideStaffButtons button[aria-pressed=true],.guide-cal-staff-row[data-staff-selected] {background:#59368a;color:#fff}
+.guide-cal-grid button[data-staff-day]::before {content:"";position:absolute;inset:3px auto 3px 0;width:3px;border-radius:3px;background:#694598}
+.guide-cal-dialog li[data-staff-selected] {box-shadow:inset 3px 0 #694598}

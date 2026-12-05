@@ -60,6 +60,8 @@
   const tabs = [id('guideOverviewTab'), id('guideCalendarTab')], panels = [id('guideOverviewPanel'), panel];
   const search = id('guideCalendarSearch'), globalSearch = id('tuitionKeywordInput');
   const grid = id('guideCalendarGrid'), summary = id('guideCalendarSummary'), retry = id('guideCalendarRetry');
+  const staffButtons = id('guideStaffButtons'), staffGroup = id('guideStaffTotals');
+  let selectedStaff = '';
   const weekdays = ['일','월','화','수','목','금','토'];
   let month = '', base = '', selected = 0, scope, version = 0, days = new Map(), phase = 'idle', dialog;
   const account = () => state.cloudIdentity?.uid || state.firebaseUser?.uid || '';
@@ -73,13 +75,36 @@
     return billingMonth(state.tuition.selectedMonth) || localDateTime(new Date().toISOString()).day.slice(0, 7);
   }
   function closeDay() { if (dialog?.open) dialog.close(); }
+  function showStaffTotals() {
+    const totals = staffCounts(Array.from(days.values()).flat());
+    if (!totals.some(([name]) => name === selectedStaff)) selectedStaff = '';
+    const buttons = totals.map(([name, count]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.staff = name;
+      button.setAttribute('aria-pressed', String(name === selectedStaff));
+      const amount = document.createElement('strong');
+      amount.textContent = count + '건';
+      button.append(name + ' ', amount);
+      return button;
+    });
+    staffButtons.replaceChildren(...buttons);
+    staffGroup.hidden = !buttons.length;
+  }
+  staffButtons.onclick = event => {
+    const button = event.target.closest('button[data-staff]');
+    if (!button) return;
+    selectedStaff = selectedStaff === button.dataset.staff ? '' : button.dataset.staff;
+    for (const item of staffButtons.children) item.setAttribute('aria-pressed', String(item.dataset.staff === selectedStaff));
+    draw();
+  };
   function draw() {
     const [year, number] = month.split('-').map(Number);
     const first = new Date(Date.UTC(year, number - 1, 1)).getUTCDay(), length = new Date(Date.UTC(year, number, 0)).getUTCDate();
     const counts = Array.from(days.values(), events => events.length), peak = Math.max(0, ...counts);
     const q = clean(search.value), ready = phase === 'ready';
     const cells = weekdays.map(x => '<span class="guide-cal-weekday" aria-hidden="true">' + x + '</span>');
-    let foundDays = 0, found = 0;
+    let foundDays = 0, found = 0, staffDays = 0, staffTotal = 0;
     for (let i = 0; i < first; i++) cells.push('<span class="guide-cal-pad" aria-hidden="true"></span>');
     for (let i = 1; i <= length; i++) {
       const day = month + '-' + two(i), items = days.get(day) || [], n = items.length;
@@ -88,12 +113,15 @@
       const tone = n ? Math.ceil(n * 4 / peak) : 0;
       const detail = ready ? n + '건' : '—';
       const staff = staffCounts(items);
-      const breakdown = staff.map(([name, count]) => '<span class="guide-cal-staff-row"><span>' +
+      const staffHit = staff.find(([name]) => name === selectedStaff)?.[1] || 0;
+      if (staffHit) {staffTotal += staffHit; staffDays++;}
+      const breakdown = staff.map(([name, count]) => '<span class="guide-cal-staff-row"' +
+        (name === selectedStaff ? ' data-staff-selected' : '') + '><span>' +
         escapeHtml(name) + '</span><b>' + count + '건</b></span>').join('');
       const staffLabel = staff.map(([name, count]) => name + ' ' + count + '건').join(', ');
-      const label = monthLabel(month) + ' ' + i + '일 ' + weekdays[(first + i - 1) % 7] + '요일, 안내 ' + detail + (hit ? ', 검색 일치 ' + hit + '건' : '') + (staffLabel ? ', ' + staffLabel : '');
+      const label = monthLabel(month) + ' ' + i + '일 ' + weekdays[(first + i - 1) % 7] + '요일, 안내 ' + detail + (hit ? ', 검색 일치 ' + hit + '건' : '') + (staffLabel ? ', ' + staffLabel : '') + (staffHit ? ', 선택한 직원 안내 ' + staffHit + '건' : '');
       cells.push('<button type="button" data-guide-day="' + day + '" data-tone="' + tone + '"' + (hit ? ' class="guide-cal-match"' : '') +
-        (ready ? '' : ' disabled') + ' aria-haspopup="dialog" aria-label="' + escapeHtml(label) + '"><span class="guide-cal-day-head"><span>' + i + '</span><strong>' + detail + '</strong></span>' +
+        (staffHit ? ' data-staff-day' : '') + (ready ? '' : ' disabled') + ' aria-haspopup="dialog" aria-label="' + escapeHtml(label) + '"><span class="guide-cal-day-head"><span>' + i + '</span><strong>' + detail + '</strong></span>' +
         (breakdown ? '<span class="guide-cal-staff">' + breakdown + '</span>' : '') +
         (hit ? '<small>일치 ' + hit + '건</small>' : '') + '</button>');
     }
@@ -103,17 +131,19 @@
     if (ready) {
       const total = counts.reduce((sum, n) => sum + n, 0);
       summary.textContent = '안내 ' + total + '건 · ' + counts.length + '일' + (peak ? ' · 하루 최다 ' + peak + '건' : '') +
+        (selectedStaff ? '　' + selectedStaff + ' ' + staffTotal + '건 · ' + staffDays + '일' : '') +
         (q ? '　검색 일치 ' + found + '건 · ' + foundDays + '일' : '');
     } else summary.textContent = phase === 'error' ? '안내 기록을 불러오지 못했습니다.' : '안내 기록을 불러오는 중…';
   }
   async function load() {
     const request = ++version, requested = month, uid = scope = account();
-    closeDay(); days = new Map(); phase = 'loading'; draw();
+    closeDay(); staffGroup.hidden = true; days = new Map(); phase = 'loading'; draw();
     try {
       const result = await runServer('getTuitionGuideCalendar', {calendarMonth:requested});
       if (request !== version || uid !== account()) return;
       if (!result?.success || result.calendarMonth !== requested || !Array.isArray(result.contacts)) throw Error();
       days = indexDays(requested, result.contacts, state.tuition.briefingRows || []);
+      showStaffTotals();
       phase = 'ready';
     } catch {
       if (request !== version || uid !== account()) return;
@@ -122,7 +152,7 @@
     draw();
   }
   function enter() {
-    if (base !== period() || scope !== account()) month = base = period();
+    if (base !== period() || scope !== account()) {month = base = period(); selectedStaff = '';}
     search.value = globalSearch.value;
     load();
   }
@@ -146,7 +176,7 @@
   for (const btn of panel.querySelectorAll('[data-guide-step]')) btn.onclick = () => {
     const next = monthAt(month, Number(btn.dataset.guideStep));
     if (!next.startsWith('20')) return;
-    month = next; load();
+    month = next; selectedStaff = ''; load();
   };
   retry.onclick = load;
   search.oninput = () => {
@@ -165,6 +195,7 @@
     const list = document.createElement('ul');
     for (const item of items) {
       const li = document.createElement('li');
+      if (selectedStaff === staffName(item)) li.dataset.staffSelected = '';
       if (matches(item, q)) li.className = 'guide-cal-match';
       const head = document.createElement('div'), who = document.createElement('strong'), time = document.createElement('time');
       who.textContent = item.studentName; time.textContent = item.time; time.dateTime = item.contactAt;
