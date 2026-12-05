@@ -35,3 +35,22 @@ test('duplicate submissions never overwrite the original request or reopen resol
   assert.equal((await recordCorrection(db,retry)).status,'resolved');assert.equal(documents.size,1);assert.equal(documents.get(issue.id).createdByUid,actor.uid);
   assert.notEqual(correctionIssue(row,{...input,category:'discount'},actor,at).id,issue.id);
 });
+
+test('the HTTP endpoint requires staff, payroll permission, unlock and an idempotency key before filing',async()=>{
+  const {default:request}=await import('supertest');
+  const {createApp}=await import('../src/app.js');
+  const {createIdempotencyExecutor}=await import('../src/idempotency.js');
+  let permitted=false,calls=0;
+  const app=createApp({config:{environment:'test',allowedOrigins:[]},
+    verifyIdToken:async()=>({uid:'clerk'}),loadAccount:async()=>({account:{role:'STAFF',status:'ACTIVE'},access:{apps:{deskPortal:true},permissions:{canManagePayroll:permitted}}}),
+    payrollAccess:{verify:(_,t)=>t==='valid-unlock'},runIdempotent:async(ctx,write)=>{if(!ctx.key)return createIdempotencyExecutor({})(ctx,write);assert.equal(ctx.method,'savePayrollIntranetRequest');assert.equal(ctx.key,'test-one');return write()},
+    deskHandlers:{savePayrollIntranetRequest:async(_,person)=>{calls++;assert.equal(person.uid,'clerk');return {success:true}}}});
+  const endpoint='/v1/desk/savePayrollIntranetRequest';
+  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+  try{
+    const send=(auth,unlock,key)=>{let q=request(server).post(endpoint);if(auth)q.set('Authorization','Bearer real-in-test');if(unlock)q.set('x-payroll-unlock-token','valid-unlock');if(key)q.set('x-idempotency-key','test-one');return q.send({payload:input})};
+    await send(false,false,false).expect(401);await send(true,false,true).expect(403);
+    permitted=true;await send(true,false,true).expect(401);await send(true,true,false).expect(400);assert.equal(calls,0);
+    await send(true,true,true).expect(200);assert.equal(calls,1);
+  }finally{await new Promise(resolve=>server.close(resolve))}
+});
