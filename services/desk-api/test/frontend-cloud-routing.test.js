@@ -376,3 +376,13 @@ test('tuition settlement exposes compact editing, payment methods, contact chann
   assert.match(source, /amount < 0 \? Math\.abs\(amount\) : 0/);
   assert.match(source, /amount > 0 \? amount : 0/);
 });
+
+test('only the new intranet inbox uses the isolated production revision', async () => {
+  const source = await readFile(frontendPath, 'utf8');
+  const fn = source.match(/function deskMethodBase_\(fnName\) \{([\s\S]*?)\n    \}/)[1];
+  const base = new Function('fnName', 'DESK_CLOUD_API_BASE', fn);
+  assert.match(base('savePayrollIntranetRequest', 'existing'), /^https:\/\/req-365f065---desk-portal-api-furtzykzmq-du\.a\.run\.app$/);
+  for (const name of ['getPayrollMonthSummary','savePayrollOverrides','savePayrollFinalization','saveTuitionStatusOnly']) assert.equal(base(name, 'existing'), 'existing');
+  assert.ok(source.includes('fetch(deskMethodBase_(fnName) + "/v1/desk/"'));
+  assert.ok(source.includes('fetch(DESK_CLOUD_API_BASE + "/v1/payroll/unlock"'));
+});

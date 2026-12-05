@@ -257,7 +257,7 @@ test('a malformed HTTP 200 Cloud API response rejects instead of masquerading as
   const runDeskCloudApi = loadFunction(source, 'runDeskCloudApi_', {
     state,
     DESK_CLOUD_METHODS: { getDeskPortalConfig: true },
-    DESK_CLOUD_API_BASE: 'https://offline.invalid',
+    deskMethodBase_: loadFunction(source, 'deskMethodBase_', {DESK_CLOUD_API_BASE:'https://offline.invalid'}),
     canUseDeskCloudApi_: () => true,
     isPayrollCloudMethod_: () => false,
     isRunServerWriteApi_: () => false,
@@ -284,7 +284,7 @@ test('a valid JSON null Cloud API response remains compatible with the empty-obj
   const runDeskCloudApi = loadFunction(source, 'runDeskCloudApi_', {
     state,
     DESK_CLOUD_METHODS: { getDeskPortalConfig: true },
-    DESK_CLOUD_API_BASE: 'https://offline.invalid',
+    deskMethodBase_: loadFunction(source, 'deskMethodBase_', {DESK_CLOUD_API_BASE:'https://offline.invalid'}),
     canUseDeskCloudApi_: () => true,
     isPayrollCloudMethod_: () => false,
     isRunServerWriteApi_: () => false,
