@@ -41,7 +41,19 @@
     for (const items of days.values()) items.sort((a, b) => a.instant - b.instant || a.studentName.localeCompare(b.studentName, 'ko'));
     return days;
   }
-  root.TuitionGuideCalendar = {indexDays, monthAt, billingMonth};
+  function staffName(record) {
+    const name = String(record.actorName || '').normalize('NFC').trim();
+    return !name || name === '기존 기록' ? '담당자 미상' : name;
+  }
+  function staffCounts(items) {
+    const counts = new Map();
+    for (const record of items) {
+      const name = staffName(record);
+      counts.set(name, (counts.get(name) || 0) + 1);
+    }
+    return Array.from(counts).sort(([a], [b]) => a.localeCompare(b, 'ko'));
+  }
+  root.TuitionGuideCalendar = {indexDays, monthAt, billingMonth, staffCounts};
   if (typeof document === 'undefined') return;
   const id = name => document.getElementById(name);
   const host = id('tuitionGuideDashboardModal'), panel = id('guideCalendarPanel');
@@ -75,9 +87,14 @@
       if (hit) {found += hit; foundDays++;}
       const tone = n ? Math.ceil(n * 4 / peak) : 0;
       const detail = ready ? n + '건' : '—';
-      const label = monthLabel(month) + ' ' + i + '일 ' + weekdays[(first + i - 1) % 7] + '요일, 안내 ' + detail + (hit ? ', 검색 일치 ' + hit + '건' : '');
+      const staff = staffCounts(items);
+      const breakdown = staff.map(([name, count]) => '<span class="guide-cal-staff-row"><span>' +
+        escapeHtml(name) + '</span><b>' + count + '건</b></span>').join('');
+      const staffLabel = staff.map(([name, count]) => name + ' ' + count + '건').join(', ');
+      const label = monthLabel(month) + ' ' + i + '일 ' + weekdays[(first + i - 1) % 7] + '요일, 안내 ' + detail + (hit ? ', 검색 일치 ' + hit + '건' : '') + (staffLabel ? ', ' + staffLabel : '');
       cells.push('<button type="button" data-guide-day="' + day + '" data-tone="' + tone + '"' + (hit ? ' class="guide-cal-match"' : '') +
-        (ready ? '' : ' disabled') + ' aria-haspopup="dialog" aria-label="' + label + '"><span>' + i + '</span><strong>' + detail + '</strong>' +
+        (ready ? '' : ' disabled') + ' aria-haspopup="dialog" aria-label="' + escapeHtml(label) + '"><span class="guide-cal-day-head"><span>' + i + '</span><strong>' + detail + '</strong></span>' +
+        (breakdown ? '<span class="guide-cal-staff">' + breakdown + '</span>' : '') +
         (hit ? '<small>일치 ' + hit + '건</small>' : '') + '</button>');
     }
     grid.innerHTML = cells.join('');
@@ -154,7 +171,7 @@
       head.append(time, who); li.append(head);
       const details = document.createElement('p');
       const billed = billingMonth(item.monthName);
-      details.textContent = [billed && monthLabel(billed) + '분', item.contactChannel, item.actorName,
+      details.textContent = [billed && monthLabel(billed) + '분', item.contactChannel, staffName(item),
         item.guideAmount != null && '안내액 ' + Number(item.guideAmount).toLocaleString('ko-KR') + '원',
         item.snapshot && '마지막 안내 기록', matches(item, q) && '검색 일치'].filter(Boolean).join(' · ');
       li.append(details);

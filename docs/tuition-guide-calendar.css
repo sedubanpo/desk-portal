@@ -10,11 +10,18 @@
 .guide-cal-nav button,.guide-cal-caption button,.guide-cal-dialog header button {min-width:36px;min-height:36px;background:white;border:1px solid #bdcec1;border-radius:6px;color:#234431;cursor:pointer}
 .guide-cal-nav button {font-size:22px;line-height:1}
 .guide-cal-caption {min-height:40px;font-size:13px;color:#3f5448;font-variant-numeric:tabular-nums}
-.guide-cal-grid {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;isolation:isolate}
+.guide-cal-scroll {min-width:0;max-width:100%;overflow-x:auto;padding:3px}
+.guide-cal-grid {display:grid;min-width:43rem;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;isolation:isolate}
 .guide-cal-weekday {padding:5px 0;text-align:center;color:#51645a;font-size:12px;font-weight:600}
-.guide-cal-grid button {position:relative;display:flex;align-items:flex-start;flex-direction:column;justify-content:space-between;gap:4px;
-  min-width:0;min-height:66px;padding:7px 9px;border:1px solid #dbe3de;border-radius:6px;background:#fafcfb;
+.guide-cal-grid button {position:relative;display:flex;align-items:flex-start;flex-direction:column;justify-content:flex-start;gap:4px;
+  min-width:0;min-height:80px;padding:7px 9px;border:1px solid #dbe3de;border-radius:6px;background:#fafcfb;
   color:#4c5d53;font:inherit;font-size:13px;line-height:1.25;font-variant-numeric:tabular-nums;cursor:pointer}
+.guide-cal-day-head,.guide-cal-staff {align-self:stretch}
+.guide-cal-day-head,.guide-cal-staff-row {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:3px;text-align:start}
+.guide-cal-staff {display:grid;gap:2px;margin-top:2px}
+.guide-cal-staff-row {padding:2px 4px;border-radius:3px;background:rgba(255,255,255,.55);color:#203c2b;font-size:12px;line-height:1.4}
+.guide-cal-staff-row span {min-width:0;overflow-wrap:anywhere}
+.guide-cal-staff-row b {font-weight:600;text-align:end;white-space:nowrap}
 .guide-cal-grid button strong {align-self:flex-end;font-size:14px}
 .guide-cal-grid button[data-tone="0"] strong {color:#65736a;font-size:12px;font-weight:500}
 .guide-cal-grid button[data-tone="1"] {background:#e4f1e7;border-color:#cbded0;color:#254c35}

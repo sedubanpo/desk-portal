@@ -24,3 +24,12 @@ test('Seoul guide calendar retains individual contacts, uses billing-independent
   assert.equal(monthAt('2026-12',1),'2027-01');
   assert.equal(monthAt('2026-01',-1),'2025-12');
 });
+
+test('daily staff counts include every notice and group unattributed historical records', () => {
+  const records = [' 나직원 ', '가직원', '나직원', '', '기존 기록'].map(actorName => ({actorName}));
+  const counts = new Map(ctx.TuitionGuideCalendar.staffCounts(records));
+  assert.equal(counts.get('가직원'), 1);
+  assert.equal(counts.get('나직원'), 2);
+  assert.equal(counts.get('담당자 미상'), 2);
+  assert.equal([...counts.values()].reduce((sum, count) => sum + count, 0), records.length);
+});
