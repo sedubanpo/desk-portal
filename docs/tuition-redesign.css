@@ -607,3 +607,10 @@ body #moduleTuition #tuitionStudentListPanel :is(.tuition-name-link .student-ide
 @media(pointer:coarse) {
   #tuitionStudentListPanel .tr-status-trigger,.tr-status-editor label,.tr-status-editor footer button {min-height:44px;}
 }
+
+.payment-link-business {display:grid;gap:5px;margin-bottom:14px}
+.payment-link-business label {display:flex;align-items:center;gap:10px;color:var(--tr-ink)}
+.payment-link-business small {color:var(--tr-muted);line-height:1.45}
+.payment-link-dialog .payment-link-file {min-height:auto;padding:12px;gap:4px}
+.payment-link-dialog .payment-link-upload-icon {display:none}
+.payment-link-dialog footer {flex-wrap:wrap}

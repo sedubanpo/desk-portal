@@ -31,12 +31,14 @@
       var combined = itemNames.length > 1;
       var normalizedItem = normalized(item);
       var itemMonths = Array.from(normalizedItem.matchAll(/(?:^|[^0-9])(1[0-2]|[1-9])월/g)).map(function(m) { return m[1].padStart(2,'0'); });
-      var month = itemMonths.length === 1 ? selectedMonth.slice(0,3) + itemMonths[0] + 's' : '';
+      var monthRange = /(?:^|[^0-9])(?:1[0-2]|[1-9])월?\s*[-~–—〜]\s*(?:1[0-2]|[1-9])월/.test(normalizedItem);
+      var month = !monthRange && itemMonths.length === 1 ? selectedMonth.slice(0,3) + itemMonths[0] + 's' : '';
       var amount = Number(get(amountHeader).replace(/,/g,''));
       var status = get('결제상태'), cancelledAt = get('취소일시');
       var cancelled = ['취소','결제취소','전체취소'].includes(status) || (status === '결제' && !!cancelledAt);
       var issue = !['결제','취소','결제취소','전체취소'].includes(status) ? '결제상태 확인 필요' : combined ? '합산 결제 · 학생별 배분 필요' : !Number.isSafeInteger(amount) || amount <= 0 ? '금액 확인 필요' : !/^\d{4}-\d{2}-\d{2}$/.test(paidAt) ? '결제일 확인 필요' : '';
       var base = { rowNumber: start + index + 2, rawName: name, itemName: item, studentName: names.length === 1 ? names[0] : '', monthName: month,
+        monthHint: monthRange || itemMonths.length > 1 ? '여러 월이 표시된 품목입니다. 귀속 월을 확인해 주세요.' : '',
         originalPaidAt: paidAt, paidAt: paidAt, approvalNo: get('승인번호'), amount: -amount, cardCompany: get('카드사명') || get('매입사명'), status: '결제', cancelledAt: '', issue: issue };
       var result = [base];
       if (cancelled) result.push(Object.assign({}, base, { paidAt: cancelledAt.slice(0,10), amount: amount, status: '환불', cancelledAt: cancelledAt,

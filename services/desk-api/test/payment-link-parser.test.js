@@ -32,3 +32,11 @@ test('current export accepts item alias and paid amount, never billed amount', (
   assert.equal(result[1].amount,-200000);assert.equal(result[2].amount,200000);
   assert.throws(()=>parse([header.filter(h=>!h.includes('결제금액'))],[],'26-10s'),/필수 열/);
 });
+
+test('a compact billing month range requires an explicit due month', () => {
+  for (const item of ['11-12월 수강료', '11월 ~ 12월 수강료']) {
+    const [row] = parse([headers, ['결제','2026-12-05','예시학생',item,'000123','50000','']], [{studentName:'예시학생'}], '26-12s');
+    assert.equal(row.monthName, '');
+    assert.match(row.monthHint, /여러 월/);
+  }
+});

@@ -98,3 +98,20 @@ test('cross-month import requires the chosen month and a second manual entry ide
   assert.match(retry.message,/26-09월/);
   assert.equal([...docs.keys()].filter(k => k.startsWith('tuitionPayments/')).length,1);
 });
+
+test('a Banpo student can pay and receive a refund through the Segok business', async () => {
+  const {handlers, docs} = fixture();
+  const receipt = {...input, business:'세곡', itemName:'반포관 테스트학생 9월 수강료'};
+  const refund = {...receipt, status:'환불', amount:-receipt.amount, cancelledAt:receipt.paidAt};
+  for (const entry of [receipt, refund]) {
+    assert.equal((await handlers.previewTuitionPaymentLink(entry)).duplicate, false);
+    const saved = await handlers.importTuitionPaymentLink(entry);
+    assert.equal(saved.payment.business, '세곡');
+    assert.equal(saved.payment.studentName, input.studentName);
+    assert.equal(saved.payment.sourceDueMonth, month);
+    assert.equal((await handlers.importTuitionPaymentLink({...entry, business:'반포'})).duplicate, true);
+  }
+  const history = await handlers.getTuitionPaymentLinkHistory({monthName:month});
+  assert.deepEqual(history.events.map(event => event.payment.business), ['세곡','세곡']);
+  assert.equal([...docs.keys()].filter(key => key.startsWith('tuitionPayments/')).length, 2);
+});
