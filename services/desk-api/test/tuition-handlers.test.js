@@ -1030,3 +1030,17 @@ test('hiding and restoring from the drawer preserve the authoritative notice, co
     assert.equal(row.unpaidStatus,'납부예정');
   }
 });
+
+test('guide calendar reads the actual Seoul contact month across billing months and the year boundary', async () => {
+  const calls = [];
+  const log = { studentName:'표본', monthName:'27-01s', contactAt:'2026-11-30T15:00:00.000Z', guideAmount:0, actorUid:'private' };
+  const api = createTuitionHandlers({store:{async guideContactsBetween(start,end){calls.push([start,end]);return [log];}}});
+  const result = await api.getTuitionGuideCalendar({calendarMonth:'2026-12'});
+  assert.deepEqual(calls,[['2026-11-30T15:00:00.000Z','2026-12-31T15:00:00.000Z']]);
+  assert.equal(result.contacts.length,1);
+  assert.equal(result.contacts[0].monthName,'27-01s');
+  assert.equal(result.contacts[0].guideAmount,0);
+  assert.equal('actorUid' in result.contacts[0],false);
+  assert.equal((await api.getTuitionGuideCalendar({calendarMonth:'2026-13'})).success,false);
+  assert.equal(calls.length,1);
+});

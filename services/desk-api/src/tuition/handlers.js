@@ -57,7 +57,7 @@ const DAILY_LIMIT = 500;
 
 export const TUITION_READ_METHODS = new Set([
   'getTuitionAccruals', 'getTuitionDifficulty', 'getTuitionIdentityLinks', 'getTuitionBootstrapData', 'getTuitionMonthSummary', 'getTuitionStudentMonthlyHistory',
-  'getTuitionStudentMemoNotes', 'getTuitionGuideDashboard', 'getTuitionMonthlySalesOverview', 'getTuitionTeacherSales',
+  'getTuitionStudentMemoNotes', 'getTuitionGuideCalendar', 'getTuitionGuideDashboard', 'getTuitionMonthlySalesOverview', 'getTuitionTeacherSales',
   'getTuitionInactiveStudentCandidates', 'getTuitionPaymentHistory', 'getTuitionPaymentLinkHistory', 'previewTuitionPaymentLink'
 ]);
 
@@ -361,6 +361,19 @@ export function createTuitionHandlers({ store, now = () => new Date(), timeZone 
         guideAmount: number(log.guideAmount),
         ...(log.guideAmountMode === 'add' ? { guideAmountMode: 'add', addedGuideAmount: number(log.addedGuideAmount), previousGuideAmount: number(log.previousGuideAmount) } : {}) })).sort((a,b) => b.contactAt.localeCompare(a.contactAt));
       return { success: true, studentName: student, overview, rows, contacts, contactsTruncated: logs.length === 5000, statusChanges, statusChangesTruncated: changes.length === 5000, reportIndex: reportSource(snapshots) };
+    },
+
+    async getTuitionGuideCalendar({ calendarMonth } = {}) {
+      if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(calendarMonth || '')) return failure('조회할 연월을 확인해 주세요.');
+      const [year, month] = calendarMonth.split('-').map(Number);
+      const midnightInSeoul = monthIndex => new Date(Date.UTC(year, monthIndex, 1, -9)).toISOString();
+      const logs = await store.guideContactsBetween(midnightInSeoul(month - 1), midnightInSeoul(month));
+      const contacts = logs.filter(log => studentName(log.studentName)).map(log => ({
+        studentName: studentName(log.studentName), monthName: monthName(log.monthName),
+        contactAt: log.contactAt, contactCount: number(log.contactCount), contactChannel: text(log.contactChannel),
+        guideAmount: log.guideAmount == null ? null : number(log.guideAmount), memo: text(log.memo, 2000), actorName: text(log.actorName)
+      }));
+      return { success: true, calendarMonth, contacts };
     },
 
     async getTuitionGuideDashboard() {
@@ -1489,7 +1502,7 @@ function errorLabel(name) {
     createTuitionMonth: '수강료 월 생성 오류',
     getTuitionBootstrapData: '수강료 초기 데이터 로드 오류', getTuitionMonthSummary: '수강료 요약 조회 오류',
     getTuitionStudentMonthlyHistory: '학생 월별 이력 조회 오류', getTuitionStudentMemoNotes: '수강료 메모 조회 오류',
-    getTuitionGuideDashboard: '안내 대시보드 조회 오류', getTuitionMonthlySalesOverview: '월별 매출 집계 오류',
+    getTuitionGuideCalendar: '안내 캘린더 조회 오류', getTuitionGuideDashboard: '안내 대시보드 조회 오류', getTuitionMonthlySalesOverview: '월별 매출 집계 오류',
     saveTuitionStatusOnly: '상태 저장 오류', saveTuitionFollowup: '연락기록 저장 오류',
     saveTuitionStudentMemo: '수강료 메모 저장 오류', saveTuitionAmountAdjustment: '금액 수정 오류',
     appendTuitionPaymentEntry: '수납 입력 오류', updateTuitionPaymentEntry: '수납 수정 오류', deleteTuitionPaymentEntry: '수납 삭제 오류',

@@ -17720,6 +17720,7 @@
   <link rel="stylesheet" href="./login.css">
   <link rel="stylesheet" href="./supplies-assets.css?v=20261202-ledger">
 <link rel="stylesheet" href="./tuition-import.css?v=20260915-payments">
+<link rel="stylesheet" href="./tuition-guide-calendar.css?v=20261205-calendar">
 <link rel="stylesheet" href="./tuition-redesign.css?v=20261205-signed-status">
 <link rel="stylesheet" href="./tuition-groups.css?v=20261110-difficulty">
 <link rel="stylesheet" href="./mini-office.css?v=20261202-journal-tools">
@@ -20358,9 +20359,14 @@
   <div class="modal-overlay" id="tuitionGuideDashboardModal" style="display:none;">
     <div class="tuition-wide-modal" style="max-width:1240px;">
       <div class="tuition-wide-top">
-        <h3 class="tuition-wide-title">월별 수강료 안내 대시보드</h3>
+        <h3 class="tuition-wide-title">월별 안내 대시보드</h3>
         <button class="tuition-wide-close" id="closeTuitionGuideDashboardBtn" type="button">닫기</button>
       </div>
+      <div class="guide-tabs" role="tablist" aria-label="월별 안내 대시보드 소메뉴">
+        <button type="button" role="tab" id="guideOverviewTab" aria-selected="true" aria-controls="guideOverviewPanel">안내 대시보드</button>
+        <button type="button" role="tab" id="guideCalendarTab" aria-selected="false" aria-controls="guideCalendarPanel" tabindex="-1">안내 캘린더</button>
+      </div>
+      <section id="guideOverviewPanel" role="tabpanel" aria-labelledby="guideOverviewTab">
       <div class="panel-sub" id="tuitionGuideDashboardSummary">월별 안내 현황을 불러오는 중입니다.</div>
       <div class="tuition-history-kpis" id="tuitionGuideDashboardKpis"></div>
       <div class="tuition-guide-layout">
@@ -20373,6 +20379,20 @@
           <div class="tuition-guide-leaders" id="tuitionGuideDashboardLeaderList"></div>
         </aside>
       </div>
+      </section>
+      <section id="guideCalendarPanel" role="tabpanel" aria-labelledby="guideCalendarTab" hidden>
+        <div class="guide-cal-toolbar">
+          <div class="guide-cal-nav">
+            <button type="button" data-guide-step="-1" aria-label="이전 달 안내 캘린더">‹</button>
+            <h4 id="guideCalendarMonth"></h4>
+            <button type="button" data-guide-step="1" aria-label="다음 달 안내 캘린더">›</button>
+          </div>
+          <label>학생명 검색 <input id="guideCalendarSearch" type="search" placeholder="학생명 입력" autocomplete="off"></label>
+        </div>
+        <div class="guide-cal-caption"><span id="guideCalendarSummary" role="status"></span><button id="guideCalendarRetry" type="button" hidden>다시 조회</button></div>
+        <div id="guideCalendarGrid" class="guide-cal-grid" aria-labelledby="guideCalendarMonth"></div>
+        <p class="guide-cal-note">실제 안내일 기준입니다. 건수가 많은 날은 진하게 표시합니다. 과거 누적 기록은 확인된 마지막 안내일만 포함합니다.</p>
+      </section>
     </div>
   </div>
 
@@ -20980,7 +21000,7 @@
       getDeskCardUsage: true, saveDeskCardUsage: true, getDeskCardUsageImportPreview: true, importDeskCardUsage: true, getDeskSuppliesData: true, adjustDeskSupplyConsumable: true, saveDeskSupplyConsumable: true, deleteDeskSupplyConsumable: true, saveDeskSupplyAsset: true, deleteDeskSupplyAsset: true, saveDeskSupplyPurchaseState: true, saveDeskSuppliesSnapshot: true,
       getDeskRecruitingApplicantsData: true, saveDeskRecruitingApplicant: true, addDeskRecruitingApplicantComment: true, deleteDeskRecruitingApplicant: true,
       getDeskBreakDay: true, saveDeskBreak: true, getDeskOfficeHistory: true, getDeskOffice: true, saveDeskOffice: true, getDeskRewards: true, getDeskRewardStudents: true, saveDeskReward: true,
-      getTuitionAccruals: true, getTuitionDifficulty: true, getTuitionIdentityLinks: true, saveTuitionIdentityLink: true, getTuitionBootstrapData: true, getTuitionMonthSummary: true, getTuitionStudentMonthlyHistory: true, getTuitionStudentMemoNotes: true, getTuitionGuideDashboard: true, getTuitionMonthlySalesOverview: true, getTuitionTeacherSales: true, getTuitionInactiveStudentCandidates: true, getTuitionPaymentHistory: true, previewTuitionPaymentLink: true, getTuitionPaymentLinkHistory: true, importTuitionPaymentLink: true,
+      getTuitionAccruals: true, getTuitionDifficulty: true, getTuitionIdentityLinks: true, saveTuitionIdentityLink: true, getTuitionBootstrapData: true, getTuitionMonthSummary: true, getTuitionStudentMonthlyHistory: true, getTuitionStudentMemoNotes: true, getTuitionGuideDashboard: true, getTuitionGuideCalendar: true, getTuitionMonthlySalesOverview: true, getTuitionTeacherSales: true, getTuitionInactiveStudentCandidates: true, getTuitionPaymentHistory: true, previewTuitionPaymentLink: true, getTuitionPaymentLinkHistory: true, importTuitionPaymentLink: true,
       createTuitionMonth: true, saveTuitionStatusOnly: true, saveTuitionFollowup: true, saveTuitionStudentMemo: true, saveTuitionAmountAdjustment: true, appendTuitionPaymentEntry: true, updateTuitionPaymentEntry: true, deleteTuitionPaymentEntry: true,
       savePayrollCenterVisit: true, getPayrollCenterHistory: true, getPayrollStaffMonth: true, savePayrollStaffTimes: true, savePayrollStaffFinalization: true, getPayrollFinalizations: true, savePayrollFinalization: true, getPayrollBootstrapData: true, getPayrollMonthSummary: true, getPayrollWorkbookExport: true, getPayrollMonthlyAnalysis: true, getPayrollSettings: true, savePayrollSettings: true, savePayrollIntranetRequest: true, savePayrollOverrides: true
     };
@@ -39841,6 +39861,7 @@
       state.tuition.monthAvailability = (data.monthAvailability || state.tuition.monthAvailability || []).slice();
       state.tuition.briefingMonths = (data.briefingMonths || []).slice();
       state.tuition.briefingRows = (data.briefingRows || []).slice();
+      window.TuitionGuideCalendar?.summaryChanged();
       state.tuition.briefingPayments = (data.briefingPayments || []).slice();
       state.tuition.allRows = (data.rows || []).slice();
       var currentMonth = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul', year:'numeric', month:'2-digit'}).format(new Date());
@@ -42268,17 +42289,17 @@
     }
 
     function openTuitionGuideDashboardPopup_() {
+      tuitionGuideDashboardModalEl.style.display = "flex";
+      if (TuitionGuideCalendar.onOpen()) return;
       if (state.tuition.guideDashboard && Array.isArray(state.tuition.guideDashboard.months)) {
         renderTuitionGuideDashboard_();
-        tuitionGuideDashboardModalEl.style.display = "flex";
         return;
       }
       tuitionGuideDashboardSummaryEl.textContent = "월별 안내 현황을 계산 중입니다...";
       tuitionGuideDashboardKpisEl.innerHTML = "";
       tuitionGuideDashboardMonthListEl.innerHTML = '<div class="tuition-cal-empty">데이터를 불러오는 중입니다...</div>';
       tuitionGuideDashboardLeaderListEl.innerHTML = '<div class="tuition-cal-empty">데이터를 불러오는 중입니다...</div>';
-      tuitionGuideDashboardModalEl.style.display = "flex";
-      setLoading(true, "수강료 안내 대시보드를 계산 중입니다...");
+
       runServer("getTuitionGuideDashboard", {})
         .then(function(res) {
           if (!res || !res.success) throw new Error(res && res.message ? res.message : "안내 대시보드 조회 실패");
@@ -42289,9 +42310,6 @@
           tuitionGuideDashboardSummaryEl.textContent = "안내 대시보드 조회 실패";
           tuitionGuideDashboardMonthListEl.innerHTML = '<div class="tuition-cal-empty">' + escapeHtml(err.message || String(err)) + '</div>';
           tuitionGuideDashboardLeaderListEl.innerHTML = "";
-        })
-        .finally(function() {
-          setLoading(false);
         });
     }
 
@@ -46528,9 +46546,9 @@ window.SeduHubAdapter={
       return fnName + ":" + Date.now() + ":" + Math.random().toString(36).slice(2);
     }
 
-    // Only the newly installed inbox method uses its tagged Cloud Run revision.
-    // All pre-existing API calls and the payroll unlock retain their production route.
+    // Scope feature revisions to the methods they provide.
     function deskMethodBase_(fnName) {
+      if (fnName === "getTuitionGuideCalendar") return "https://guide-cal-1205---desk-portal-api-furtzykzmq-du.a.run.app";
       return fnName === "savePayrollIntranetRequest"
         ? "https://req-365f065---desk-portal-api-furtzykzmq-du.a.run.app"
         : DESK_CLOUD_API_BASE;
@@ -46770,6 +46788,7 @@ window.SeduHubAdapter={
 <script src="./tuition-reconciliation.js?v=20261204-ledger"></script>
 <script src="./tuition-blacklist.js?v=20261121-contact"></script>
 <script src="./tuition-ledger-details.js?v=20261205-signed-status"></script>
+<script src="./tuition-guide-calendar.js?v=20261205-calendar"></script>
 <script src="./tuition-status-editor.js?v=20261205-signed-status"></script>
 <script src="./tuition-redesign.js?v=20261205-signed-status"></script>
 <link rel="stylesheet" href="./tuition-sales.css?v=20261104-3">

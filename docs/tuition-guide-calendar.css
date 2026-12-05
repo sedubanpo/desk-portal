@@ -1,0 +1,51 @@
+#tuitionGuideDashboardModal [hidden] {display:none!important}
+.guide-tabs {display:flex;align-items:end;gap:16px;margin:4px 0 20px;border-bottom:1px solid #dbe3dc}
+.guide-tabs button {font:inherit;font-weight:650;color:#57665e;border:0;border-bottom:3px solid transparent;background:transparent;padding:9px 2px;cursor:pointer}
+.guide-tabs button[aria-selected=true] {color:#215b40;border-bottom-color:#34734d}
+.guide-cal-toolbar,.guide-cal-nav,.guide-cal-caption,.guide-cal-dialog header,.guide-cal-dialog li>div {display:flex;align-items:center;gap:10px}
+.guide-cal-toolbar,.guide-cal-dialog header {justify-content:space-between;flex-wrap:wrap}
+.guide-cal-nav h4 {min-width:8.2em;margin:0;text-align:center;font-size:18px;font-variant-numeric:tabular-nums}
+.guide-cal-toolbar label {display:flex;align-items:center;gap:8px;font-size:13px;font-weight:650}
+.guide-cal-toolbar input {width:10em;height:38px;border:1px solid #b7c7bb;border-radius:6px;padding:0 10px;background:#fff;color:#263c30;font:inherit}
+.guide-cal-nav button,.guide-cal-caption button,.guide-cal-dialog header button {min-width:36px;min-height:36px;background:white;border:1px solid #bdcec1;border-radius:6px;color:#234431;cursor:pointer}
+.guide-cal-nav button {font-size:22px;line-height:1}
+.guide-cal-caption {min-height:40px;font-size:13px;color:#3f5448;font-variant-numeric:tabular-nums}
+.guide-cal-grid {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;isolation:isolate}
+.guide-cal-weekday {padding:5px 0;text-align:center;color:#51645a;font-size:12px;font-weight:600}
+.guide-cal-grid button {position:relative;display:flex;align-items:flex-start;flex-direction:column;justify-content:space-between;gap:4px;
+  min-width:0;min-height:66px;padding:7px 9px;border:1px solid #dbe3de;border-radius:6px;background:#fafcfb;
+  color:#4c5d53;font:inherit;font-size:13px;line-height:1.25;font-variant-numeric:tabular-nums;cursor:pointer}
+.guide-cal-grid button strong {align-self:flex-end;font-size:14px}
+.guide-cal-grid button[data-tone="0"] strong {color:#65736a;font-size:12px;font-weight:500}
+.guide-cal-grid button[data-tone="1"] {background:#e4f1e7;border-color:#cbded0;color:#254c35}
+.guide-cal-grid button[data-tone="2"] {background:#c4dfcb;border-color:#a5c6ae;color:#163e28}
+.guide-cal-grid button[data-tone="3"] {background:#80ac8d;border-color:#719f7e;color:#112e1c}
+.guide-cal-grid button[data-tone="4"] {background:#326545;border-color:#326545;color:#fff}
+.guide-cal-grid button:disabled {cursor:default}
+.guide-cal-grid button.guide-cal-match {outline:3px solid #2355c1;outline-offset:-3px}
+.guide-cal-match small {align-self:flex-end;border-radius:3px;padding:1px 4px;color:#173b88;background:#eaf0ff;font-size:11px;font-weight:650}
+.guide-cal-grid button:enabled:hover {box-shadow:inset 0 0 0 1px #354a3a}
+#tuitionGuideDashboardModal :is(.guide-tabs button,#guideCalendarPanel button,#guideCalendarPanel input):focus-visible,
+.guide-cal-dialog button:focus-visible {outline:3px solid #2254b2;outline-offset:2px;z-index:1}
+.guide-cal-note {margin:12px 0 0;color:#57665e;font-size:12px;line-height:1.55}
+.guide-cal-dialog {box-sizing:border-box;width:min(460px,calc(100vw - 24px));max-height:min(78dvh,620px);overflow:auto;
+  padding:0 18px 12px;border:1px solid #b9c8be;border-radius:10px;color:#243a2c;background:#fff;box-shadow:0 10px 36px #1b31263d;font:inherit}
+.guide-cal-dialog::backdrop {background:#10261c55}
+.guide-cal-dialog header {position:sticky;top:0;background:#fff;padding:15px 0 12px;border-bottom:1px solid #dce4df}
+.guide-cal-dialog h3 {margin:0;font-size:17px}
+.guide-cal-dialog p {margin:4px 0;font-size:13px;line-height:1.45;color:#495d50;overflow-wrap:anywhere;white-space:pre-wrap}
+.guide-cal-dialog ul {list-style:none;margin:0;padding:0}
+.guide-cal-dialog li {padding:10px 6px;border-bottom:1px solid #e2e9e4}
+.guide-cal-dialog li.guide-cal-match {background:#edf2ff}
+.guide-cal-dialog time {color:#47624f;font-variant-numeric:tabular-nums;font-size:13px}
+@media(max-width:640px) {
+  .guide-tabs {margin-bottom:12px}
+  .guide-cal-toolbar {align-items:flex-start;gap:8px}
+  .guide-cal-toolbar,.guide-cal-toolbar label {width:100%}
+  .guide-cal-toolbar input {flex:1;min-width:0}
+  .guide-cal-grid {gap:2px}
+  .guide-cal-grid button {min-height:55px;padding:4px 2px;font-size:12px;gap:2px}
+  .guide-cal-grid button strong,.guide-cal-grid button[data-tone="0"] strong {font-size:11px}
+  .guide-cal-match small {font-size:10px;padding:0 1px}
+  .guide-cal-caption {min-height:36px;font-size:12px}
+}

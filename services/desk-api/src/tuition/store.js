@@ -21,6 +21,13 @@ export function createTuitionStore(firestore) {
       const snapshot = await firestore.collection(collection).where(field, operator, value).limit(limit).get();
       return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
     },
+    async guideContactsBetween(start, end) {
+      // Writers persist contactAt as ISO UTC, including contacts for a different billing month.
+      const result = await firestore.collection('tuitionContactLogs')
+        .where('contactAt', '>=', start).where('contactAt', '<', end).orderBy('contactAt')
+        .select('studentName', 'monthName', 'contactAt', 'contactCount', 'contactChannel', 'guideAmount', 'memo', 'actorName').get();
+      return result.docs.map(doc => doc.data());
+    },
     async transaction(keys, mutate, queries = []) {
       const uniqueKeys = [...new Set(keys.filter(Boolean))];
       return firestore.runTransaction(async transaction => {
