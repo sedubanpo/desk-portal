@@ -1,3 +1,4 @@
+import {recordCorrection} from './intranet-requests.js';
 import { createHash } from 'node:crypto';
 import { normalizePayrollOverrideBundle, normalizePayrollSettings, payrollOverrideSignature } from './normalizers.js';
 
@@ -34,6 +35,7 @@ export function createPayrollStore(firestore) {
   const legacyAuditRef = requestId => firestore.collection(COLLECTIONS.audits).doc(String(requestId || '').replace(/[^\w:.-]/g, '_').slice(0, 200));
 
   return {
+    recordIntranetRequest(issue) {return recordCorrection(firestore,issue);},
     async centerHistory() {
       const snap=await firestore.collection('payrollCenterHistory').orderBy('at','desc').limit(40).get();
       return snap.docs.map(d=>d.data());

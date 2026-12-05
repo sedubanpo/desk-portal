@@ -1,3 +1,4 @@
+import {validateReport,correctionIssue} from './intranet-requests.js';
 import { createHash } from 'node:crypto';
 import { createReadCache } from './read-cache.js';
 import { WORKFORCE_METHODS, WORKFORCE_WRITES } from './workforce.js';
@@ -27,6 +28,7 @@ export const PAYROLL_METHODS = Object.freeze([
   'savePayrollFinalization',
   'savePayrollCenterVisit',
   'savePayrollSettings',
+  'savePayrollIntranetRequest',
   'savePayrollOverrides'
 ]);
 
@@ -35,6 +37,7 @@ export const PAYROLL_WRITE_METHODS = Object.freeze([
   ...WORKFORCE_WRITES,
   'savePayrollCenterVisit',
   'savePayrollSettings',
+  'savePayrollIntranetRequest',
   'savePayrollOverrides'
 ]);
 
@@ -260,6 +263,14 @@ export function createPayrollHandlers({ store, sheets, intranet, now = () => new
         nowIso: timestamp,
         mutate: current => applyPayrollSettingsUpdates(current, payload, timestamp, identity)
       });
+    },
+
+    async savePayrollIntranetRequest(payload = {}, identity = {}) {
+      if (!validateReport(payload) || !intranet || !isIntranetMonth(payload.monthName)) return successFailure('수업, 요청 유형과 사유(4~600자)를 확인하세요.');
+      const {rows}=await readSource(payload.monthName,{reuse:true});
+      const row=rows.find(r=>r.rowKey===payload.rowKey);
+      if(!row) return successFailure('대상 수업을 찾을 수 없습니다. 정산을 새로고침해 주세요.');
+      return store.recordIntranetRequest(correctionIssue(row,payload,identity,now().toISOString()));
     },
 
     async savePayrollOverrides(payload = {}, identity = {}) {
