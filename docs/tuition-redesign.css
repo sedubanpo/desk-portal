@@ -76,8 +76,6 @@ body #moduleTuition .tuition-amount-cell svg {display:none;}
 body #moduleTuition .tuition-table .act-btn {border:1px solid var(--tr-line);border-radius:5px;background:white;color:var(--tr-green);box-shadow:none;font-size:11px;padding:6px 9px;min-height:30px;white-space:nowrap;}
 body #moduleTuition .tuition-table [data-pay-student] {color:white;background:var(--tr-green);border-color:var(--tr-green);}
 body #moduleTuition .tuition-table [data-pay-student] svg {width:13px;height:13px;}
-body #moduleTuition .tuition-table [data-status-select-student] {font-size:11px;padding:5px 3px;min-height:28px;border:1px solid var(--tr-line);border-radius:5px;max-width:90px;}
-body #moduleTuition .tuition-table [data-status-save-student] {font-size:10px;background:white;border:1px solid var(--tr-line);color:var(--tr-green);padding:4px;border-radius:4px;}
 .tr-student-pagination {display:flex;align-items:center;justify-content:center;gap:6px;padding-top:14px;font-size:11px;}
 .tr-student-pagination button {border:1px solid var(--tr-line);border-radius:5px;min-width:30px;min-height:30px;background:white;color:var(--tr-ink);cursor:pointer;}
 .tr-student-pagination button[aria-current] {background:var(--tr-green);color:white;border-color:var(--tr-green);}
@@ -141,10 +139,6 @@ body #moduleTuition .tuition-table th {position:sticky;top:0;z-index:2;}
 .tr-toast {display:flex;gap:18px;align-items:center;justify-content:space-between;border:1px solid #b8e4d0;border-radius:8px;background:#f0fff8;color:#086344;padding:14px 18px;box-shadow:0 6px 24px #163f2420;font-size:13px;max-width:440px;}
 .tr-toast.is-error {background:#fff2f3;border-color:#f1c5cb;color:#aa283b;}.tr-toast button {border:0;background:none;color:inherit;font-size:20px;cursor:pointer;}
 #tuitionPaymentModal [hidden],#tuitionContactModal [hidden],#tuitionAmountAdjustModal [hidden] {display:none!important;}
-body #moduleTuition .tuition-table [data-status-select-student] {color:var(--tr-ink);}
-body #moduleTuition .tuition-row-paid [data-status-select-student] {color:var(--tr-green);background:#e0f7ec;border-color:#c7e8d8;}
-body #moduleTuition .tuition-row-check [data-status-select-student] {color:#a04a10;background:#ffead8;border-color:#f1d3b9;}
-body #moduleTuition .tuition-row-guided [data-status-select-student] {color:#8c631b;background:#fff3cf;border-color:#e9dbb3;}
 /* Authoritative detail adjustments: account-management identity and reporting. */
 body #moduleTuition :is(p,span,small,label,strong,button,input,select,th,td,summary),body :is(.tr-drawer,#tuitionPaymentModal,#tuitionContactModal,.payment-link-dialog) :is(p,span,small,label,strong,button,input,select,td) {font-weight:700;}
 body #moduleTuition .student-identity {display:inline-flex;align-items:center;gap:7px;}
@@ -431,17 +425,21 @@ body :is(#tuitionStudentListPanel,#tuitionDrawerReceipts) .tuition-amount-cell {
   display:inline-flex;flex-direction:row;justify-content:flex-end;align-items:baseline;gap:0;position:relative;white-space:nowrap;
 }
 body :is(#tuitionStudentListPanel,#tuitionDrawerReceipts) .tuition-amount-cell:is(.guide,.outstanding,.collected) .v {
-  color:#273a44;font-size:14px!important;font-weight:650!important;line-height:1.35;font-variant-numeric:tabular-nums;
+  color:var(--tr-amount-ink,#273a44);font-size:14px!important;font-weight:650!important;line-height:1.35;font-variant-numeric:tabular-nums;
 }
 body :is(#tuitionStudentListPanel,#tuitionDrawerReceipts) .tuition-amount-cell.is-zero .v {color:#596b71;font-weight:500!important;}
-body :is(#tuitionStudentListPanel,#tuitionDrawerReceipts) .tr-compare[data-higher="source"] .tr-compare-source,
-body :is(#tuitionStudentListPanel,#tuitionDrawerReceipts) .tr-compare[data-higher="desk"] .tuition-amount-cell .v {color:#864914;}
+[data-money-sign="positive"] {--tr-amount-ink:#1d4ed8;}
+[data-money-sign="negative"] {--tr-amount-ink:#ba233c;}
+[data-money-sign="zero"] {--tr-amount-ink:#596b71;}
+body :is(#tuitionStudentListPanel,#tuitionDrawerReceipts,.tuition-metric-card,.tr-collection-report) [data-money-sign] {color:var(--tr-amount-ink);font-variant-numeric:tabular-nums;}
+.tr-ledger-tooltip dd[data-money-sign="positive"] {color:#a6c9ff;}
+.tr-ledger-tooltip dd[data-money-sign="negative"] {color:#ffb5c1;}
 body #moduleTuition #tuitionStudentListPanel .tuition-amount-cell.is-editable {min-height:40px;align-items:center;justify-self:end;border-radius:4px;cursor:pointer;}
 body #moduleTuition #tuitionStudentListPanel .tr-compare-line .tuition-amount-cell {min-height:0;}
 body #moduleTuition #tuitionStudentListPanel .tr-compare-line .tuition-amount-cell.is-editable {min-height:0;line-height:1.4;}
 body #moduleTuition #tuitionStudentListPanel .tuition-amount-cell.is-editable :is(i,svg) {display:block;position:absolute;inset-inline-start:-13px;top:50%;transform:translateY(-50%);width:11px;height:11px;opacity:0;pointer-events:none;}
 body #moduleTuition #tuitionStudentListPanel .tuition-amount-cell.is-editable:is(:hover,:focus-visible) :is(i,svg) {opacity:1;}
-body #moduleTuition #tuitionStudentListPanel .tuition-amount-cell.is-editable:is(:hover,:focus-visible) .v {color:#285742;text-decoration:underline;text-underline-offset:3px;}
+body #moduleTuition #tuitionStudentListPanel .tuition-amount-cell.is-editable:is(:hover,:focus-visible) .v {color:var(--tr-amount-ink,#285742);text-decoration:underline;text-underline-offset:3px;}
 body #moduleTuition #tuitionStudentListPanel td[data-ledger-label="순수납액"] {text-align:right;}
 #tuitionStudentListPanel :is(.tr-basis summary,.tg-list-tabs button,.tr-amount-sort):focus-visible,
 body #moduleTuition #tuitionStudentListPanel .tuition-amount-cell.is-editable:focus-visible {outline:2px solid #46663d;outline-offset:2px;}
@@ -574,4 +572,38 @@ body #moduleTuition #tuitionStudentListPanel :is(.tuition-name-link .student-ide
 @media (pointer:coarse) {
   #tuitionStudentListPanel :is(.tr-source-trigger,.tr-shared-label) {min-height:36px;}
   #tuitionStudentListPanel .tuition-difficulty {min-width:26px;min-height:26px;}
+}
+
+/* Keep only the saved status in the table. The editor is outside its scroll area. */
+#tuitionStudentListPanel .tr-status-trigger {
+  display:inline-flex;align-items:center;justify-content:flex-start;gap:5px;min-height:36px;padding:2px 5px;
+  border:1px solid transparent;border-radius:6px;background:transparent;color:#475a52;white-space:nowrap;cursor:pointer;
+}
+#tuitionStudentListPanel .tr-status-trigger>.tr-detail-icon {width:13px;height:13px;}
+#tuitionStudentListPanel .tr-status-trigger:is(:hover,[aria-expanded=true]) {border-color:#aebfb4;background:#ffffffb8;}
+#tuitionStudentListPanel .tr-status-trigger:focus-visible,.tr-status-editor :is(input,button):focus-visible {outline:2px solid #216340;outline-offset:2px;}
+.tr-status-editor {
+  position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(264px,calc(100vw - 16px));max-height:calc(100dvh - 16px);
+  overflow:auto;padding:16px;border:1px solid #b8c7bd;border-radius:10px;background:#fff;color:#20362c;
+  box-shadow:0 8px 28px #20392f32;font:inherit;text-align:start;
+}
+.tr-status-editor::backdrop {background:rgba(22,42,32,.10);}
+.tr-status-editor form,.tr-status-editor header,.tr-status-editor h3,.tr-status-editor p {margin:0;}
+.tr-status-editor h3 {font-size:15px;color:#22372c;}
+.tr-status-editor header p {margin:3px 0 12px;color:#56665e;font-size:12px;}
+.tr-status-editor fieldset {display:grid;grid-template-columns:1fr 1fr;gap:5px;border:0;margin:0;padding:0;min-width:0;}
+.tr-status-editor label {
+  display:flex;align-items:center;gap:7px;min-height:38px;padding:0 9px;border:1px solid #dce3de;
+  border-radius:6px;font-size:13px;cursor:pointer;
+}
+.tr-status-editor input[type=radio] {width:15px;height:15px;margin:0;accent-color:#176944;}
+.tr-status-editor label:has(:checked) {border-color:#7ca890;background:#eaf4ed;font-weight:650;color:#15482c;}
+.tr-status-editor footer {display:flex;justify-content:flex-end;gap:6px;padding-top:12px;}
+.tr-status-editor footer button {min-height:36px;padding:0 14px;border:1px solid #cad6cd;border-radius:6px;background:#fff;color:#2d4436;font:inherit;font-size:13px;cursor:pointer;}
+.tr-status-editor footer button[type=submit] {background:#176944;border-color:#176944;color:#fff;font-weight:650;}
+.tr-status-editor footer button:disabled {opacity:.5;cursor:default;}
+.tr-status-editor footer button:active:enabled {transform:translateY(1px);}
+.tr-status-editor .tr-status-message:not(:empty) {margin-top:9px;font-size:12px;line-height:1.45;}
+@media(pointer:coarse) {
+  #tuitionStudentListPanel .tr-status-trigger,.tr-status-editor label,.tr-status-editor footer button {min-height:44px;}
 }

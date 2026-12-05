@@ -105,7 +105,7 @@ test('ledger keeps the comparison compact and reveals the signed calculation on 
   for (const kind of ['guide','outstanding']) {
     const cell=render(kind,source);
     assert.match(cell,/data-comparison="different" data-higher="source"/);
-    assert.match(cell,/인트라넷<\/span><span class="tr-compare-source">206,250원/);
+    assert.match(cell,/인트라넷<\/span><span class="tr-compare-source" data-money-sign="positive">\+206,250원/);
     assert.doesNotMatch(cell,/많음|이월 반영|당월 수업료|전월 초과금|발생 산정분|tr-compare-delta/);
     assert.match(detail(kind,source),/112,500원.*전월 초과금.*\+93,750원.*206,250원/);
   }
@@ -122,6 +122,13 @@ test('ledger keeps the comparison compact and reveals the signed calculation on 
   }
   assert.match(render('guide',offset),/data-tuition-amount-focus="guide"/);
   assert.doesNotMatch(render('outstanding',offset),/data-tuition-amount-edit/);
+  const collected = n => context.buildTuitionAmountCell(row,'collected',n);
+  assert.match(collected(35000),/data-money-sign="negative">−35,000원/);
+  assert.match(collected(-35000),/data-money-sign="positive">\+35,000원/);
+  assert.match(collected(0),/data-money-sign="zero">0원/);
+  assert.match(detail('outstanding',offset,{...row,collectedAmount:20000}),/당월 순수납액","−20,000원","negative/);
+  assert.match(detail('outstanding',offset),/수납 후 잔여 이월금","−20,000원","negative/);
+  assert.match(render('guide',source,{...row,guideAmount:210000}),/data-money-sign="positive">\+210,000원/);
   const pending={incurred:100000,pending:2,opening:25000,charge:null,owed:null};
   assert.match(render('guide',pending),/단가 확인 중/);assert.doesNotMatch(render('guide',pending),/100,000원|많음/);
   assert.match(detail('guide',pending),/단가가 확인된 수업료.*100,000원.*단가 미확정.*2건/);
@@ -133,6 +140,24 @@ test('ledger keeps the comparison compact and reveals the signed calculation on 
   assert.match(render('guide',unknown),/전월 잔액 확인 중/); assert.match(detail('guide',unknown),/100,000원.*이전 달 수업료 확인/);
   const drawer=render('guide',source,row,true);
   assert.doesNotMatch(drawer,/<button/); assert.match(drawer,/이월 반영액이 206,250원 많음/);
+});
+
+test('tuition status editor writes only the chosen student status and rejects stale context',async()=>{
+  const html=await readFile(frontendPath,'utf8'),calls=[],refreshes=[];
+  const state={tuition:{selectedMonth:'26-12s',ledgerMonth:'26-12s'},cloudIdentity:{uid:'desk'}};
+  const row={studentName:'표본',unpaidStatus:'안내이전',guideAmount:50000};
+  const save=loadFunction(html,'saveTuitionStatusSelection_',{
+    state,findTuitionRowByStudent:n=>n===row.studentName?row:null,
+    runServerWriteWithRetry_:async(endpoint,payload)=>calls.push([endpoint,JSON.parse(JSON.stringify(payload))]),
+    refreshTuitionSummary:async force=>refreshes.push(force)
+  });
+  const write=()=>save('표본','안내완료','26-12s','안내이전','desk');
+  await write();
+  assert.deepEqual(calls,[['saveTuitionStatusOnly',{monthName:'26-12s',studentName:'표본',unpaidStatus:'안내완료'}]]);
+  assert.deepEqual(refreshes,[true]);
+  row.unpaidStatus='납부예정';await assert.rejects(write,/변경/);row.unpaidStatus='안내이전';
+  state.tuition.selectedMonth='26-11s';await assert.rejects(write,/변경/);state.tuition.selectedMonth='26-12s';
+  state.cloudIdentity.uid='other';await assert.rejects(write,/변경/);assert.equal(calls.length,1);
 });
 
 test('previous method detail uses actual receipts in the previous accounting month, without network reads',async()=>{

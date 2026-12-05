@@ -2,11 +2,19 @@
 (function (root) {
   'use strict';
 
-  const sourceButton = (kind, label, value, matching) =>
+  // Amounts entering these helpers already use the ledger direction (charges positive).
+  function moneySign(n) { return Math.round(n) > 0 ? 'positive' : Math.round(n) < 0 ? 'negative' : 'zero'; }
+  function signedWon(n) {
+    const v = Math.round(n);
+    return (v > 0 ? '+' : v < 0 ? '−' : '') + formatWon(Math.abs(v));
+  }
+  const moneyHtml = n => '<span data-money-sign="' + moneySign(n) + '">' + signedWon(n) + '</span>';
+  const moneyLine = (label, n) => [label, signedWon(n), moneySign(n)];
+  const sourceButton = (kind, label, value, matching, sign) =>
     '<button type="button" class="tr-source-trigger tr-compare-line" data-ledger-detail="' + kind +
     '" aria-label="' + escapeHtml(label + ' ' + value + ' 계산 내역') + '">' +
     '<span class="tr-compare-label">' + (matching ? '안내·인트라넷' : '인트라넷') + '</span>' +
-    '<span class="tr-compare-source">' + escapeHtml(value) + '</span></button>';
+    '<span class="tr-compare-source"' + (sign ? ' data-money-sign="' + sign + '"' : '') + '>' + escapeHtml(value) + '</span></button>';
 
   function sourceStatus(f) {
     if (f.reason) return f.reason;
@@ -16,7 +24,7 @@
 
   function amountCell(kind, f, c, deskHtml) {
     const due = kind === 'outstanding', same = c.state === 'same', different = c.state === 'different';
-    const value = c.state === 'unknown' ? sourceStatus(f) : formatWon(c.source);
+    const value = c.state === 'unknown' ? sourceStatus(f) : signedWon(c.source);
     const label = '인트라넷 ' + (due ? '미납액' : '수강료');
     let body;
     if (same && !due) {
@@ -25,7 +33,7 @@
         escapeHtml(label + ' ' + value + ' 계산 내역, 안내와 일치') + '">안내·인트라넷</button>' + deskHtml + '</div>';
     } else {
       body = (same ? '' : '<div class="tr-compare-line"><span class="tr-compare-label" aria-hidden="true">안내</span>' + deskHtml + '</div>') +
-        sourceButton(kind, label, value, same);
+        sourceButton(kind, label, value, same, c.state === 'unknown' ? null : moneySign(c.source));
     }
     return '<div class="tr-compare" data-comparison="' + c.state + '"' +
       (different ? ' data-higher="' + (c.delta > 0 ? 'source' : 'desk') + '"' : '') + '>' + body + '</div>';
@@ -34,20 +42,19 @@
   function amountDetail(row, kind, f) {
     const c = TuitionReconciliation.compare(row, f, kind), due = kind === 'outstanding';
     const finite = Number.isFinite, lines = [], credit = f.opening, withCarry = finite(credit) && credit !== 0;
-    if (finite(f.incurred)) lines.push([f.pending ? '단가가 확인된 수업료' : '당월 발생 수업료', formatWon(f.incurred)]);
-    if (finite(credit)) lines.push([credit < 0 ? '전월 이월금' : credit > 0 ? '전월 초과금' : '전월 잔액',
-      (credit < 0 ? '−' : credit > 0 ? '+' : '') + formatWon(Math.abs(credit))]);
+    if (finite(f.incurred)) lines.push(moneyLine(f.pending ? '단가가 확인된 수업료' : '당월 발생 수업료', f.incurred));
+    if (finite(credit)) lines.push(moneyLine(credit < 0 ? '전월 이월금' : credit > 0 ? '전월 초과금' : '전월 잔액', credit));
     if (f.pending) lines.push(['단가 미확정', f.pending + '건']);
     if (f.openingReason && !finite(credit)) lines.push(['전월 잔액', f.openingReason]);
     if (f.reason) lines.push(['조회 상태', f.reason]);
-    if (c.state !== 'unknown' && finite(f.charge)) lines.push(['인트라넷 청구액', formatWon(f.charge)]);
+    if (c.state !== 'unknown' && finite(f.charge)) lines.push(moneyLine('인트라넷 청구액', f.charge));
     if (due) {
       const collected = Number(row.collectedAmount) || 0;
-      lines.push(['당월 순수납액', (collected < 0 ? '−' : '') + formatWon(Math.abs(collected))]);
-      if (c.state !== 'unknown' && finite(f.owed)) lines.push(['인트라넷 미납액', formatWon(f.owed)]);
+      lines.push(moneyLine('당월 순수납액', -collected));
+      if (c.state !== 'unknown' && finite(f.owed)) lines.push(moneyLine('인트라넷 미납액', f.owed));
     }
-    if (finite(f.balance) && f.balance < 0) lines.push(['수납 후 잔여 이월금', formatWon(-f.balance)]);
-    lines.push([due ? '안내 기준 미납액' : '데스크 안내액', formatWon(c.desk)]);
+    if (finite(f.balance) && f.balance < 0) lines.push(moneyLine('수납 후 잔여 이월금', f.balance));
+    lines.push(moneyLine(due ? '안내 기준 미납액' : '데스크 안내액', c.desk));
     let note;
     if (c.state === 'different') {
       const larger = c.delta < 0 ? (due ? '안내 기준 미납액이' : '안내액이') :
@@ -89,7 +96,7 @@
     if (data.receipts.length) {
       lines.push(['수납 방식', [...new Set(data.receipts.map(p => p.method).filter(Boolean))].join(' · ') || data.method]);
       for (const p of data.receipts.slice(0, 3)) {
-        lines.push([p.date || '납부일 미기록', (p.method ? p.method + ' · ' : '') + formatWon(p.amount)]);
+        lines.push([p.date || '납부일 미기록', (p.method ? p.method + ' · ' : '') + signedWon(-p.amount), moneySign(-p.amount)]);
       }
     } else {
       lines.push(['등록된 수납 방식', data.method]);
@@ -156,8 +163,9 @@
         const title = doc.createElement('strong'); title.textContent = data.title; popup.appendChild(title);
         if (data.lines.length) {
           const list = doc.createElement('dl');
-          for (const [label, value] of data.lines) {
+          for (const [label, value, sign] of data.lines) {
             const term = doc.createElement('dt'), description = doc.createElement('dd');
+            if (sign) description.dataset.moneySign = sign;
             term.textContent = label; description.textContent = value; list.append(term, description);
           }
           popup.appendChild(list);
@@ -204,5 +212,5 @@
     win.addEventListener('blur',close);
   }
 
-  root.TuitionLedgerDetails = {amountCell,amountDetail,previousPayments,paymentDetail,gradeDetail,bind};
+  root.TuitionLedgerDetails = {moneyHtml,moneySign,signedWon,amountCell,amountDetail,previousPayments,paymentDetail,gradeDetail,bind};
 })(globalThis);
