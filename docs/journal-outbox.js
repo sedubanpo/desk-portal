@@ -1,0 +1,62 @@
+// A separate key per revision lets a tab acknowledge exactly what it sent.
+// The original shared map remains readable for installations with pending work.
+window.DeskJournalOutbox = (() => {
+  const legacyKey = 'desk_portal_daily_pending_memo_writes_v1';
+  const prefix = 'desk_portal_daily_pending_memo_v2/';
+  const recordPrefix = id => prefix + encodeURIComponent(id) + '/';
+  const object = value => value && typeof value === 'object' && !Array.isArray(value);
+  function read(id) {
+    const items = Object.create(null), keys = [], errors = [];
+    let legacy;
+    try {
+      const raw = localStorage.getItem(legacyKey);
+      if (raw) {
+        const map = JSON.parse(raw);
+        if (!object(map)) throw Error();
+        for (const [key, memo] of Object.entries(map)) {
+          if (id !== undefined && key !== id) continue;
+          if (!object(memo) || !memo.dateKey || !memo.worker || !memo.text) { errors.push(legacyKey); continue; }
+          items[key] = {...memo,id:key};
+          if (key === id) legacy = memo;
+        }
+      }
+    } catch { errors.push(legacyKey); }
+    const search = id === undefined ? prefix : recordPrefix(id);
+    try {
+      for (const key of Object.keys(localStorage).filter(k=>k.startsWith(search)).sort()) {
+        const raw = localStorage.getItem(key);
+        if (raw === null) continue;
+        try {
+          const memo = JSON.parse(raw);
+          if (!memo?.id || !memo.dateKey || !memo.worker || !memo.text || !key.startsWith(recordPrefix(memo.id))) throw Error();
+          items[memo.id] = memo;
+          keys.push(key);
+        } catch { errors.push(key); }
+      }
+    } catch { errors.push(prefix); }
+    return {items,keys,legacy,errors};
+  }
+  function put(memo) {
+    const previous = read(memo.id);
+    const base = recordPrefix(memo.id);
+    const last = previous.keys.at(-1);
+    const sequence = Math.max(Date.now(), last ? Number(last.slice(base.length).split('-')[0]) + 1 : 0);
+    const key = base + String(sequence).padStart(16,'0') + '-' + crypto.randomUUID();
+    localStorage.setItem(key, JSON.stringify(memo));
+    // Old revisions can be retired only after the replacement is durable.
+    for (const old of previous.keys) localStorage.removeItem(old);
+  }
+  function remove(id, snapshot) {
+    if (snapshot.legacy) {
+      const raw = localStorage.getItem(legacyKey);
+      const map = raw && JSON.parse(raw);
+      if (map && JSON.stringify(map[id]) === JSON.stringify(snapshot.legacy)) {
+        delete map[id];
+        if (Object.keys(map).length) localStorage.setItem(legacyKey,JSON.stringify(map));
+        else localStorage.removeItem(legacyKey);
+      }
+    }
+    for (const key of snapshot.keys) localStorage.removeItem(key);
+  }
+  return {read,put,remove,isKey:key=>key===legacyKey || key?.startsWith(prefix)};
+})();

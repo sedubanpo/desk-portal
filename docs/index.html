@@ -12,6 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="./journal-outbox.js?v=20261208"></script>
   <script src="./vendor/html2canvas-pro-2.5.2.min.js"></script>
   <script>window.html2canvas = window.html2canvas.default || window.html2canvas;</script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -13442,6 +13443,12 @@
       gap: 10px;
       box-shadow: 0 10px 28px rgba(15,23,42,0.045);
     }
+    .desk-memo-recovery { padding:10px 14px; border:1px solid #dce4da; border-radius:8px; background:#fff; color:#293d35; font-size:14px; }
+    .desk-memo-recovery summary { cursor:pointer; font-weight:650; }
+    .desk-memo-recovery summary strong { margin-left:5px; color:#156044; }
+    .desk-memo-recovery ul { max-height:16rem; overflow:auto; padding-inline-start:22px; }
+    .desk-memo-recovery li { margin:.5rem 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .desk-memo-recovery button { padding:6px 10px; }
     .desk-journal-composer.disabled { opacity: 0.72; }
     .desk-journal-composer-head,
     .desk-card-title-row {
@@ -19731,6 +19738,13 @@
 
             <section id="deskMiniOffice" aria-label="실시간 미니 사무실"></section>
             <div class="desk-journal-shell">
+              <details class="desk-memo-recovery" id="deskDailyRecovery">
+                <summary>이 브라우저의 저장 대기 기록 <strong id="deskDailyPendingWriteCount">조회 중</strong></summary>
+                <p id="deskDailyQueueHint"></p>
+                <ul id="deskDailyPendingList"></ul>
+                <button type="button" id="deskDailyFlushPendingBtn" disabled>서버에 다시 저장</button>
+                <span role="status" id="deskDailyRetryStatus"></span>
+              </details>
               <section class="desk-journal-statusbar hidden" aria-hidden="true">
                 <span class="hidden" id="deskJournalTaskSummary">0건</span>
                 <span class="hidden" id="deskJournalCompletionSummary">0%</span>
@@ -19831,7 +19845,7 @@
                     </div>
                   </div>
                   <div class="desk-memo-submit-hint">Enter로 저장 · Shift+Enter로 줄바꿈 · 저장한 내용은 입력 기록에서 확인할 수 있습니다.</div>
-                  <div class="desk-memo-save-status" id="deskJournalMemoSaveStatus"></div>
+                  <div class="desk-memo-save-status" role="status" id="deskJournalMemoSaveStatus"></div>
                 </form>
               </article>
 
@@ -21030,7 +21044,7 @@
     var DESK_TASK_ASSIGN_ALERT_ACTIVE_KEY = "desk_portal_task_assign_alert_active_v1";
     var DESK_MEMO_TEMPLATES_STORAGE_KEY = "desk_portal_daily_memo_templates_v1";
     var DESK_MEMO_TYPES_STORAGE_KEY = "desk_portal_daily_memo_types_v1";
-    var DESK_DAILY_PENDING_MEMO_WRITES_KEY = "desk_portal_daily_pending_memo_writes_v1";
+    var deskMemoOutboxReadError_ = false;
     var DESK_DAILY_DELETED_MEMOS_KEY = "desk_portal_daily_deleted_memos_v1";
     var DESK_DAILY_DELETE_TOMBSTONE_MS = 5 * 60 * 1000;
     var DESK_DAILY_PENDING_TASK_MUTATION_MS = 3 * 60 * 1000;
@@ -22190,8 +22204,12 @@
       bindEntryGateEvents();
       showEntryGate();
       initializeDeskFirebaseAuth_();
+      window.addEventListener("storage", function(event) {
+        if (!shouldDeferPortalDataLoad_() && window.DeskJournalOutbox?.isKey(event.key)) updateDeskDailyPendingMemoFlushButton_();
+      });
+      window.addEventListener("online", scheduleDeskDailyMemoSavePump_);
       window.addEventListener("beforeunload", function(event) {
-        if (!hasUnsavedDeskSupplies_() && !Object.keys(deskDailyPendingTaskMutations_).length && !getDeskDailyPendingMemoWriteCount_()) return;
+        if (!String(deskJournalMemoInputEl?.value || "").trim() && !hasUnsavedDeskSupplies_() && !Object.keys(deskDailyPendingTaskMutations_).length && !getDeskDailyPendingMemoWriteCount_()) return;
         event.preventDefault();
         event.returnValue = "";
       });
@@ -31664,8 +31682,8 @@
       });
     }
 
-    function saveDeskDailyMemoServer_(item) {
-      return runDeskDailyJournalServerMutation_("saveDeskDailyJournalMemo", { dateKey: item.dateKey, memo: item });
+    function saveDeskDailyMemoServer_(item, requestId) {
+      return runDeskDailyJournalServerMutation_("saveDeskDailyJournalMemo", { dateKey: item.dateKey, memo: item, clientRequestId: requestId });
     }
 
     function deleteDeskDailyMemoServer_(dateKey, memoId) {
@@ -31821,16 +31839,16 @@
         });
     }
 
-    function saveDeskDailyMemoRemote_(item) {
+    function saveDeskDailyMemoRemote_(item, requestId) {
       var safeItem = normalizeDeskDailyMemo_(item);
-      if (canUseDeskCloudApi_("saveDeskDailyJournalMemo")) return saveDeskDailyMemoServer_(safeItem);
+      if (canUseDeskCloudApi_("saveDeskDailyJournalMemo")) return saveDeskDailyMemoServer_(safeItem, requestId);
       if (DESK_DAILY_DIRECT_MEMO_WRITE_ENABLED) {
         return saveDeskDailyMemoRealtime_(safeItem).catch(function(err) {
           console.warn("desk daily direct memo save fallback", err && err.message ? err.message : err);
-          return saveDeskDailyMemoServer_(safeItem);
+          return saveDeskDailyMemoServer_(safeItem, requestId);
         });
       }
-      return saveDeskDailyMemoServer_(safeItem).catch(function(err) {
+      return saveDeskDailyMemoServer_(safeItem, requestId).catch(function(err) {
         if (!state.desk.daily.realtimeEnabled || !DESK_DAILY_CLIENT_RTDB_FALLBACK_ENABLED) throw err;
         return saveDeskDailyMemoRealtime_(safeItem);
       });
@@ -32758,6 +32776,7 @@
 
     function renderDeskDailyJournal_() {
       if (shouldDeferPortalDataLoad_()) return;
+      updateDeskDailyPendingMemoFlushButton_();
       renderDeskDailySyncStatus_();
       renderDeskMemoTypes_();
       ensureDeskMemoTypesLoaded_();
@@ -35649,19 +35668,13 @@
     }
 
     function loadDeskDailyPendingMemoWrites_() {
-      try {
-        var raw = localStorage.getItem(DESK_DAILY_PENDING_MEMO_WRITES_KEY);
-        var parsed = raw ? JSON.parse(raw) : {};
-        return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-      } catch (err) {
+      if (!window.DeskJournalOutbox) {
+        deskMemoOutboxReadError_ = true;
         return {};
       }
-    }
-
-    function saveDeskDailyPendingMemoWrites_(map) {
-      try {
-        localStorage.setItem(DESK_DAILY_PENDING_MEMO_WRITES_KEY, JSON.stringify(map || {}));
-      } catch (err) {}
+      var snapshot = DeskJournalOutbox.read();
+      deskMemoOutboxReadError_ = snapshot.errors.length > 0;
+      return snapshot.items;
     }
 
     function collectDeskDailyPendingMemoWriteItems_() {
@@ -35678,16 +35691,19 @@
     }
 
     function updateDeskDailyPendingMemoFlushButton_() {
-      var count = getDeskDailyPendingMemoWriteCount_();
-      var isBusy = !!deskDailyPendingMemoFlushInProgress_ || state.desk.daily.syncStatus === "pending";
-      if (deskDailyPendingWriteCountEl) deskDailyPendingWriteCountEl.textContent = String(count);
-      if (deskDailyFlushPendingBtnEl) {
-        deskDailyFlushPendingBtnEl.classList.toggle("has-pending", count > 0);
-        deskDailyFlushPendingBtnEl.disabled = !count || isBusy;
-        deskDailyFlushPendingBtnEl.title = count
-          ? "브라우저에 저장된 업무 기록 " + count + "건을 서버에 다시 저장합니다. 같은 기록은 덮어씁니다."
-          : "서버 저장 대기 중인 브라우저 기록이 없습니다.";
-      }
+      var items = collectDeskDailyPendingMemoWriteItems_();
+      var count = items.length;
+      if (!deskDailyPendingWriteCountEl) return;
+      deskDailyPendingWriteCountEl.textContent = deskMemoOutboxReadError_ ? '확인 필요' : count+'건';
+      document.getElementById('deskDailyQueueHint').textContent = deskMemoOutboxReadError_
+        ? '일부 대기 기록을 읽지 못했습니다. 이 브라우저의 사이트 데이터를 보존해 주세요.'
+        : count ? '각 기록은 표시된 날짜와 근무자로 저장됩니다.' : '이 브라우저에 서버 전송을 기다리는 기록이 없습니다.';
+      var list = document.getElementById('deskDailyPendingList');
+      var html = items.map(function(item) {
+        return '<li><b>'+escapeHtml(item.dateKey)+' · '+escapeHtml(item.worker)+'</b><br>'+escapeHtml(item.text)+'</li>';
+      }).join('');
+      if (list.innerHTML !== html) list.innerHTML = html;
+      deskDailyFlushPendingBtnEl.disabled = !count || !!deskDailyPendingMemoFlushInProgress_;
     }
 
     function pruneDeskDailyPendingTaskMutations_() {
@@ -35822,22 +35838,13 @@
 
     function rememberDeskDailyPendingMemoWrite_(item) {
       var memo = normalizeDeskDailyMemo_(item);
-      if (!memo.id || isDeskDailyMemoDeleted_(memo.id, memo.dateKey)) return memo;
-      var pending = loadDeskDailyPendingMemoWrites_();
-      pending[memo.id] = memo;
-      saveDeskDailyPendingMemoWrites_(pending);
-      updateDeskDailyPendingMemoFlushButton_();
+      if (!memo.id || !memo.worker || !memo.dateKey || !memo.text || isDeskDailyMemoDeleted_(memo.id, memo.dateKey)) throw new Error('기록을 저장할 수 없습니다.');
+      DeskJournalOutbox.put(memo);
       return memo;
     }
 
-    function forgetDeskDailyPendingMemoWrite_(memoId) {
-      var id = String(memoId || "").trim();
-      if (!id) return;
-      var pending = loadDeskDailyPendingMemoWrites_();
-      if (!pending[id]) return;
-      delete pending[id];
-      saveDeskDailyPendingMemoWrites_(pending);
-      updateDeskDailyPendingMemoFlushButton_();
+    function forgetDeskDailyPendingMemoWrite_(id) {
+      if (id) DeskJournalOutbox.remove(id, DeskJournalOutbox.read(id));
     }
 
     function getDeskDailyMemoSaveSignature_(item) {
@@ -35855,19 +35862,6 @@
         updatedAt: memo.updatedAt || "",
         clientOrder: memo.clientOrder || 0
       });
-    }
-
-    function forgetDeskDailyPendingMemoWriteIfCurrent_(item) {
-      var memo = normalizeDeskDailyMemo_(item);
-      if (!memo.id) return false;
-      var pending = loadDeskDailyPendingMemoWrites_();
-      if (!pending[memo.id]) return false;
-      var current = normalizeDeskDailyMemo_(Object.assign({}, pending[memo.id], { id: memo.id }));
-      if (getDeskDailyMemoSaveSignature_(current) !== getDeskDailyMemoSaveSignature_(memo)) return false;
-      delete pending[memo.id];
-      saveDeskDailyPendingMemoWrites_(pending);
-      updateDeskDailyPendingMemoFlushButton_();
-      return true;
     }
 
     function getDeskDailyPendingMemosForDate_(dateKey) {
@@ -35905,7 +35899,7 @@
     }
 
     function flushDeskDailyPendingMemoWrites_() {
-      if (shouldDeferPortalDataLoad_()) return Promise.resolve({ total: 0, saved: 0, remaining: 0, dates: [], success: true });
+      if (shouldDeferPortalDataLoad_()) return Promise.resolve({ total: 0, saved: 0, remaining: getDeskDailyPendingMemoWriteCount_(), dates: [], success: false });
       var items = collectDeskDailyPendingMemoWriteItems_();
       if (!items.length) {
         updateDeskDailyPendingMemoFlushButton_();
@@ -35918,9 +35912,7 @@
       });
       setDeskDailySyncStatus_("pending");
       showDeskMemoSaveStatus_("미전송 기록 " + items.length + "건을 서버에 저장 중", "saving");
-      items.forEach(function(item) {
-        enqueueDeskDailyMemoRemoteSave_(item, { silent: true });
-      });
+      items.forEach(function(item) { delete deskDailyMemoSaveRetryAt_[item.id]; });
       return waitForDeskDailyMemoSaveQueueDrained_().then(function() {
         var remainingCount = getDeskDailyPendingMemoWriteCount_();
         savedCount = Math.max(0, items.length - remainingCount);
@@ -36023,18 +36015,24 @@
       deskDailyMemoSaveActiveCount_ += 1;
       setDeskDailySyncStatus_("pending");
       delete deskDailyMemoSaveRetryAt_[safeItem.id];
-      var promise = delay_(25).then(function() {
-        if (isDeskDailyMemoDeleted_(safeItem.id, safeItem.dateKey)) {
-          forgetDeskDailyPendingMemoWrite_(safeItem.id);
-          return { cancelled: true };
+      async function sendCurrent() {
+        var snapshot = DeskJournalOutbox.read(safeItem.id);
+        var current = snapshot.items[safeItem.id];
+        if (!current || isDeskDailyMemoDeleted_(safeItem.id, safeItem.dateKey) ||
+            getDeskDailyMemoSaveSignature_(current) !== getDeskDailyMemoSaveSignature_(safeItem)) return;
+        // Reuse a key for transport retries. A later attempt can recover from a cached failure.
+        var requestId = buildClientRequestId_('memo');
+        var result = await saveDeskDailyMemoRemoteWithRetry_(safeItem, 0, requestId);
+        if (result?.cancelled) return;
+        if (!result?.success || !result.memo || getDeskDailyMemoSaveSignature_(result.memo) !== getDeskDailyMemoSaveSignature_(safeItem)) {
+          throw new Error('서버에서 같은 기록의 저장을 확인하지 못했습니다.');
         }
-        return saveDeskDailyMemoRemoteWithRetry_(safeItem, 0);
-      }).then(function(result) {
-        if (result && result.cancelled) return null;
-        forgetDeskDailyPendingMemoWriteIfCurrent_(safeItem);
+        DeskJournalOutbox.remove(safeItem.id,snapshot);
         delete deskDailyMemoSaveRetryAt_[safeItem.id];
         refreshDeskDailyJournalSnapshotForDate_(safeItem.dateKey);
-        return result || null;
+      }
+      var promise = delay_(25).then(function() {
+        return navigator.locks ? navigator.locks.request('desk-journal-save/'+safeItem.id,sendCurrent) : sendCurrent();
       }).catch(function(err) {
         var message = err && err.message ? err.message : String(err);
         console.warn("desk daily memo save failed", message);
@@ -36074,12 +36072,16 @@
         showDeskMemoSaveStatus_("서버 저장 대기 기록이 없습니다.", "saved");
         return Promise.resolve();
       }
+      document.getElementById('deskDailyRetryStatus').textContent = '서버 저장 확인 중…';
       deskDailyPendingMemoFlushInProgress_ = true;
       updateDeskDailyPendingMemoFlushButton_();
       showDeskMemoSaveStatus_("브라우저 대기 기록 " + count + "건을 서버에 일괄 저장 중입니다.", "saving");
       return flushDeskDailyPendingMemoWrites_().then(function(summary) {
         var result = summary || {};
         var remaining = Number(result.remaining || 0);
+        document.getElementById('deskDailyRetryStatus').textContent = remaining || deskMemoOutboxReadError_
+          ? '대기 기록을 확인해 주세요.' : '서버 저장 확인 완료';
+
         if (remaining > 0) {
           showDeskMemoSaveStatus_("일부 기록 " + remaining + "건이 아직 서버 저장 대기 중입니다. 연결 상태를 확인해 주세요.", "error");
         } else if (Number(result.total || 0) > 0) {
@@ -36148,14 +36150,14 @@
       return deskDailyMutationQueue_;
     }
 
-    function saveDeskDailyMemoRemoteWithRetry_(item, attempt) {
+    function saveDeskDailyMemoRemoteWithRetry_(item, attempt, requestId) {
       var safeItem = normalizeDeskDailyMemo_(item);
       if (isDeskDailyMemoDeleted_(safeItem.id, safeItem.dateKey)) {
         forgetDeskDailyPendingMemoWrite_(safeItem.id);
         return Promise.resolve({ cancelled: true });
       }
       var count = Number(attempt || 0);
-      return saveDeskDailyMemoRemote_(safeItem).catch(function(err) {
+      return saveDeskDailyMemoRemote_(safeItem, requestId).catch(function(err) {
         var message = err && err.message ? err.message : String(err);
         console.warn("desk daily memo save deferred", message);
         if (count >= 3) throw err;
@@ -36163,20 +36165,9 @@
         return new Promise(function(resolve) {
           setTimeout(resolve, Math.min(6000, 900 * (count + 1)));
         }).then(function() {
-          return saveDeskDailyMemoRemoteWithRetry_(safeItem, count + 1);
+          return saveDeskDailyMemoRemoteWithRetry_(safeItem, count + 1, requestId);
         });
       });
-    }
-
-    function enqueueDeskDailyMemoRemoteSave_(item, options) {
-      var safeItem = rememberDeskDailyPendingMemoWrite_(item);
-      delete deskDailyMemoSaveRetryAt_[safeItem.id];
-      if (!(options && options.silent)) {
-        setDeskDailySyncStatus_("pending");
-        showDeskMemoSaveStatus_("입력됨 · 백그라운드 저장 중", "queued");
-      }
-      scheduleDeskDailyMemoSavePump_();
-      return deskDailyMemoSaveQueue_;
     }
 
     function setDeskMemoSavingState_(isSaving) {
@@ -36586,12 +36577,6 @@
       var savedAt = buildDeskCurrentDateTimeForKey_(dateKey);
       var leadingTime = parseDeskMemoLeadingTime_(text);
       var createdAt = leadingTime ? buildDeskJournalDateTime_(dateKey, leadingTime.time, savedAt) : savedAt;
-      if (deskJournalMemoInputEl) {
-        deskJournalMemoInputEl.value = "";
-        deskJournalMemoInputEl.focus();
-      }
-      if (typeof deskJournalMemoDurationEl !== "undefined" && deskJournalMemoDurationEl) deskJournalMemoDurationEl.value = "";
-      showDeskMemoSaveStatus_("입력됨 · 백그라운드 저장 중", "queued");
       upsertDeskDailyMemo_({
         id: buildDeskShiftId_("memo", clientOrder, Math.random().toString(36).slice(2)),
         dateKey: dateKey,
@@ -36605,6 +36590,11 @@
         updatedAt: savedAt,
         clientOrder: clientOrder
       }, function() {
+        if (deskJournalMemoInputEl) {
+          deskJournalMemoInputEl.value = "";
+          deskJournalMemoInputEl.focus();
+        }
+        if (typeof deskJournalMemoDurationEl !== "undefined" && deskJournalMemoDurationEl) deskJournalMemoDurationEl.value = "";
         state.desk.daily.editingMemoId = "";
         state.desk.daily.selectedWorker = worker;
         state.desk.daily.reportWorker = worker;
@@ -36618,6 +36608,14 @@
 
     function upsertDeskDailyMemo_(memo, done) {
       var item = normalizeDeskDailyMemo_(memo);
+      try {
+        rememberDeskDailyPendingMemoWrite_(item);
+      } catch (err) {
+        showDeskMemoSaveStatus_("이 브라우저에 저장하지 못했습니다. 내용을 복사해 둔 뒤 저장 공간과 사이트 데이터 설정을 확인해 주세요.", "error");
+        return;
+      }
+      delete deskDailyMemoSaveRetryAt_[item.id];
+      scheduleDeskDailyMemoSavePump_();
       var memos = getDeskDailyJournalMemos_(item.dateKey).filter(function(row) { return row.id !== item.id; });
       memos.push(item);
       mergeDeskDailyJournalData_(item.dateKey, getDeskDailyJournalTasks_(item.dateKey), memos);
@@ -36626,7 +36624,7 @@
       state.desk.daily.dateKey = item.dateKey;
       if (typeof done === "function") done();
       renderDeskDailyJournal_();
-      enqueueDeskDailyMemoRemoteSave_(item);
+      showDeskMemoSaveStatus_("이 브라우저에 보관됨 · 서버 저장 대기", "queued");
     }
 
     function startDeskDailyMemoEdit_(memoId) {

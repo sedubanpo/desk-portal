@@ -734,7 +734,7 @@ test('the beforeunload callback warns when supplies or journal writes are unsave
   assert.notEqual(listenerStart, -1, 'beforeunload guard was not found');
   const handlerStart = source.indexOf('function(event)', listenerStart);
   const idleHandler = vm.runInNewContext(`(${extractFunctionAt(source, handlerStart)})`, {
-    hasUnsavedDeskSupplies_: () => false, deskDailyPendingTaskMutations_: {}, getDeskDailyPendingMemoWriteCount_: () => 0
+    deskJournalMemoInputEl:null, hasUnsavedDeskSupplies_: () => false, deskDailyPendingTaskMutations_: {}, getDeskDailyPendingMemoWriteCount_: () => 0
   });
   const idleEvent = { prevented: false, preventDefault() { this.prevented = true; } };
   idleHandler(idleEvent);
@@ -742,14 +742,14 @@ test('the beforeunload callback warns when supplies or journal writes are unsave
   assert.equal(idleEvent.returnValue, undefined);
 
   const dirtyHandler = vm.runInNewContext(`(${extractFunctionAt(source, handlerStart)})`, {
-    hasUnsavedDeskSupplies_: () => true
+    deskJournalMemoInputEl:null, hasUnsavedDeskSupplies_: () => true
   });
   const dirtyEvent = { prevented: false, preventDefault() { this.prevented = true; } };
   dirtyHandler(dirtyEvent);
   assert.equal(dirtyEvent.prevented, true);
   assert.equal(dirtyEvent.returnValue, '');
   const journalHandler = vm.runInNewContext(`(${extractFunctionAt(source, handlerStart)})`, {
-    hasUnsavedDeskSupplies_: () => false, deskDailyPendingTaskMutations_: { t: {} }, getDeskDailyPendingMemoWriteCount_: () => 0
+    deskJournalMemoInputEl:null, hasUnsavedDeskSupplies_: () => false, deskDailyPendingTaskMutations_: { t: {} }, getDeskDailyPendingMemoWriteCount_: () => 0
   });
   const journalEvent = { prevented: false, preventDefault() { this.prevented = true; } };
   journalHandler(journalEvent);
@@ -1347,7 +1347,7 @@ test('new journal form persists a leading 01:30 time rather than the input wall 
     deskJournalMemoDurationEl:{value:'45'}, alert:()=>{},
     nextDeskDailyMemoClientOrder_:()=>123, buildDeskCurrentDateTimeForKey_:()=> '2026-10-11T10:00:00',
     buildDeskShiftId_:()=> 'new-memo', showDeskMemoSaveStatus_:()=>{},
-    upsertDeskDailyMemo_:value=>{saved=value;},
+    syncDeskMemoComposerState_:()=>{}, upsertDeskDailyMemo_:(value,done)=>{saved=value;done();},
   });
   for (const name of ['parseDeskMemoTimeText_','parseDeskMemoLeadingTime_','buildDeskJournalDateTime_','saveDeskDailyMemoFromForm_']) vm.runInContext(extractFunction(source,name),context);
   context.saveDeskDailyMemoFromForm_();
