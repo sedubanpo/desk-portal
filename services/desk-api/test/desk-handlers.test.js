@@ -809,3 +809,24 @@ test('journal duration survives save, reload, edit and clearing without affectin
   await handlers.saveDeskDailyJournalMemo({dateKey:memo.dateKey,memo:{...memo,durationMinutes:0}});
   assert.equal((await handlers.getDeskDailyJournalData({dateKey:memo.dateKey})).memos[0].durationMinutes,0);
 });
+
+test('journal writes compare the original at commit, preserve a concurrent change and do not resurrect a deleted memo', async () => {
+  const handlers = createDeskHandlers({ store:memoryStore(), now:()=> '2026-12-08T10:00:00Z' });
+  const dateKey = '2026-12-08';
+  const create = { id:'concurrent-memo', dateKey, worker:'시험근무', text:'원문' };
+  const save = (memo,expectedVersions) => handlers.saveDeskDailyJournalMemo({ dateKey,memo,expectedVersions });
+  const {memo:original} = await save(create,[null]);
+  const first = {...original,text:'첫 번째 변경'};
+  const second = {...original,text:'두 번째 변경'};
+  const version = JSON.stringify(original);
+  const [a,b] = await Promise.all([save(first,[version]),save(second,[version])]);
+  assert.equal(a.success,true);
+  assert.equal(b.journalConflict,true);
+  assert.equal(b.currentMemo.text,first.text);
+  assert.equal((await save(first,[version])).success,true, 'retry is accepted after a lost response');
+  assert.equal((await save(second,[JSON.stringify(a.memo)])).success,true, 'an edit based on the latest record can save');
+  await handlers.deleteDeskDailyJournalMemo({dateKey,id:original.id});
+  const gone = await save(second,[version]);
+  assert.equal(gone.journalConflict,true);
+  assert.equal(gone.currentMemo,null);
+});

@@ -734,7 +734,7 @@ test('the beforeunload callback warns when supplies or journal writes are unsave
   assert.notEqual(listenerStart, -1, 'beforeunload guard was not found');
   const handlerStart = source.indexOf('function(event)', listenerStart);
   const idleHandler = vm.runInNewContext(`(${extractFunctionAt(source, handlerStart)})`, {
-    deskJournalMemoInputEl:null, hasUnsavedDeskSupplies_: () => false, deskDailyPendingTaskMutations_: {}, getDeskDailyPendingMemoWriteCount_: () => 0
+    window:{}, deskJournalMemoInputEl:null, hasUnsavedDeskSupplies_: () => false, deskDailyPendingTaskMutations_: {}, getDeskDailyPendingMemoWriteCount_: () => 0
   });
   const idleEvent = { prevented: false, preventDefault() { this.prevented = true; } };
   idleHandler(idleEvent);
@@ -742,14 +742,14 @@ test('the beforeunload callback warns when supplies or journal writes are unsave
   assert.equal(idleEvent.returnValue, undefined);
 
   const dirtyHandler = vm.runInNewContext(`(${extractFunctionAt(source, handlerStart)})`, {
-    deskJournalMemoInputEl:null, hasUnsavedDeskSupplies_: () => true
+    window:{}, deskJournalMemoInputEl:null, hasUnsavedDeskSupplies_: () => true
   });
   const dirtyEvent = { prevented: false, preventDefault() { this.prevented = true; } };
   dirtyHandler(dirtyEvent);
   assert.equal(dirtyEvent.prevented, true);
   assert.equal(dirtyEvent.returnValue, '');
   const journalHandler = vm.runInNewContext(`(${extractFunctionAt(source, handlerStart)})`, {
-    deskJournalMemoInputEl:null, hasUnsavedDeskSupplies_: () => false, deskDailyPendingTaskMutations_: { t: {} }, getDeskDailyPendingMemoWriteCount_: () => 0
+    window:{}, deskJournalMemoInputEl:null, hasUnsavedDeskSupplies_: () => false, deskDailyPendingTaskMutations_: { t: {} }, getDeskDailyPendingMemoWriteCount_: () => 0
   });
   const journalEvent = { prevented: false, preventDefault() { this.prevented = true; } };
   journalHandler(journalEvent);
@@ -1341,7 +1341,7 @@ test('new journal form persists a leading 01:30 time rather than the input wall 
   let saved;
   const context = vm.createContext({
     pad2_: value => String(value).padStart(2,'0'),
-    state:{desk:{daily:{dateKey:'2026-10-11'}}},
+    window:{}, state:{desk:{daily:{dateKey:'2026-10-11'}}},
     deskJournalMemoSubmitBtnEl:null, deskJournalMemoWorkerEl:{value:'테스트'},
     deskJournalMemoInputEl:{value:'01:30 마감 정리',focus(){}},
     deskJournalMemoDurationEl:{value:'45'}, alert:()=>{},

@@ -415,12 +415,29 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       if (!rtdbKey(memo.id)) return failure('기록 ID가 올바르지 않습니다.');
       if (!memo.worker) return failure('기록 근무자 이름이 필요합니다.');
       if (!memo.text) return failure('기록 내용을 입력해 주세요.');
-      const prior = await store.get(`${PATHS.journal}/${key}/memos/${memo.id}`);
-      if (prior?.source === 'mini-office') {
-        for (const field of ['source','startedAt','completedAt','completedBy','completedByUid']) memo[field] = prior[field] || '';
+      const path = `${PATHS.journal}/${key}/memos/${memo.id}`;
+      const expected = payload.expectedVersions;
+      if (expected !== undefined && (!Array.isArray(expected) || !expected.length || expected.length > 3 ||
+          expected.some(value => value !== null && typeof value !== 'string'))) return failure('수정 기준이 올바르지 않습니다.');
+      const version = item => {
+        if (!item) return null;
+        const row = dailyMemo(item, memo.id, key, now());
+        return JSON.stringify(Object.fromEntries(['id', 'dateKey', 'worker', 'text', 'category', 'mode',
+          'highlight', 'durationMinutes', 'createdAt', 'updatedAt', 'clientOrder'].map(field => [field, row[field]])));
+      };
+      const requested = version(memo);
+      const saved = await store.transaction(path, prior => {
+        if (expected && version(prior) !== requested && !expected.includes(version(prior))) return prior ?? null;
+        const next = { ...memo };
+        if (prior?.source === 'mini-office') {
+          for (const field of ['source','startedAt','completedAt','completedBy','completedByUid']) next[field] = prior[field] || '';
+        }
+        return next;
+      });
+      if (version(saved) !== requested) {
+        return { success: false, journalConflict: true, currentMemo: saved || null, message: '원본 기록이 수정되었거나 삭제되었습니다.' };
       }
-      await store.set(`${PATHS.journal}/${key}/memos/${memo.id}`, memo);
-      return { success: true, dateKey: key, memo };
+      return { success: true, dateKey: key, memo: saved };
     },
 
     async deleteDeskDailyJournalMemo(payload = {}) {

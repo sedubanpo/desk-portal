@@ -6,7 +6,7 @@ window.DeskJournalOutbox = (() => {
   const recordPrefix = id => prefix + encodeURIComponent(id) + '/';
   const object = value => value && typeof value === 'object' && !Array.isArray(value);
   function read(id) {
-    const items = Object.create(null), keys = [], errors = [];
+    const items = Object.create(null), keys = [], revisions = [], errors = [];
     let legacy;
     try {
       const raw = localStorage.getItem(legacyKey);
@@ -31,12 +31,18 @@ window.DeskJournalOutbox = (() => {
           if (!memo?.id || !memo.dateKey || !memo.worker || !memo.text || !key.startsWith(recordPrefix(memo.id))) throw Error();
           items[memo.id] = memo;
           keys.push(key);
+          if (id !== undefined) revisions.push({key, memo});
         } catch { errors.push(key); }
       }
     } catch { errors.push(prefix); }
-    return {items,keys,legacy,errors};
+    return {items,keys,revisions,legacy,errors};
   }
-  function put(memo) {
+  function matching(snapshot, replaces) {
+    if (!replaces) return snapshot;
+    return { keys:snapshot.revisions.filter(row => replaces(row.memo)).map(row => row.key),
+      legacy:snapshot.legacy && replaces(snapshot.legacy) ? snapshot.legacy : null };
+  }
+  function put(memo, replaces) {
     const previous = read(memo.id);
     const base = recordPrefix(memo.id);
     const last = previous.keys.at(-1);
@@ -44,7 +50,7 @@ window.DeskJournalOutbox = (() => {
     const key = base + String(sequence).padStart(16,'0') + '-' + crypto.randomUUID();
     localStorage.setItem(key, JSON.stringify(memo));
     // Old revisions can be retired only after the replacement is durable.
-    for (const old of previous.keys) localStorage.removeItem(old);
+    for (const old of matching(previous, replaces).keys) localStorage.removeItem(old);
   }
   function remove(id, snapshot) {
     if (snapshot.legacy) {
@@ -58,5 +64,5 @@ window.DeskJournalOutbox = (() => {
     }
     for (const key of snapshot.keys) localStorage.removeItem(key);
   }
-  return {read,put,remove,isKey:key=>key===legacyKey || key?.startsWith(prefix)};
+  return {read,put,remove,matching,isKey:key=>key===legacyKey || key?.startsWith(prefix)};
 })();

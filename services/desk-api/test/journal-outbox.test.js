@@ -57,3 +57,17 @@ test('when local storage fills, replacing a memo preserves its last durable vers
   assert.throws(() => tab.put({ ...memo, text: '새 내용' }), /QuotaExceeded/);
   assert.equal(openTab(storage).read().items.memo1.text, '기록');
 });
+
+test('concurrent revisions that were not based on one another get separate server acknowledgments', () => {
+  const storage = new Storage();
+  const tab = openTab(storage);
+  const branchA = {...memo,text:'창 A에서 수정'};
+  const branchB = {...memo,text:'창 B에서 수정'};
+  tab.put(branchA);
+  const approved = row => row.text === memo.text || row.text === branchB.text;
+  tab.put(branchB,approved);
+  const pending = tab.read(memo.id);
+  assert.equal(pending.revisions.length,2);
+  tab.remove(memo.id,tab.matching(pending,approved));
+  assert.equal(tab.read(memo.id).items[memo.id].text,branchA.text);
+});
