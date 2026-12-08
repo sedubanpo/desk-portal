@@ -116,3 +116,41 @@ test('delegates record against the selected worker and retain the authenticated 
     assert.equal((await save({action:'cancel',slotId:payload.clientRequestId,clientRequestId:'delegate-operation-05'},actor('b'))).success,true);
   }
 });
+
+test('editing a full allowance keeps one slot, checks the previous interval and records the delegate', async () => {
+  const f=fixture(), slotId='original-break-001';
+  await f.add('a',600,660,slotId);
+  const manager={...actor('manager-an'),name:'관리자'};
+  const edit={dateKey,targetUid:'a',action:'edit',slotId,expectedStart:600,expectedEnd:660,
+    start:630,end:690,clientRequestId:'edited-break-request-01'};
+  const save=(changes={},user=manager)=>f.handlers.saveDeskBreak({...edit,...changes},user);
+  assert.equal((await save({},actor('b'))).success,false);
+  assert.equal((await save({targetUid:'b'},actor('b'))).success,false);
+  assert.equal((await save()).success,true);
+  assert.equal((await save()).success,true);
+  assert.equal((await save({end:680})).success,false);
+  assert.equal((await save({clientRequestId:'stale-break-request-02'},actor('a'))).success,false);
+  const day=await f.read();
+  assert.deepEqual(day.slots.map(s=>[s.id,s.uid,s.start,s.end]),[[slotId,'a',630,690]]);
+  assert.equal(day.history.length,2);
+  const event=day.history.find(e=>e.action==='edit');
+  assert.deepEqual([event.previousStart,event.previousEnd,event.start,event.end,event.actorUid],[600,660,630,690,manager.uid]);
+});
+
+test('self edits validate other slots, adjacent days, shift bounds and total allocation before saving', async () => {
+  const f=fixture(), slotId='editable-slot-0001';
+  await f.add('c',1470,1500);
+  f.next();
+  await f.add('c',0,20,slotId);
+  await f.add('c',1320,1350);
+  const p={dateKey:'2026-12-02',targetUid:'c',action:'edit',slotId,expectedStart:0,expectedEnd:20,
+    clientRequestId:'self-edit-request-01'};
+  const edit=(start,end)=>f.handlers.saveDeskBreak({...p,start,end},actor('c'));
+  assert.match((await edit(25,45)).message,/겹칩니다/);
+  assert.match((await edit(1335,1355)).message,/겹칩니다/);
+  assert.match((await edit(1350,1381)).message,/초과/);
+  assert.match((await edit(600,620)).message,/근무시간/);
+  assert.deepEqual((await f.read()).slots.filter(s=>s.id===slotId).map(s=>[s.start,s.end]),[[0,20]]);
+  assert.equal((await edit(1350,1380)).success,true);
+  assert.equal((await f.read()).history.filter(e=>e.action==='edit').length,1);
+});

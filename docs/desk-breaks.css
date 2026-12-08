@@ -49,7 +49,7 @@
 .br-dialog .br-primary {background:#405724;color:white}
 .br-dialog .br-primary:hover:not(:disabled) {background:#30441a}
 .br-own {justify-content:start;margin-top:8px;font-size:14px}
-.br-own button {margin-left:auto}
+.br-own button:first-of-type {margin-left:auto}
 .br-message {margin:12px 0;font-size:14px;min-height:1.4em}
 .br-dialog details {border-top:1px solid #dce3d4;padding-top:12px}
 .br-dialog summary {cursor:pointer;font-weight:700}

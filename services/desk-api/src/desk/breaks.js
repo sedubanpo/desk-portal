@@ -69,11 +69,11 @@ export function createBreakHandlers({ firestore, roster, managementUids = async 
     async saveDeskBreak(p, actor) {
       const { dateKey, action, start, end, clientRequestId } = p;
       if (!actor?.uid || !['ADMIN', 'STAFF', 'DESK'].includes(actor.role)) return fail('데스크 근무자 권한이 필요합니다.');
-      if (!validOfficeDate(dateKey) || dateKey !== officeToday(now())) return fail('오늘 근무일의 휴게만 등록하거나 취소할 수 있습니다.');
-      if (!validId(clientRequestId) || !['add', 'cancel'].includes(action)) return fail('휴게 요청을 다시 확인해 주세요.');
-      if (action === 'cancel' && !validId(p.slotId)) return fail('취소할 휴게를 선택해 주세요.');
+      if (!validOfficeDate(dateKey) || dateKey !== officeToday(now())) return fail('오늘 근무일의 휴게만 변경할 수 있습니다.');
+      if (!validId(clientRequestId) || !['add', 'edit', 'cancel'].includes(action)) return fail('휴게 요청을 다시 확인해 주세요.');
+      if (action !== 'add' && !validId(p.slotId)) return fail('변경할 휴게를 선택해 주세요.');
       const targetUid = p.targetUid ?? actor.uid;
-      if (targetUid !== actor.uid && (action !== 'add' || !await canAssign(actor))) return fail('다른 근무자의 휴게를 처리할 권한이 없습니다.');
+      if (targetUid !== actor.uid && (action === 'cancel' || !await canAssign(actor))) return fail('다른 근무자의 휴게를 처리할 권한이 없습니다.');
       const person = breakRoster(await roster(dateKey)).find(w => w.uid === targetUid);
       const days = refs(dateKey), target = days[1], audit = target.collection('history').doc(clientRequestId);
       const slotId = action === 'add' ? clientRequestId : p.slotId;
@@ -82,24 +82,30 @@ export function createBreakHandlers({ firestore, roster, managementUids = async 
         if (event.exists) {
           const e = event.data();
           return (e.actorUid ?? e.uid) === actor.uid && e.uid === targetUid && e.action === action && e.id === slotId &&
-            (action === 'cancel' || (e.start === start && e.end === end)) ? { success: true } : fail('이미 사용된 요청입니다.');
+            (action === 'cancel' || (e.start === start && e.end === end)) &&
+            (action !== 'edit' || (e.previousStart === p.expectedStart && e.previousEnd === p.expectedEnd)) ? { success: true } : fail('이미 사용된 요청입니다.');
         }
         const slots = snapshots[1].data()?.slots || [];
-        let slot;
-        if (action === 'add') {
+        const previous = action === 'add' ? null : slots.find(s => s.id === slotId && s.uid === targetUid);
+        if (action !== 'add' && !previous) return fail(action === 'cancel' ? '본인의 휴게만 취소할 수 있습니다.' : '수정할 휴게를 다시 선택해 주세요.');
+        if (action === 'edit' && (previous.start !== p.expectedStart || previous.end !== p.expectedEnd)) {
+          return fail('휴게시간이 이미 변경되었습니다. 최신 구간을 확인한 뒤 다시 수정해 주세요.');
+        }
+        let slot = previous;
+        if (action !== 'cancel') {
           if (!person || !Number.isInteger(start) || !Number.isInteger(end) || end <= start ||
               !person.shifts.some(s => start >= s.start && end <= s.end)) return fail('대상자의 근무시간 안에서 휴게 구간을 선택해 주세요.');
-          const conflict = intervals(snapshots).find(s => s.uid === targetUid && start < s.end && end > s.start);
+          const conflict = intervals(snapshots).find(s => s.uid === targetUid && !(previous && s.dateKey === dateKey && s.id === slotId) && start < s.end && end > s.start);
           if (conflict) return fail(conflict.name + '님의 휴게와 겹칩니다. 다른 시간대를 선택해 주세요.');
-          const used = slots.filter(s => s.uid === targetUid).reduce((n, s) => n + s.end - s.start, 0);
+          const used = slots.filter(s => s.uid === targetUid && s !== previous).reduce((n, s) => n + s.end - s.start, 0);
           if (used + end - start > person.allowance) return fail('배정된 휴게시간을 초과합니다.');
-          slot = { id: slotId, uid: targetUid, name: person.name, start, end };
-        } else {
-          slot = slots.find(s => s.id === slotId && s.uid === actor.uid);
-          if (!slot) return fail('본인의 휴게만 취소할 수 있습니다.');
+          slot = { ...previous, id: slotId, uid: targetUid, name: person.name, start, end };
         }
-        tx.set(target, { slots: action === 'add' ? [...slots, slot] : slots.filter(s => s.id !== slotId) });
-        tx.create(audit, { ...slot, action, actorUid: actor.uid, actorName: actor.name || (targetUid === actor.uid && slot.name) || actor.uid, at: now().toISOString() });
+        const next = slots.filter(s => s !== previous);
+        if (action !== 'cancel') next.push(slot);
+        tx.set(target, { slots: next });
+        const before = action === 'edit' ? {previousStart:previous.start, previousEnd:previous.end} : {};
+        tx.create(audit, { ...slot, ...before, action, actorUid: actor.uid, actorName: actor.name || (targetUid === actor.uid && slot.name) || actor.uid, at: now().toISOString() });
         return { success: true };
       });
     }
