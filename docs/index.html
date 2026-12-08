@@ -17731,7 +17731,7 @@
   <link rel="stylesheet" href="./supplies-assets.css?v=20261202-ledger">
 <link rel="stylesheet" href="./tuition-import.css?v=20260915-payments">
 <link rel="stylesheet" href="./tuition-guide-calendar.css?v=20261205-calendar-staff2">
-<link rel="stylesheet" href="./tuition-redesign.css?v=20261205-business">
+<link rel="stylesheet" href="./tuition-redesign.css?v=20261208-recent-tabs">
 <link rel="stylesheet" href="./tuition-groups.css?v=20261110-difficulty">
 <link rel="stylesheet" href="./mini-office.css?v=20261202-journal-tools">
 <link rel="stylesheet" href="./student-rewards.css?v=20261013">
@@ -18255,28 +18255,41 @@
               </header>
               <div class="tuition-status-summary" id="tuitionStatusSummary"></div>
             </article>
-            <article class="tuition-panel-soft">
-              <header class="panel-head">
-                <h2 class="panel-title">최근 수납 내역</h2>
-                <span class="panel-sub" id="tuitionPaymentPanelSub">입력일시 기준 최근 0건</span>
-              </header>
-              <div class="tuition-recent-table-wrap">
-                <table class="tuition-log-table">
-                  <thead>
-                    <tr>
-                      <th>학생</th>
-                      <th>금액</th>
-                      <th>납부</th>
-                      <th>결제구분</th>
-                      <th>승인번호</th>
-                      <th>이슈</th>
-                      <th aria-label="수납 관리"></th>
-                    </tr>
-                  </thead>
-                  <tbody id="tuitionPaymentBody"></tbody>
-                </table>
+            <article class="tuition-panel-soft" id="tuitionRecentActivity" aria-label="최근 수납·안내 내역">
+              <div class="tr-recent-tabs" role="tablist" aria-label="최근 내역">
+                <button type="button" id="recentPaymentTab" role="tab" aria-selected="true" aria-controls="recentPaymentPanel">최근 수납 내역</button>
+                <button type="button" id="recentGuideTab" role="tab" aria-selected="false" aria-controls="recentGuidePanel" tabindex="-1">최근 안내 내역</button>
               </div>
-              <div class="tuition-log-pagination" id="tuitionPaymentPagination"></div>
+              <div id="recentPaymentPanel" role="tabpanel" aria-labelledby="recentPaymentTab" tabindex="0">
+                <p class="panel-sub tr-recent-sub" id="tuitionPaymentPanelSub">납부일 기준</p>
+                <div class="tuition-recent-table-wrap">
+                  <table class="tuition-log-table">
+                    <thead>
+                      <tr>
+                        <th>학생</th>
+                        <th>금액</th>
+                        <th>납부</th>
+                        <th>결제구분</th>
+                        <th>승인번호</th>
+                        <th>이슈</th>
+                        <th aria-label="수납 관리"></th>
+                      </tr>
+                    </thead>
+                    <tbody id="tuitionPaymentBody"></tbody>
+                  </table>
+                </div>
+                <div class="tuition-log-pagination" id="tuitionPaymentPagination"></div>
+              </div>
+              <div id="recentGuidePanel" role="tabpanel" aria-labelledby="recentGuideTab" tabindex="0" hidden>
+                <p class="panel-sub tr-recent-sub" id="recentGuideStatus" role="status"></p>
+                <button type="button" class="tuition-log-page-btn" id="recentGuideRetry" hidden>다시 불러오기</button>
+                <ol id="recentGuideList" class="tr-recent-guides" aria-label="안내 기록"></ol>
+                <div class="tuition-log-pagination" id="recentGuidePagination" aria-label="안내 기록 페이지" hidden>
+                  <button type="button" class="tuition-log-page-btn" data-step="-1">이전</button>
+                  <span></span>
+                  <button type="button" class="tuition-log-page-btn" data-step="1">다음</button>
+                </div>
+              </div>
             </article>
           </section>
 
@@ -40059,6 +40072,7 @@
       renderTuitionChart();
       renderTuitionStudentRows();
       renderTuitionPaymentRows();
+      window.TuitionRecentActivity?.update();
       renderTuitionDailyReport_();
       refreshLucideIcons_();
       if (tuitionStatusListModalEl && tuitionStatusListModalEl.style.display !== "none") {
@@ -40685,7 +40699,7 @@
         var hasIssue = issueMemo && issueMemo !== "-";
         return '<tr>' +
           '<td>' + tuitionIdentity_(row.studentName) + '</td>' +
-          '<td><span class="tuition-payment-amount' + amountClass + '">' + (amount < 0 ? '수납 ' : '환불 ') + tuitionMoneyHtml_(amount) + '</span></td>' +
+          '<td><span class="tuition-payment-amount' + amountClass + '">' + (amount < 0 ? '수납 ' : '환불 ') + tuitionMoneyHtml_(amount) + '</span>' + TuitionRecentActivity.businessLabel(row.business) + '</td>' +
           '<td>' + escapeHtml(row.paidAt || "-") + '</td>' +
           '<td>' + escapeHtml(row.paymentType || "-") + (row.cardCompany ? '<span class="tuition-payment-card-company">' + escapeHtml(row.cardCompany) + '</span>' : '') + '</td>' +
           '<td>' + escapeHtml(row.approvalNo || "-") + '</td>' +
@@ -46879,7 +46893,8 @@ window.SeduHubAdapter={
 <script src="./tuition-ledger-details.js?v=20261205-signed-status"></script>
 <script src="./tuition-guide-calendar.js?v=20261205-calendar-staff2"></script>
 <script src="./tuition-status-editor.js?v=20261205-signed-status"></script>
-<script src="./tuition-redesign.js?v=20261205-signed-status"></script>
+<script src="./tuition-recent.js?v=20261208-recent-tabs"></script>
+<script src="./tuition-redesign.js?v=20261208-recent-tabs"></script>
 <link rel="stylesheet" href="./tuition-sales.css?v=20261104-3">
 <script src="./tuition-sales.js?v=20261104-3"></script>
 <script src="./tuition-groups.js?v=20261104-grade"></script>
