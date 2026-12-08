@@ -2,7 +2,8 @@ import { createReadCache } from './read-cache.js';
 import { priceCancellationMakeups } from './makeup.js';
 import { createHash } from 'node:crypto';
 import { parsePayrollRows, parsePayrollMonthName } from './normalizers.js';
-import { validSingleIndividual, projectedFeeRows, readCarriedFees, discountPolicyFor, estimatedCharge, inheritFees, recoverIssueFees, changed } from './intranet-projection.js';
+import { validSingleIndividual, removeFeeProjection, changed } from './intranet-projection.js';
+import { projectMonthlyLessons, readCarriedFees, discountPolicyFor, estimatedCharge, inheritFees, recoverIssueFees } from '../tuition/accrual-projection.js';
 
 export const isIntranetMonth = name => { const m = parsePayrollMonthName(name); return m && m.year * 100 + m.month >= 202609; };
 export function payrollMonths(legacy, now = new Date()) {
@@ -94,24 +95,24 @@ export function intranetRows(lessons, students, meta) {
 // invoking the shared intranet calculator so each student's pass scans only
 // their lessons, rather than every lesson in the academy.
 export function projectedPayrollFeeRows(lessons, students, data, month, decisions = {}) {
-  const ids=new Set();
-  for(const lesson of lessons) {
-    // Preserve legacy behavior for malformed/duplicate IDs instead of changing
-    // how the shared calculator's replacement maps resolve them.
-    if(ids.has(lesson.id)) return projectedFeeRows(lessons,students,data,month,decisions);
-    ids.add(lesson.id);
-  }
   const studentIndex=new Map();
   for(const student of students) for(const id of [student.id,student.canonicalId]) if(id&&!studentIndex.has(id)) studentIndex.set(id,student);
+  const monthLessons=removeFeeProjection({lessons}).lessons.filter(l=>!l.deletedAt && l.date?.startsWith(month+'-'));
   const groups=new Map();
-  for(const lesson of lessons) {
+  monthLessons.forEach((lesson,index)=>{
     const id=studentIndex.get(lesson.studentId)?.id || lesson.studentId;
     if(!groups.has(id)) groups.set(id,[]);
-    groups.get(id).push(lesson);
+    groups.get(id).push(index);
+  });
+  const result=new Array(monthLessons.length);
+  for(const [id,indices] of groups) {
+    const student=studentIndex.get(id);
+    const period=data.periods[student?.canonicalId || id] || {assignments:[]};
+    const own=indices.map(index=>({...monthLessons[index],studentId:id}));
+    const priced=projectMonthlyLessons(own,id,month,period,decisions,!!student?.canonicalId);
+    indices.forEach((index,i)=>{result[index]=priced[i];});
   }
-  const results=new Map();
-  for(const rows of groups.values()) for(const row of projectedFeeRows(rows,students,data,month,decisions)) results.set(row.lesson.id,row);
-  return lessons.flatMap(lesson=>results.has(lesson.id)?[results.get(lesson.id)]:[]);
+  return result;
 }
 
 export function createIntranetPayrollReader(db) {
@@ -169,7 +170,7 @@ export function createIntranetPayrollReader(db) {
       const {studentLessonSales}=await import('../tuition/lesson-sales.js');
       return {teachers:studentLessonSales({month,current,history:past,drafts,periods,decisions,linked:new Set(roster.flatMap(s=>[s._documentId,s.canonicalId]).filter(Boolean))})};
     }
-    const project=rows=>projectedPayrollFeeRows(rows,students,{periods},month,decisions).map(r=>r.lesson);
+    const project=rows=>projectedPayrollFeeRows(rows,students,{periods},month,decisions);
     const hypothetical=lessons.some(l=>l.kind==='absence') ? project(lessons.map(l=>l.kind==='absence'?{...l,kind:'regular',billMinutes:l.sourceMinutes}:l)) : [];
     const absentRates=new Map(hypothetical.map(l=>[`${l.studentId}|${l.id}`,l]));
     lessons=project(lessons).map(l=>l.kind==='absence'?{...l,absenceRate:absentRates.get(`${l.studentId}|${l.id}`)?.rate,absenceRateUnit:absentRates.get(`${l.studentId}|${l.id}`)?.rateUnit}:l);
@@ -186,7 +187,7 @@ export function createIntranetPayrollReader(db) {
         const period=inheritFees(await readCarriedFees(feeDatabase,id,historicMonth,{...saved,assignments:[...(saved.assignments||[])]}),baselines.find(p=>p._documentId===id),historicMonth);
         historicPeriods[id]={...period,discountPolicy:discountPolicyFor(discounts.find(p=>p._documentId===id),historicMonth)};
       }
-      const projected=projectedPayrollFeeRows(historicLessons,students,{periods:historicPeriods},historicMonth,{}).map(r=>r.lesson);
+      const projected=projectedPayrollFeeRows(historicLessons,students,{periods:historicPeriods},historicMonth,{});
       historicRows.push(...intranetRows(projected,studentMap,parsePayrollMonthName(historicMonth.slice(2))));
     }
     const firstDates=new Map();

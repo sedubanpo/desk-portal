@@ -202,6 +202,22 @@ test('payroll inherits confirmed historical tariffs, applies destination discoun
  data.intranetLegacyPeriods[0].lessons=[];
  assert.equal((await reader.readMonth('26-09')).rows[0].sourcePending,true);
 });
+test('priced absence makeup counts once while the original absence and unresolved makeup stay separate',async()=>{
+ const {createIntranetPayrollReader}=await import('../src/payroll/intranet.js');
+ const makeup={...lesson,id:'makeup',date:'2026-09-14',start:'17:00',end:'19:00',kind:'absenceMakeup',status:'결석보강',
+   reviewed:false,rate:31250,rateOverride:31250,warnings:['출결 결석보강: 청구 기준 확인','특이사항 확인']};
+ const absent={...lesson,id:'absent',date:'2026-09-11',kind:'absence',status:'결석예고',payMinutes:0,billMinutes:0};
+ const unknown={...makeup,id:'unpriced',className:'영어-1:1-다른강사T',teacher:'다른강사',rate:null,rateOverride:undefined};
+ const {db}=historicalReaderFixture([],[absent,makeup,unknown]);
+ const {rows}=await createIntranetPayrollReader(db).readMonth('26-09');
+ assert.deepEqual(rows.map(r=>[r.amount,r.payHours,r.sourcePending,r.sourceRecognized]),[
+   [0,0,false,false],[62500,2,false,true],[0,2,true,false]
+ ]);
+ const summary=buildPayrollSummary(rows,meta,{ratioPercent:50});
+ assert.equal(summary.kpi.netSales,62500);
+ assert.equal(summary.kpi.recognizedHours,2);
+});
+
 test('individual four-hour fees cannot fill a missing one-to-one two-hour tariff',async()=>{
  const {createIntranetPayrollReader}=await import('../src/payroll/intranet.js');
  const {db}=historicalReaderFixture([{...lesson,id:'past',date:'2026-08-03',className:'사회-개별-강사',sourceMinutes:240,billMinutes:240,payMinutes:240,start:'14:00',end:'18:00',rate:28125}],[{...lesson,className:'사탐-1:1-강사',rate:null,reviewed:false}]);
@@ -274,17 +290,21 @@ test('indexed historical snapshot preserves query isolation and read limits',asy
 
 test('partitioned projection matches shared calculator across students, aliases, absences and discounts',async()=>{
  const {projectedPayrollFeeRows}=await import('../src/payroll/intranet.js');
- const {projectedFeeRows}=await import('../src/payroll/intranet-projection.js');
+ const {projectMonthlyLessons}=await import('../src/tuition/accrual-projection.js');
  const students=Array.from({length:30},(_,i)=>({id:'s'+i,canonicalId:'canonical'+i}));
  const periods=Object.fromEntries(students.map((s,i)=>[s.canonicalId,{assignments:[],discountPolicy:{month:'2026-09',percent:i%3*5,specialHourly:null,courses:[],reason:'할인'}}]));
  const lessons=Array.from({length:600},(_,i)=>{
    const kind=['regular','late','absence','cancel','cancelMakeup','free'][Math.floor(i/30)%6];
    return {...lesson,id:'l'+i,studentId:i%2?students[i%30].id:students[i%30].canonicalId,date:'2026-09-'+String(1+Math.floor(i/30)).padStart(2,'0'),kind,billMinutes:['absence','cancelMakeup','free'].includes(kind)?0:120,payMinutes:kind==='absence'?0:120};
  });
- const expected=projectedFeeRows(lessons,students,{periods},'2026-09');
- assert.deepEqual(projectedPayrollFeeRows(lessons,students,{periods},'2026-09'),expected);
- const duplicates=[...lessons,lessons[0]];
- assert.deepEqual(projectedPayrollFeeRows(duplicates,students,{periods},'2026-09'),projectedFeeRows(duplicates,students,{periods},'2026-09'));
+ // Identical lesson IDs from different students must retain their own tariff.
+ lessons[1]={...lessons[1],id:lessons[0].id,rate:40000};
+ const actual=projectedPayrollFeeRows(lessons,students,{periods},'2026-09');
+ for(const student of students) {
+   const own=lessons.filter(l=>l.studentId===student.id || l.studentId===student.canonicalId).map(l=>({...l,studentId:student.id}));
+   assert.deepEqual(actual.filter(l=>l.studentId===student.id),projectMonthlyLessons(own,student.id,'2026-09',periods[student.canonicalId],{},true));
+ }
+ assert.deepEqual(actual.map(l=>l.id),lessons.map(l=>l.id));
 });
 
 test('calculation reuse rereads source on force refresh and invalidates on edits and deletion',async()=>{

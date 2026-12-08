@@ -1764,5 +1764,6 @@ export {
   projectedFeeRows,
   readCarriedFees,
   recoverIssueFees,
+  removeFeeProjection,
   validSingleIndividual
 };

@@ -15,7 +15,7 @@ const entries=sales ? [
   ['functions/publishedView.js','publishedView'], ['functions/savedBillingLessons.js','savedBillingLessons'],
   ['src/savedFeeView.ts','savedFeeView'], ['src/projectMonthlyLessons.ts','projectMonthlyLessons'],
   ['src/domain.ts','estimatedCharge'], ['functions/carriedFees.js','readCarriedFees']
-] : [['src/fees.ts','applyFees'],['src/domain.ts','estimatedCharge'],['functions/feeHistory.js','inheritFees,recoverIssueFees'],['functions/portalChanges.js','changed'],['src/feeReview.ts','projectedFeeRows'],['functions/carriedFees.js','carryMonthlyFees,readCarriedFees'],['functions/studentDiscounts.js','discountPolicyFor'],['functions/singleIndividual.js','validSingleIndividual']];
+] : [['src/fees.ts','applyFees,removeFeeProjection'],['src/domain.ts','estimatedCharge'],['functions/feeHistory.js','inheritFees,recoverIssueFees'],['functions/portalChanges.js','changed'],['src/feeReview.ts','projectedFeeRows'],['functions/carriedFees.js','carryMonthlyFees,readCarriedFees'],['functions/studentDiscounts.js','discountPolicyFor'],['functions/singleIndividual.js','validSingleIndividual']];
 const contents=entries.map(([file,names])=>`export {${names}} from ${JSON.stringify('./'+file)};`).join('\n');
 const result=await build({stdin:{contents,resolveDir:root,sourcefile:'projection-entry.js'},absWorkingDir:root,bundle:true,platform:'node',format:'esm',outfile:output,metafile:true,banner:{js:'// Versioned intranet calculation snapshot. Regenerate with scripts/sync-intranet-projection.mjs; see the adjacent source manifest.'}});
 const hashes=Object.fromEntries(Object.keys(result.metafile.inputs).filter(p=>p!=='projection-entry.js').sort().map(p=>[p,createHash('sha256').update(readFileSync(resolve(root,p))).digest('hex')]));

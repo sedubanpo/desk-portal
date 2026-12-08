@@ -46552,6 +46552,9 @@ window.SeduHubAdapter={
 
     // Scope feature revisions to the methods they provide.
     function deskMethodBase_(fnName) {
+      if (["getPayrollMonthSummary", "getPayrollMonthlyAnalysis", "getPayrollWorkbookExport", "savePayrollFinalization"].includes(fnName)) {
+        return "https://payroll-fees-1208---desk-portal-api-furtzykzmq-du.a.run.app";
+      }
       if (fnName === "getTuitionGuideCalendar") return "https://guide-cal-1205---desk-portal-api-furtzykzmq-du.a.run.app";
       return fnName === "savePayrollIntranetRequest"
         ? "https://req-365f065---desk-portal-api-furtzykzmq-du.a.run.app"
