@@ -1105,6 +1105,12 @@ test('recovery KPI matching isolates students and teachers and consumes each mak
  assert.equal(context.buildRecoveryTracker([absent]).items[0].estimatedSourceAmount,60000);
  const cancel={...base,rowKey:'c',attendanceCode:'당일취소'};
  assert.equal(context.buildRecoveryTracker([cancel,{...makeup,attendanceCode:'보강',note:'9/1 당취 보충'}]).done,1);
+ const linked={...makeup,attendanceCode:'보강',classType:'1:1',makeupAutoPriced:true,makeupOriginalId:'cancel',makeupOriginalDate:'2026-09-03',note:'9/1 당취'};
+ const future={...cancel,lessonId:'cancel',classDateKey:'2026-09-03',classDateLabel:'9/3'};
+ const items=context.buildRecoveryTracker([absent,{...cancel,lessonId:'unrelated'},linked,future]).items;
+ assert.equal(items.find(i=>i.dateLabel==='9/3').status,'완료');
+ assert.equal(items.filter(i=>i.status==='완료').length,1);
+ assert.equal(context.buildRecoveryTracker([future,{...linked,makeupAutoPriced:false}]).done,0);
 });
 
 test('monthly chart filters expose cancellation and estimated absence without treating missing estimates as zero',async()=>{

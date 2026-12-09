@@ -411,3 +411,22 @@ test('verified single-individual cancellation makeup settles the booked hours on
     assert.equal(priceCancellationMakeups(invalid,invalid,links)[1].sourcePending,true);
   }
 });
+
+test('a linked advance makeup crossing month-end transfers the next month fee only once',async()=>{
+ const {createIntranetPayrollReader}=await import('../src/payroll/intranet.js');
+ const early={...lesson,id:'early',date:'2026-08-31',kind:'cancelMakeup',status:'당취보충',billMinutes:0,rate:0};
+ const canceled={...lesson,id:'original',date:'2026-09-01',kind:'cancel',status:'당일취소',payMinutes:0,rate:30000};
+ const duplicate={...early,id:'duplicate',date:'2026-09-03',note:'9/1 당취'};
+ const link={originalId:canceled.id,originalDate:canceled.date,makeupId:early.id,makeupDate:early.date};
+ const {db,data}=historicalReaderFixture([early],[canceled,duplicate],{intranetMakeupLinks:[{studentId:'student',links:[link]}]});
+ const reader=createIntranetPayrollReader(db);
+ const august=await reader.readMonth('26-08');
+ assert.equal(august.rows.length,1);
+ const [row]=august.rows;
+ assert.deepEqual([row.sourcePending,row.payHours,row.amount,row.billingAmount,row.makeupOriginalDate],[false,2,60000,0,canceled.date]);
+ const september=await reader.readMonth('26-09');
+ assert.equal(september.rows.find(r=>r.lessonId==='original').billingAmount,60000);
+ assert.match(september.rows.find(r=>r.lessonId==='duplicate').sourcePendingReason,/초과/);
+ data.intranetMakeupLinks[0].links[0]={...link,automatic:true};
+ assert.equal((await reader.readMonth('26-08')).rows[0].sourcePending,true);
+});

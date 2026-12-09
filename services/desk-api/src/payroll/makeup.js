@@ -15,16 +15,20 @@ export function priceCancellationMakeups(rows, evidence=rows, links=[]) {
   for(const row of makeups) {
     const explicit=links.filter(l=>l.studentId===row.studentId&&l.makeupId===row.lessonId);
     const dates=mentionedDates(row);
-    // Staff may explicitly replace a private lesson with a different type of class.
-    // Automatic links and note-based guesses still require the same class type.
-    let candidates = originals.filter(original =>
-      original.studentId === row.studentId &&
-      teacher(original.teacher) === teacher(row.teacher) &&
-      original.classDateKey <= row.classDateKey &&
-      (explicit.length > 0 || (original.subject === row.subject && original.classType === row.classType))
-    );
-    if(explicit.length)candidates=candidates.filter(o=>explicit.some(l=>l.originalId===o.lessonId&&(o.classType===row.classType||!l.automatic)&&(!l.originalDate||l.originalDate===o.classDateKey)&&(!l.makeupDate||l.makeupDate===row.classDateKey)));
-    else if(dates.length)candidates=candidates.filter(o=>dates.includes(o.classDateKey));
+    // Staff can schedule a replacement before the cancellation or in another class type.
+    // The same saved link must identify both lessons; inference still works backwards only.
+    let candidates = originals.filter(original => {
+      if (original.studentId !== row.studentId || teacher(original.teacher) !== teacher(row.teacher)) return false;
+      const earlierOriginal = original.classDateKey <= row.classDateKey;
+      if (!explicit.length) return earlierOriginal && original.subject === row.subject && original.classType === row.classType;
+      return explicit.some(link =>
+        link.originalId === original.lessonId &&
+        (!link.originalDate || link.originalDate === original.classDateKey) &&
+        (!link.makeupDate || link.makeupDate === row.classDateKey) &&
+        (!link.automatic || (earlierOriginal && original.classType === row.classType))
+      );
+    });
+    if (!explicit.length && dates.length) candidates = candidates.filter(o => dates.includes(o.classDateKey));
     const fail=reason=>result.set(row.rowKey,{...row,sourcePending:true,sourceRecognized:false,sourcePendingReason:reason,amount:0});
     if(candidates.length!==1){fail(candidates.length?'당취보충 원수업 후보가 여러 건 · 인트라넷 보충 연결 확인':'당취보충 원수업·단가 연결 확인 필요');continue;}
     const original=candidates[0],baseHours=original.billingHours||span(original);

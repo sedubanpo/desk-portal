@@ -72,3 +72,23 @@ test('a staff-linked 1:1 cancellation funds the individual makeup segment, witho
   assert.equal(summary.kpi.lessonCharges.total.net,100000);
   assert.equal(summary.kpi.pureTeachingHours,2);
 });
+
+test('a saved advance makeup uses the selected next-day cancellation, never a memo or an automatic future match', () => {
+  const canceled = {...original, source:'intranet', attendanceCode:'당일취소', sourceRecognized:false, classDateKey:'2026-11-12', discount:0, billingAmount:87500};
+  const replacement = {...makeup, classDateKey:'2026-11-11', note:'11/10 당취에 대한 보충', billingAmount:0};
+  const absence = {...canceled, rowKey:'absence', lessonId:'absence', lessonKind:'absence', attendanceCode:'결석예고', classDateKey:'2026-11-10', amount:0, billingAmount:0};
+  const link = {studentId:'student', originalId:canceled.lessonId, originalDate:canceled.classDateKey, makeupId:replacement.lessonId, makeupDate:replacement.classDateKey};
+  const price = (links, source=canceled, other=[]) => priceCancellationMakeups([absence,replacement,source,...other], [absence,replacement,source,...other], links);
+  const later = {...replacement, rowKey:'later', lessonId:'later', classDateKey:'2026-11-13', note:'11/12 당취'};
+  const rows = price([link],canceled,[later]);
+  assert.deepEqual([rows[1].sourcePending, rows[1].sourceRecognized, rows[1].payHours, rows[1].amount, rows[1].billingAmount, rows[1].makeupOriginalDate], [false,true,3,87500,0,'2026-11-12']);
+  assert.match(rows[3].sourcePendingReason,/초과/);
+  const summary = buildPayrollSummary(rows,parsePayrollMonthName('26-11'),{ratioPercent:50});
+  assert.equal(summary.kpi.netSales,87500);
+  assert.equal(summary.kpi.lessonCharges.total.net,87500);
+  assert.equal(summary.kpi.estimatedPay,43750);
+  for (const links of [[], [{...link,automatic:true}], [{...link,originalDate:'2026-11-10'}], [{...link,makeupDate:'2026-11-10'}], [{...link,originalId:'absence'}]]) {
+    assert.equal(price(links)[1].sourcePending,true);
+  }
+  for (const source of [{...canceled,studentId:'other'}, {...canceled,teacher:'다른강사'}, {...canceled,amount:0}]) assert.equal(price([link],source)[1].sourcePending,true);
+});

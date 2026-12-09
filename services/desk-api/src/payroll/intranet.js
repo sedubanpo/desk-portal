@@ -177,18 +177,32 @@ export function createIntranetPayrollReader(db) {
     const studentMap=new Map(roster.map(s=>[s._documentId,s]));
     const targets=new Set(lessons.filter(l=>l.kind==='cancelMakeup').map(l=>l.studentId));
     const allLessons=combineLessons(current,past,drafts);
-    const history=allLessons.filter(l=>targets.has(l.studentId)&&l.date<month+'-01'&&['cancel','cancelMakeup'].includes(l.kind));
-    const historicRows=[];
-    for(const historicMonth of new Set(history.map(l=>l.date.slice(0,7)))) {
-      const historicLessons=history.filter(l=>l.date.startsWith(historicMonth));
-      const historicPeriods={};
-      for(const id of new Set(historicLessons.map(l=>canonicalId(l.studentId)))) {
-        const saved=fees.find(p=>p.studentId===id&&p.month===historicMonth)||{};
-        const period=inheritFees(await readCarriedFees(feeDatabase,id,historicMonth,{...saved,assignments:[...(saved.assignments||[])]}),baselines.find(p=>p._documentId===id),historicMonth);
-        historicPeriods[id]={...period,discountPolicy:discountPolicyFor(discounts.find(p=>p._documentId===id),historicMonth)};
+    const links=makeupLinks.flatMap(d=>(d.links||[]).map(l=>({...l,studentId:d.studentId})));
+    // For advance makeups spanning two months, price only the original selected by staff.
+    // It is evidence for the transfer, never a student charge in the makeup month.
+    const lessonKey=(studentId,lessonId)=>JSON.stringify([studentId,lessonId]);
+    const makeupIds=new Set(lessons.filter(l=>l.kind==='cancelMakeup').map(l=>lessonKey(l.studentId,l.id)));
+    const linkedOriginals=new Set(links.filter(l=>!l.automatic && makeupIds.has(lessonKey(l.studentId,l.makeupId))).map(l=>lessonKey(l.studentId,l.originalId)));
+    const evidence=allLessons.filter(l=>targets.has(l.studentId) && typeof l.date === 'string' && (
+      (l.date<month+'-01' && ['cancel','cancelMakeup'].includes(l.kind)) ||
+      (l.date.slice(0,7)>month && l.kind==='cancel' && linkedOriginals.has(lessonKey(l.studentId,l.id)))
+    ));
+    const outsideRows=[];
+    for(const evidenceMonth of new Set(evidence.map(l=>l.date.slice(0,7)))) {
+      const selected=evidence.filter(l=>l.date.startsWith(evidenceMonth));
+      const studentIds=new Set(selected.map(l=>l.studentId));
+      const evidencePeriods={};
+      for(const id of new Set(selected.map(l=>canonicalId(l.studentId)))) {
+        const saved=fees.find(p=>p.studentId===id&&p.month===evidenceMonth)||{};
+        const period=inheritFees(await readCarriedFees(feeDatabase,id,evidenceMonth,{...saved,assignments:[...(saved.assignments||[])]}),baselines.find(p=>p._documentId===id),evidenceMonth);
+        evidencePeriods[id]={...period,discountPolicy:discountPolicyFor(discounts.find(p=>p._documentId===id),evidenceMonth)};
       }
-      const projected=projectedPayrollFeeRows(historicLessons,students,{periods:historicPeriods},historicMonth,{});
-      historicRows.push(...intranetRows(projected,studentMap,parsePayrollMonthName(historicMonth.slice(2))));
+      const future=evidenceMonth>month;
+      const context=future?allLessons.filter(l=>studentIds.has(l.studentId) && l.date?.startsWith(evidenceMonth)):selected;
+      const choices=future?Object.fromEntries((sessionDocs.find(d=>d._documentId===evidenceMonth)?.records||[]).map(r=>[r.key,r.decision])):{};
+      const projected=projectedPayrollFeeRows(context,students,{periods:evidencePeriods},evidenceMonth,choices);
+      const evidenceRows=intranetRows(projected,studentMap,parsePayrollMonthName(evidenceMonth.slice(2)));
+      outsideRows.push(...(future?evidenceRows.filter(r=>r.lessonKind==='cancel' && linkedOriginals.has(lessonKey(r.studentId,r.lessonId))):evidenceRows));
     }
     const firstDates=new Map();
     for(const lesson of allLessons){
@@ -196,8 +210,7 @@ export function createIntranetPayrollReader(db) {
       if(!firstDates.has(lesson.teacher)||lesson.date<firstDates.get(lesson.teacher))firstDates.set(lesson.teacher,lesson.date);
     }
     const currentRows=intranetRows(lessons,studentMap,meta).map(row=>({...row,firstRecordedWorkDate:firstDates.get(row.teacher)||''}));
-    const links=makeupLinks.flatMap(d=>(d.links||[]).map(l=>({...l,studentId:d.studentId})));
-    const rows=priceCancellationMakeups(currentRows,[...historicRows,...currentRows],links);
+    const rows=priceCancellationMakeups(currentRows,[...outsideRows,...currentRows],links);
     const version=createHash('sha256').update(JSON.stringify(rows)).digest('hex');
     return {rows,version};
     });

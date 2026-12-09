@@ -46006,13 +46006,18 @@ window.SeduHubAdapter={
           if (usedRecovery[recovery.rowKey]) return false;
           if (source.studentId && recovery.studentId ? source.studentId !== recovery.studentId : formatStudentName(recovery.name) !== formatStudentName(source.name)) return false;
           if (!source.teacher || recovery.teacher !== source.teacher) return false;
+          if (recovery.makeupAutoPriced && recovery.makeupOriginalId) {
+            return source.attendanceCode === "당일취소" && source.lessonId === recovery.makeupOriginalId &&
+              source.classDateKey === recovery.makeupOriginalDate;
+          }
           if (!source.subject || recovery.subject !== source.subject || recovery.classType !== source.classType) return false;
           if (String(source.className || "").replace(/\s+/g, "").replace(/-?\d+(?:\.\d+)?h$/i, "") !== String(recovery.className || "").replace(/\s+/g, "").replace(/-?\d+(?:\.\d+)?h$/i, "")) return false;
           if (String(recovery.classDateKey || "") < String(source.classDateKey || "")) return false;
           if (!isRecoveryTypeCompatible(source, recovery)) return false;
           return isRecoveryRelationLikely(source, recovery, sourceMd);
         }).sort(function(a, b) {
-          return getRecoveryScore(source, b, sourceMd) - getRecoveryScore(source, a, sourceMd);
+          var verified = Number(!!b.makeupAutoPriced) - Number(!!a.makeupAutoPriced);
+          return verified || getRecoveryScore(source, b, sourceMd) - getRecoveryScore(source, a, sourceMd);
         });
 
         for (var i = 0; i < candidates.length; i++) {
