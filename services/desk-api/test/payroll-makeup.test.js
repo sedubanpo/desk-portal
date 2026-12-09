@@ -54,3 +54,21 @@ test('workbook keeps transferred payroll amount out of billed gross total',async
  const summary=buildPayrollSummary([r],parsePayrollMonthName('26-09'),{ratioPercent:50});const out=await buildMonthlyWorkbook({month:'2026-09',summary,teachers:[]});
  const wb=new ExcelJS.Workbook();await wb.xlsx.load(out.buffer);assert.equal(wb.getWorksheet('전체결산').getCell('K2').result,78750);assert.equal(wb.getWorksheet('전체결산').getCell('N2').value,0);assert.equal(out.stats.grossTotal,0);
 });
+
+test('a staff-linked 1:1 cancellation funds the individual makeup segment, without billing it twice', () => {
+  const date = '2026-11-17';
+  const canceled = {...original, source:'intranet', classType:'1:1', attendanceCode:'당일취소', sourceRecognized:false, classDateKey:date, start:'17:00',startMinutes:1020,endMinutes:1080, hours:1,billingHours:1,amount:50000,billingAmount:50000,discount:0};
+  const attended = {...canceled, rowKey:'attended', lessonId:'attended', lessonKind:'regular', attendanceCode:'출석', sourceRecognized:true, start:'18:00',startMinutes:1080,endMinutes:1140,payHours:1};
+  const replacement = {...makeup,classDateKey:date,start:'19:00',startMinutes:1140,endMinutes:1200,hours:1,payHours:1,note:''};
+  const prior = {...canceled,rowKey:'prior',lessonId:'prior',classDateKey:'2026-11-03'};
+  const link = {studentId:'student',originalId:canceled.lessonId,makeupId:replacement.lessonId,originalDate:date,makeupDate:date};
+  const price = links => priceCancellationMakeups([canceled, attended, replacement],[prior,canceled,attended,replacement],links);
+  for (const links of [[],[{...link,automatic:true}],[{...link,originalId:attended.lessonId}],[{...link,originalDate:prior.classDateKey}],[{...link,studentId:'other'}]]) {
+    assert.equal(price(links)[2].sourcePending,true);
+  }
+  const rows = price([link]);
+  assert.deepEqual([rows[2].sourcePending,rows[2].sourceRecognized,rows[2].classType,rows[2].payHours,rows[2].amount,rows[2].billingAmount],[false,true,'개별',1,50000,0]);
+  const summary=buildPayrollSummary(rows,parsePayrollMonthName('26-11'),{salaryMode:'hourly',hourlyRate:30000});
+  assert.equal(summary.kpi.lessonCharges.total.net,100000);
+  assert.equal(summary.kpi.pureTeachingHours,2);
+});
