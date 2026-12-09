@@ -48,9 +48,11 @@ window.DeskJournalOutbox = (() => {
     const last = previous.keys.at(-1);
     const sequence = Math.max(Date.now(), last ? Number(last.slice(base.length).split('-')[0]) + 1 : 0);
     const key = base + String(sequence).padStart(16,'0') + '-' + crypto.randomUUID();
-    localStorage.setItem(key, JSON.stringify(memo));
+    const raw = JSON.stringify(memo);
+    try { localStorage.setItem(key, raw); }
+    catch (cause) { throw Object.assign(new Error('업무 기록 대기열에 쓸 수 없습니다. ' + cause.message, {cause}), {journalStorageUnavailable:true}); }
     // Old revisions can be retired only after the replacement is durable.
-    for (const old of matching(previous, replaces).keys) localStorage.removeItem(old);
+    for (const old of matching(previous, replaces).keys) try { localStorage.removeItem(old); } catch { /* Keep recoverable revisions. */ }
   }
   function remove(id, snapshot) {
     if (snapshot.legacy) {

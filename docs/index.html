@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-  <script src="./journal-outbox.js?v=20261208b"></script>
-  <script src="./journal-drafts.js?v=20261208a"></script>
+  <script src="./journal-outbox.js?v=20261209c"></script>
+  <script src="./journal-drafts.js?v=20261209c"></script>
   <script src="./vendor/html2canvas-pro-2.5.2.min.js"></script>
   <script>window.html2canvas = window.html2canvas.default || window.html2canvas;</script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -35682,6 +35682,7 @@
     var deskDailyMemoSaveActiveCount_ = 0;
     var deskDailyMemoConflictCount_ = 0;
     var deskDailyMemoSaveInFlight_ = {};
+    var deskDirectMemoSaves_ = new Map();
     var deskDailyMemoSavePumpScheduled_ = false;
     var deskDailyMemoSaveRetryAt_ = {};
     var deskDailyMutationQueue_ = Promise.resolve();
@@ -36647,8 +36648,15 @@
       var leadingTime = parseDeskMemoLeadingTime_(text);
       var createdAt = leadingTime ? buildDeskJournalDateTime_(dateKey, leadingTime.time, savedAt) : savedAt;
       var context = window.DeskMemoDrafts?.composeScope();
+      window.DeskMemoDrafts?.recordComposer();
       var draft = window.DeskMemoDrafts?.current(context);
-      upsertDeskDailyMemo_({
+      var stamp = window.DeskMemoDrafts?.stamp?.(draft, savedAt, clientOrder);
+      if (stamp) {
+        savedAt = stamp.savedAt;
+        clientOrder = stamp.clientOrder;
+        createdAt = leadingTime ? buildDeskJournalDateTime_(dateKey, leadingTime.time, savedAt) : savedAt;
+      }
+      return upsertDeskDailyMemo_({
         id: draft ? "memo_" + draft.revision : buildDeskShiftId_("memo", clientOrder, Math.random().toString(36).slice(2)),
         dateKey: dateKey,
         worker: worker,
@@ -36660,8 +36668,12 @@
         createdAt: createdAt,
         updatedAt: savedAt,
         clientOrder: clientOrder
-      }, function() {
+      }, function(delayed) {
+        if (delayed && draft && window.DeskMemoDrafts?.current(context)?.revision !== draft.revision) return;
+        var sameForm = !delayed || (state.desk.daily.dateKey === dateKey && deskJournalMemoWorkerEl.value === worker &&
+          deskJournalMemoInputEl.value.trim() === text);
         window.DeskMemoDrafts?.complete(context);
+        if (!sameForm) return;
         if (deskJournalMemoInputEl) {
           deskJournalMemoInputEl.value = "";
           deskJournalMemoInputEl.focus();
@@ -36678,6 +36690,46 @@
       }, null);
     }
 
+    // Local storage is an offline aid. If it refuses a write, submit the same guarded
+    // mutation to the server and leave the form intact until its exact revision is acknowledged.
+    function saveDeskMemoWithoutOutbox_(item, done, author) {
+      var key = JSON.stringify([author,item.dateKey,item.id]);
+      if (deskDirectMemoSaves_.has(key)) return deskDirectMemoSaves_.get(key);
+      var sameAuthor = () => (state.cloudIdentity?.uid || state.firebaseUser?.uid) === author;
+      var sig = getDeskDailyMemoSaveSignature_(item);
+      var snapshot = DeskJournalOutbox.read(item.id);
+      var acknowledged = DeskJournalOutbox.matching(snapshot, deskReplacedMemoVersions_(item));
+      showDeskMemoSaveStatus_("브라우저에 대기 기록을 보관할 수 없어 서버에 저장 중입니다. 창을 닫지 마세요.", "saving");
+      var promise = Promise.resolve().then(function() {
+        if (!sameAuthor() || isDeskDailyMemoDeleted_(item.id,item.dateKey)) return null;
+        return saveDeskDailyMemoServer_(item, buildClientRequestId_("memo"));
+      }).then(function(result) {
+        if (!sameAuthor()) return;
+        if (result?.journalConflict) {
+          showDeskMemoSaveStatus_("서버 원본이 변경됐습니다. 입력 내용은 그대로 두었습니다. 내용을 복사하고 현재 기록을 확인해 주세요.", "error");
+          return;
+        }
+        if (!result?.success || !result.memo || getDeskDailyMemoSaveSignature_(result.memo) !== sig)
+          throw new Error("서버 저장 미확인");
+        if (isDeskDailyMemoDeleted_(item.id,item.dateKey)) return;
+        try { DeskJournalOutbox.remove(item.id, acknowledged); } catch { /* Never retire unrelated revisions. */ }
+        var rows = getDeskDailyJournalMemos_(item.dateKey).filter(row => row.id !== item.id);
+        rows.push(result.memo);
+        mergeDeskDailyJournalData_(item.dateKey, getDeskDailyJournalTasks_(item.dateKey), rows);
+        refreshDeskDailyJournalSnapshotForDate_(item.dateKey);
+        state.desk.daily.loadedDates[item.dateKey] = true;
+        if (done) done(true);
+        if (state.desk.daily.dateKey === item.dateKey) {
+          renderDeskDailyJournal_();
+          showDeskMemoSaveStatus_("서버 저장을 확인했습니다.", "saved");
+        }
+      }).catch(function() {
+        if (sameAuthor()) showDeskMemoSaveStatus_("서버 저장을 확인하지 못했습니다. 입력 내용은 그대로 두었습니다. 연결 후 다시 저장하거나 창을 닫기 전에 복사해 주세요.", "error");
+      }).finally(function() { deskDirectMemoSaves_.delete(key); });
+      deskDirectMemoSaves_.set(key, promise);
+      return promise;
+    }
+
     function upsertDeskDailyMemo_(memo, done, expectedBase) {
       var item = normalizeDeskDailyMemo_(memo);
       var author = state.cloudIdentity?.uid || state.firebaseUser?.uid;
@@ -36690,9 +36742,12 @@
           var earliest = base?.writeGuard?.versions[0];
           item.writeGuard = {author, versions: earliest !== undefined && earliest !== version ? [earliest, version] : [version]};
         }
+        var sending = deskDirectMemoSaves_.get(JSON.stringify([author,item.dateKey,item.id]));
+        if (sending) return sending;
         rememberDeskDailyPendingMemoWrite_(item);
       } catch (err) {
-        showDeskMemoSaveStatus_("이 브라우저에 저장하지 못했습니다. 내용을 복사해 둔 뒤 저장 공간과 사이트 데이터 설정을 확인해 주세요.", "error");
+        if (err.journalStorageUnavailable && author) return saveDeskMemoWithoutOutbox_(item, done, author);
+        showDeskMemoSaveStatus_("저장을 시작하지 못했습니다. 입력 내용과 로그인 상태를 확인해 주세요. 내용은 입력창에 남아 있습니다.", "error");
         return;
       }
       delete deskDailyMemoSaveRetryAt_[item.id];
@@ -36754,12 +36809,16 @@
         if (leading && leading.text) next.text = leading.text;
       }
       var editScope = window.DeskMemoDrafts?.scope(current.worker, memoId);
-      var original = window.DeskMemoDrafts?.current(editScope)?.values.original;
+      var editingDraft = window.DeskMemoDrafts?.current(editScope);
+      if (editingDraft) next.updatedAt = window.DeskMemoDrafts.stamp(editingDraft, next.updatedAt, next.clientOrder).savedAt;
+      var original = editingDraft?.values.original;
       var latest = window.DeskJournalOutbox?.read(memoId).items[memoId] || current;
       if (original && original !== getDeskDailyMemoSaveSignature_(latest) &&
           !confirm("수정하는 동안 원본 기록이 바뀌었습니다.\n현재 기록: " + latest.text + "\n내 수정: " + next.text + "\n내 수정으로 저장할까요?")) return;
-      upsertDeskDailyMemo_(next, function() {
+      return upsertDeskDailyMemo_(next, function(delayed) {
+        if (delayed && editingDraft && window.DeskMemoDrafts?.current(editScope)?.revision !== editingDraft.revision) return;
         window.DeskMemoDrafts?.complete(editScope);
+        if (delayed && (state.desk.daily.dateKey !== dateKey || state.desk.daily.editingMemoId !== memoId)) return;
         state.desk.daily.editingMemoId = "";
         showDeskMemoSaveStatus_("기록 내용을 수정했습니다.", "saved");
       }, latest);

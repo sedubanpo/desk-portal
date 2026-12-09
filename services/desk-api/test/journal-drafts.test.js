@@ -89,3 +89,22 @@ test('server conflicts are archived once for the submitting account and a delete
   assert.ok(rows.some(d=>d.scope.memoId===memo.id && d.values.original==='old'));
   assert.ok(rows.some(d=>d.scope.memoId==='' && d.values.text===memo.text && d.values.duration==='20'));
 });
+
+test('full local storage falls back to the same tab across reload and keeps the original submission stamp', () => {
+  const persistent = new Storage(), tab = new Storage();
+  const open = () => vm.runInNewContext(source+'\nDeskJournalDraftStore', {window:{},crypto,localStorage:persistent,sessionStorage:tab});
+  let store = open();
+  store.write(context,{text:'최초'});
+  Object.defineProperty(persistent,'setItem',{value(){throw new DOMException('Quota','QuotaExceededError');}});
+  assert.equal(store.write(context,{text:'새 메모'}),'tab');
+  const draft = store.current(context);
+  store.stamp(draft,'2026-12-09T13:22:05',12345);
+  store = open();
+  assert.equal(store.list('다른 계정').items.length,0);
+  const recovered = store.list(context.author).items.find(x=>x.values.text==='새 메모');
+  assert.ok(recovered);
+  assert.ok(store.select(recovered));
+  assert.equal(store.stamp(recovered,'다른 시각',999).clientOrder,12345);
+  store.discard(recovered);
+  assert.equal(open().list(context.author).items.length,0);
+});

@@ -7,14 +7,28 @@ const DeskJournalDraftStore = (() => {
   const key = draft => authorPrefix(draft.scope.author) + draft.revision;
   const problems = new Map();
 
+  function storageFor(tier) { return tier === 'tab' ? sessionStorage : localStorage; }
+  function forget(name, tier) {
+    if (!name) return;
+    try { storageFor(tier).removeItem(name); } catch { /* A prior copy may still be recoverable. */ }
+  }
+  function persist(draft) {
+    const name = key(draft), raw = JSON.stringify(draft);
+    try { localStorage.setItem(name, raw); return 'browser'; }
+    catch (error) {
+      try { sessionStorage.setItem(name, raw); return 'tab'; }
+      catch { throw error; }
+    }
+  }
   function list(author) {
     if (!author) return { items: [], unreadable: false };
     const items = new Map();
     let unreadable = false;
-    try {
-      for (const name of Object.keys(localStorage)) {
+    for (const tier of ['browser', 'tab']) try {
+      const storage = storageFor(tier);
+      for (const name of Object.keys(storage)) {
         if (!name.startsWith(authorPrefix(author))) continue;
-        const raw = localStorage.getItem(name);
+        const raw = storage.getItem(name);
         if (raw === null) continue;
         try {
           const draft = JSON.parse(raw);
@@ -23,7 +37,7 @@ const DeskJournalDraftStore = (() => {
           items.set(draft.revision, draft);
         } catch { unreadable = true; }
       }
-    } catch { unreadable = true; }
+    } catch { if (tier === 'browser') unreadable = true; }
     for (const draft of active.values()) {
       if (draft.scope.author === author && problems.has(scopeKey(draft.scope))) items.set(draft.revision, draft);
     }
@@ -35,32 +49,49 @@ const DeskJournalDraftStore = (() => {
   function write(scope, values) {
     const previous = current(scope);
     const context = scopeKey(scope);
-    if (!problems.has(context) && previous && JSON.stringify(previous.values) === JSON.stringify(values)) return;
-    // Never overwrite another tab's version. Retire only the exact version this tab edited.
-    const draft = { scope, values, revision: crypto.randomUUID(), savedAt: Date.now() };
+    if (previous && JSON.stringify(previous.values) === JSON.stringify(values) && problems.get(context)?.tier !== 'memory')
+      return problems.get(context)?.tier || 'browser';
+    const draft = previous && JSON.stringify(previous.values) === JSON.stringify(values) ? previous :
+      { scope, values, revision: crypto.randomUUID(), savedAt: Date.now() };
     active.set(context, draft);
     const priorKey = problems.get(context)?.priorKey || (previous && key(previous));
-    try {
-      localStorage.setItem(key(draft), JSON.stringify(draft));
-      if (priorKey) localStorage.removeItem(priorKey);
+    // If only the tab can store this draft, retain the last persistent copy until confirmation.
+    if (priorKey && priorKey !== key(draft)) draft.priorRevision = priorKey.slice(authorPrefix(scope.author).length);
+    let tier;
+    try { tier = persist(draft); }
+    catch (error) { problems.set(context, { priorKey, tier:'memory' }); throw error; }
+    if (previous && key(previous) !== key(draft)) forget(key(previous), 'tab');
+    if (tier === 'browser') {
+      if (priorKey !== key(draft)) forget(priorKey, 'browser');
+      forget(key(draft), 'tab');
       problems.delete(context);
-    } catch (error) {
-      problems.set(context, { priorKey });
-      throw error;
-    }
+    } else problems.set(context, {priorKey, tier});
+    return tier;
   }
 
   function discard(draft) {
     if (!draft) return;
     const context = scopeKey(draft.scope);
     const selected = current(draft.scope)?.revision === draft.revision;
-    localStorage.removeItem(key(draft));
-    if (selected) {
-      const priorKey = problems.get(context)?.priorKey;
-      if (priorKey) localStorage.removeItem(priorKey);
-      active.delete(context);
-      problems.delete(context);
+    const names = [key(draft)];
+    if (draft.priorRevision && !draft.priorRevision.includes('/')) names.push(authorPrefix(draft.scope.author) + draft.priorRevision);
+    for (const tier of ['browser','tab']) for (const name of names) {
+      let storage;
+      try { storage = storageFor(tier); if (!storage.getItem(name)) continue; }
+      catch { continue; } // A disabled storage area cannot be inspected.
+      storage.removeItem(name);
     }
+    if (selected) { active.delete(context); problems.delete(context); }
+  }
+
+  // Reusing these values makes a retry match the server even if its first reply was lost.
+  function stamp(draft, savedAt, clientOrder) {
+    if (!draft) return {savedAt, clientOrder};
+    if (!draft.submission) {
+      draft.submission = {savedAt, clientOrder};
+      try { persist(draft); } catch { /* The exact submission remains available in this tab. */ }
+    }
+    return draft.submission;
   }
 
   function archive(draft) {
@@ -71,11 +102,13 @@ const DeskJournalDraftStore = (() => {
 
   function select(draft) {
     const context = scopeKey(draft.scope);
-    if (problems.has(context) && current(draft.scope)?.revision !== draft.revision) return false;
+    if (problems.get(context)?.tier === 'memory' && current(draft.scope)?.revision !== draft.revision) return false;
+    if (current(draft.scope)?.revision !== draft.revision) problems.delete(context);
     active.set(context, draft);
+    try { if (sessionStorage.getItem(key(draft))) problems.set(context, {tier:'tab', priorKey:draft.priorRevision && authorPrefix(draft.scope.author)+draft.priorRevision}); } catch {}
     return true;
   }
-  return { list, current, write, discard, select, archive, scopeKey, isKey: name => name?.startsWith(prefix),
+  return { list, current, write, discard, select, archive, scopeKey, stamp, isKey: name => name?.startsWith(prefix),
     hasUnstored: author => [...active.values()].some(d => d.scope.author === author && problems.has(scopeKey(d.scope))) };
 })();
 
@@ -144,15 +177,14 @@ window.DeskMemoDrafts = (() => {
     const draft = store.current(context);
     applyComposer(draft?.values);
     hint(draft ? '작성 중인 초안' : '');
-    if (context && store.hasUnstored(context.author)) hint('이 브라우저에 보관하지 못한 초안이 있습니다. 내용을 복사해 두세요.');
+    if (context && store.hasUnstored(context.author)) hint('이 탭에서만 보관 중인 초안이 있습니다. 서버 저장을 확인한 뒤 닫아 주세요.');
   }
 
   function capture(context, values, empty) {
     if (!context) return;
     try {
-      if (empty) store.discard(store.current(context));
-      else store.write(context, values);
-      hint(empty ? '' : '초안을 이 브라우저에 보관했습니다.');
+      const tier = empty ? store.discard(store.current(context)) : store.write(context, values);
+      hint(empty ? '' : tier === 'tab' ? '이 탭에 초안을 보관했습니다. 새로고침 후 이어쓸 수 있습니다. 서버 저장 전에는 탭을 닫지 마세요.' : '초안을 이 브라우저에 보관했습니다.');
     } catch {
       hint('초안을 이 브라우저에 보관하지 못했습니다. 창을 닫기 전에 내용을 복사해 주세요.');
     }
@@ -270,5 +302,5 @@ window.DeskMemoDrafts = (() => {
   }
 
   return { bind, scope, composeScope, switchComposer, recordComposer, recordEdit, complete, refreshListSoon, resetView, focusResumed, recoverConflict,
-    hasUnstored: () => store.hasUnstored(author()), current: context => store.current(context) };
+    stamp:store.stamp, hasUnstored: () => store.hasUnstored(author()), current: context => store.current(context) };
 })();

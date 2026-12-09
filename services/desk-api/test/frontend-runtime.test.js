@@ -1488,3 +1488,56 @@ test('unavailable supplies write API restores the confirmed baseline and rejects
   assert.equal(restored, previous);
   assert.equal(context.deskSuppliesWrite_, null);
 });
+
+test('quick input with unavailable storage sends a guarded write and clears only after an exact server acknowledgement', async t => {
+  const source = await readFile(frontendPath,'utf8');
+  const js = name => readFile(new URL('../../../docs/'+name,import.meta.url),'utf8');
+  for (const [scenario, response] of [['full','ok'],['blocked','ok'],['offline','error'],['lost reply','lost'],['wrong acknowledgement','mismatch'],['server conflict','conflict'],['typing during save','changed'],['different worker','switched']]) await t.test(scenario,async()=>{
+    const tab = new Map(), notes=[], requests=[], rows=[], gate = deferred();
+    const area={getItem:k=>null,setItem(){throw Error('storage unavailable')},removeItem(){}};
+    const nodes={};
+    const ctx=vm.createContext({crypto,console,Promise,Map,Set,Date, JSON,
+      localStorage:area,sessionStorage:scenario==='full'?{setItem:(k,v)=>tab.set(k,v),getItem:k=>tab.get(k)??null,removeItem:k=>tab.delete(k)}:area,
+      document:{getElementById:id=>nodes[id]??=( {} )},clearTimeout(){},setTimeout(){},
+      state:{cloudIdentity:{uid:'test-id'},desk:{daily:{dateKey:'2026-12-09',selectedWorker:'근무자',loadedDates:{},memoType:'시설'}}},
+      deskJournalMemoSubmitBtnEl:{},deskJournalMemoWorkerEl:{value:'근무자'},deskJournalMemoInputEl:{value:'',focus(){}},deskJournalMemoDurationEl:{value:''},
+      DESK_ROUTINE_TAB_KEY:'__routine',deskDirectMemoSaves_:new Map(),deskDailyMemoSaveRetryAt_:{},
+      isDeskDailyMemoDeleted_:()=>false,canonicalizeDeskWorkerName_:v=>v,normalizeDeskDailyMemoClientOrder_:Number,
+      getDeskDailyJournalMemos_:()=>rows,getDeskDailyJournalTasks_:()=>[],mergeDeskDailyJournalData_:(d,t,rs)=>rows.splice(0,rows.length,...rs),
+      refreshDeskDailyJournalSnapshotForDate_(){},renderDeskDailyJournal_(){},syncDeskMemoComposerState_(){},showDeskMemoSaveStatus_:(text,tone)=>notes.push([text,tone]),
+      nextDeskDailyMemoClientOrder_:()=>5001+requests.length,buildDeskCurrentDateTimeForKey_:()=>'2026-12-09T15:31:30.000',
+      pad2_:v=>String(v).padStart(2,'0'),buildClientRequestId_:()=>crypto.randomUUID(),delay_:()=>Promise.resolve(),
+      runDeskDailyJournalServerMutation_:async(fn,p)=>{
+        assert.equal(fn,'saveDeskDailyJournalMemo'); requests.push(p); await gate.promise;
+        if(response==='error'||(response==='lost'&&requests.length===1))throw Error('offline');
+        if(response==='conflict')return {journalConflict:true,success:false};
+        return {success:true,memo:{...p.memo,...(response==='mismatch'?{text:'다른 기록'}:{})}};
+      }
+    });
+    ctx.window=ctx;
+    vm.runInContext(await js('journal-outbox.js'),ctx);
+    vm.runInContext(await js('journal-drafts.js'),ctx);
+    for(const n of ['normalizeDeskDailyMemo_','getDeskDailyMemoSaveSignature_','deskReplacedMemoVersions_','rememberDeskDailyPendingMemoWrite_',
+      'saveDeskDailyMemoServer_','saveDeskMemoWithoutOutbox_','upsertDeskDailyMemo_','parseDeskMemoTimeText_','parseDeskMemoLeadingTime_','buildDeskJournalDateTime_','saveDeskDailyMemoFromForm_'])
+      vm.runInContext(extractFunction(source,n),ctx);
+    ctx.DeskMemoDrafts.switchComposer();
+    const input=ctx.deskJournalMemoInputEl; input.value='13:00 테스트 청소'; ctx.DeskMemoDrafts.recordComposer();
+    const first=ctx.saveDeskDailyMemoFromForm_(), again=ctx.saveDeskDailyMemoFromForm_();
+    await Promise.resolve();assert.equal(requests.length,1);assert.equal(input.value,'13:00 테스트 청소'); assert.equal(rows.length,0);
+    assert.deepEqual(Array.from(requests[0].expectedVersions),[null]);
+    if(response==='changed'){ input.value='다음 업무';ctx.DeskMemoDrafts.recordComposer(); }
+    if(response==='switched'){ctx.state.desk.daily.selectedWorker='다른 근무자';ctx.deskJournalMemoWorkerEl.value='다른 근무자';ctx.DeskMemoDrafts.switchComposer();input.value='다른 근무자 초안';ctx.DeskMemoDrafts.recordComposer();}
+    gate.resolve();await Promise.all([first,again]);
+    if(['error','mismatch','conflict','lost'].includes(response)){
+      assert.equal(rows.length,0);assert.equal(input.value,'13:00 테스트 청소');assert.equal(notes.at(-1)[1],'error');
+      if(response==='lost'){
+        await ctx.saveDeskDailyMemoFromForm_();assert.deepEqual(requests[1].memo,requests[0].memo);
+        assert.equal(rows.length,1);assert.equal(input.value,'');
+      }
+    }else{
+      assert.equal(rows.length,1);assert.equal(rows[0].createdAt,'2026-12-09T13:00:00');
+      assert.equal(input.value,response==='changed'?'다음 업무':response==='switched'?'다른 근무자 초안':'');
+      assert.equal(notes.at(-1)[1],'saved');
+    }
+  });
+});
