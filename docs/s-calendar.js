@@ -36,8 +36,60 @@
     values.map(v => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(v)}</option>`).join('');
   const link = (url, label) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label}${icon('up')}</a>`;
   const views = [['month','월간'], ['repeat','연간 계획'], ['list','전체 목록']];
+  Object.assign(paths,{
+    notice:'M3 9h5l12-5v16L8 15H3zM8 9v6m-4 0 2 6h4l-2-6m14-5v4',
+    wallet:'M20 9V6H5a2 2 0 0 1 0-4h12v4M3 4v14a2 2 0 0 0 2 2h15v-5m1-6h-5a3 3 0 0 0 0 6h5zM16 12h1',
+    review:'M4 3h12v7M4 3v18h8M7 7h6m-6 4h3m8 4a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0Zm-1 2.5 4 4',
+    calc:'M5 2h14v20H5zM8 6h8M9 11h.5m5 0h.5M9 15h.5m5 0h.5M9 18h.5m5 0h.5',
+    snow:'M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3M3 11l4-2-1-4m12 0-1 4 4 2M3 13l4 2-1 4m12 0-1-4 4-2',
+    sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
+    exam:'M8 5H4v16h16V5h-4M8 3h8v4H8zM8 14l3 3 5-6',
+    chat:'M4 4h16v13h-9l-6 4v-4H4zM8 9h8m-8 4h5',
+    cap:'M2 9l10-5 10 5-10 5zM6 11v6q6 5 12 0v-6m4-2v8',
+    share:'M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2m2 6a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2',
+    copy:'M9 9h12v12H9zM5 15H3V3h12v2'
+  });
+  // Display types refine the broad Notion categories without changing staff input.
+  const kinds = {
+    fee:['수납','wallet'], overdue:['미납 점검','review'], pay:['정산','calc'],
+    exams:['시험·직보','exam'], academic:['학사','cap'], winter:['겨울방학','snow'],
+    summer:['여름방학','sun'], vacation:['방학·특강','sun'], guide:['상담·안내','chat'],
+    facility:['시설·운영','school'], other:['기타','month']
+  };
+  function kind(item) {
+    const title=normalize(item.title);
+    if (/미납/.test(title)) return 'overdue';
+    if (/정산|강사비/.test(title)) return 'pay';
+    if (/수납|수강료/.test(title)) return 'fee';
+    if (/중간고사|기말고사|시험|직보/.test(title)) return 'exams';
+    if (/겨울|윈터/.test(title)) return 'winter';
+    if (/여름|썸머|서머/.test(title)) return 'summer';
+    if (/성적|진학|입학/.test(title)) return 'academic';
+    return ({'학사·시험':'academic','시설·운영':'facility','상담·안내':'guide','시수·정산':'pay','방학·특강':'vacation'})[item.category] || 'other';
+  }
+  const symbol = t => `<span class="sc-symbol" data-kind="${kind(t)}" title="${kinds[kind(t)][0]}">${icon(kinds[kind(t)][1])}</span>`;
+  const md = key => +key.slice(5,7)+'/'+ +key.slice(8);
+  const brief = t => md(t.start)+(t.end && t.end!==t.start?' – '+md(t.end):'');
+  // Clip once per week, preserving a continuing event's lane across the weekend.
+  function weekLayout(dates, first, previous) {
+    const last = addDays(first,6);
+    const occupied=[], lanes=new Map(), segments=[];
+    const entries=dates.filter(t=>t.start<=last && (t.end||t.start)>=first)
+      .sort((a,b)=>a.start.localeCompare(b.start) || (b.end||b.start).localeCompare(a.end||a.start) || compare(a,b) || a.id.localeCompare(b.id));
+    for (const item of entries) {
+      const end=item.end||item.start;
+      const startCol=item.start<first ? 0 : dayOf(item.start).getUTCDay();
+      const endCol=end>last ? 6 : dayOf(end).getUTCDay();
+      let lane=previous.get(item.id)??0;
+      while (occupied[lane]>=startCol) lane++;
+      occupied[lane]=endCol;
+      if (end>last) lanes.set(item.id,lane);
+      segments.push({item,startCol,endCol,lane,left:item.start<first,right:end>last});
+    }
+    return {lanes,segments,height:occupied.length};
+  }
   function mount(panel, config) {
-    const { user, token, base, badge } = config;
+    const { user, token, base, badge, readOnly=false } = config;
     const life = new AbortController(), { signal } = life;
     let data, generation = 0, loading = false, active = true, saving = false, lastRead = 0, schoolWarning = false;
     let selected = today(), view = 'month', beforeSearch = 'month';
@@ -56,23 +108,34 @@
     const schoolLabel = s => `<span class="sc-school">${schoolLogo(s)}${esc(s)}</span>`;
     const owners = item => item.owners.length ? item.owners.map(uid => badge(name(uid))).join('') : esc(item.role || '미배정');
     async function api(path, body, key) {
+      if (readOnly && (path!=='s-calendar/shared' || body)) throw new Error('열람 전용입니다.');
       const auth = await token();
       if (!auth || signal.aborted) throw new Error('다시 로그인해 주세요.');
       const response = await fetch(base + '/v1/' + path, {
         method: body ? 'POST' : 'GET', cache: 'no-store',
-        headers: { Authorization: 'Bearer ' + auth, ...(body ? { 'Content-Type':'application/json', 'x-idempotency-key':key } : {}) },
+        headers: { Authorization: (readOnly?'Calendar ':'Bearer ') + auth, ...(body ? { 'Content-Type':'application/json', 'x-idempotency-key':key } : {}) },
         body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.any([signal, AbortSignal.timeout(65000)])
       });
       const json = await response.json().catch(() => null);
+      if (readOnly && [401,403].includes(response.status)) {
+        data=null;
+        directory.clear();
+        if (dialog.open) dialog.close();
+        dialog.replaceChildren();
+        for (const el of panel.querySelectorAll('.sc-notice,.sc-pins,.sc-body')) { el.replaceChildren(); }
+        for (const el of panel.querySelectorAll('.sc-tools,.sc-notice,.sc-pins,.sc-bar')) el.hidden=true;
+      }
       if (!response.ok || !json) throw new Error(json?.error?.message || '노션 연결을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.');
       return json;
     }
     function shell() {
       panel.innerHTML = `<header class="sc-head">
-        <div class="sc-inline"><h1>에스 캘린더</h1>${link(database, '노션에서 보기')}</div>
-        <div class="sc-inline"><button type="button" data-act="reload" title="새로고침" aria-label="새로고침">${icon('refresh')}</button>
+        <div class="sc-inline"><h1>에스 캘린더</h1>${readOnly?'<small>반포관 · 열람 전용</small>':link(database, '노션에서 보기')}</div>
+        <div class="sc-inline">${readOnly?'':'<button type="button" data-act="share">'+icon('share')+'링크 공유</button>'}
+        <button type="button" data-act="reload" title="새로고침" aria-label="새로고침">${icon('refresh')}</button>
         <button type="button" data-act="add" class="sc-primary" disabled>${icon('add')}업무 등록</button></div>
       </header>
+      <section class="sc-notice" aria-label="오늘의 주요 일정" hidden></section>
       <div class="sc-tools" hidden>
         <label class="sc-search">${icon('find')}<input type="search" aria-label="업무 검색" placeholder="업무명, 학교, 담당자, 완료 기준 검색"></label>
         <select data-filter="status" aria-label="상태"></select>
@@ -104,6 +167,7 @@
       directory = new Map(staff.map(person => [person.uid, person.name]));
       for (const [key, label] of [['status','전체 상태'], ['category','전체 분류'], ['owner','전체 담당자']]) {
         const filter = $(`[data-filter="${key}"]`);
+        if (!filter) continue;
         const value = filter.value;
         filter.innerHTML = key === 'owner' ? `<option value="">전체 담당자</option><option value=":none">미배정</option>` +
           staff.map(s => `<option value="${esc(s.uid)}">${esc(s.name)}</option>`).join('') : opts(options[key], value, label);
@@ -119,8 +183,12 @@
       $('[data-act="reload"]').disabled = true;
       panel.setAttribute('aria-busy','true');
       try {
-        const [result, assets] = await Promise.all([api('s-calendar'), schools.size ? null : api('inquiries/school-icons').catch(() => ({}))]);
+        const [result, assets] = readOnly ? [await api('s-calendar/shared'),null] : await Promise.all([api('s-calendar'), schools.size ? null : api('inquiries/school-icons').catch(() => ({}))]);
         if (signal.aborted || generation !== reading) return;
+        if (readOnly) {
+          result.staff=[];
+          result.items=result.items.map(t=>({...t,owners:[],months:[]}));
+        }
         data = result;
         if (assets) {
           schoolWarning = !assets.icons;
@@ -144,18 +212,18 @@
         if (!signal.aborted) {
           panel.setAttribute('aria-busy','false');
           $('[data-act="reload"]').disabled = false;
-          $('[data-act="add"]').disabled = !data;
+          if (!readOnly) $('[data-act="add"]').disabled = !data;
         }
       }
     }
     function filtered() {
       const terms = $('input[type=search]').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-      const owner = $('[data-filter="owner"]').value;
+      const owner = $('[data-filter="owner"]')?.value;
       const filters = ['category','status'].map(key => [key, $(`[data-filter="${key}"]`).value]);
       return data.items.filter(item => {
         if (owner === ':none' ? item.owners.length : owner && !item.owners.includes(owner)) return false;
         if (filters.some(([key,v]) => v && item[key] !== v)) return false;
-        const hay = normalize([item.title,item.criteria,item.status,item.priority,item.category,item.role,item.branch,
+        const hay = normalize([item.title,kinds[kind(item)][0],item.criteria,item.status,item.priority,item.category,item.role,item.branch,
           item.repeat,timing(item),...item.schools,...item.owners.map(name)].join(' '));
         return terms.every(t => hay.includes(normalize(t)));
       }).sort(compare);
@@ -163,16 +231,114 @@
     const flag = item => high(item) ? `<span class="sc-flag">${icon('flag')}중요</span>` : '';
     function row(item, compact = false) {
       const schedule = [timing(item), item.category, item.branch, item.repeat].filter(Boolean);
-      const details = compact ? [item.category, item.repeat].filter(Boolean) : [...new Set(schedule)];
+      const details = compact && !item.start ? [item.category, item.repeat].filter(Boolean) : [...new Set(schedule)];
       const repeat = !item.start || (item.repeat && item.repeat !== '일회성');
       return `<article class="sc-record">
         <button type="button" class="sc-open" data-edit="${item.id}">
-          <span class="sc-record-top">${flag(item)}<strong>${esc(item.title || '제목 없음')}</strong>${status(item.status)}</span>
+          <span class="sc-record-top">${symbol(item)}${flag(item)}<strong>${esc(item.title || '제목 없음')}</strong>${status(item.status)}</span>
           <span class="sc-info">${esc(details.join(' · '))}</span>
-          <span class="sc-people">${item.schools.map(schoolLabel).join('')}${owners(item)}</span>
+          <span class="sc-people">${item.schools.map(schoolLabel).join('')}${readOnly?'':owners(item)}</span>
         </button>
-        ${repeat ? `<button type="button" class="sc-copy" data-copy="${item.id}" aria-label="${esc(item.title)} 회차 추가">${icon('add')}회차 추가</button>` : ''}
+        ${!readOnly && repeat ? `<button type="button" class="sc-copy" data-copy="${item.id}" aria-label="${esc(item.title)} 회차 추가">${icon('add')}회차 추가</button>` : ''}
       </article>`;
+    }
+    function notice() {
+      const now=today(), all=data.items.filter(t=>t.start).sort(compare);
+      const events=all.filter(t=>includesDay(t,now)).sort((a,b)=>Number(high(b))-Number(high(a)) ||
+        Number(a.status==='완료')-Number(b.status==='완료') || (a.end||a.start).localeCompare(b.end||b.start));
+      const next=all.find(t=>t.start>now && t.status!=='완료');
+      const entry=t=>`<button type="button" data-edit="${t.id}">${symbol(t)}${flag(t)}<b>${esc(t.title)}</b>
+        <span>${brief(t)}</span>${t.status==='완료'?status(t.status):t.end===now?'<strong>오늘 마감</strong>':''}</button>`;
+      const box=$('.sc-notice');
+      box.hidden=false;
+      box.innerHTML=`<div class="sc-notice-title">${icon('notice')}<div>오늘의 주요 일정<small>${shortDate(now)}</small></div></div>
+        <div class="sc-news">${events.length?events.map(entry).join(''):`<span>오늘은 등록된 일정이 없습니다.</span>${next?'<b>다음 일정</b>'+entry(next):''}`}</div>`;
+    }
+    function monthGrid(dates,first,count,month,current,byDay) {
+      let previous=new Map(),html='';
+      const used=new Set();
+      for(let i=0;i<count;i+=7) {
+        const start=addDays(first,i);
+        const {lanes,segments,height}=weekLayout(dates,start,previous);
+        previous=lanes;
+        const cells=Array.from({length:7},(_,col)=>{
+          const key=addDays(start,col);
+          return `<button type="button" class="sc-day ${key.startsWith(month)?'':'sc-other'}" style="grid-column:${col+1};grid-row:1 / -1" data-day="${key}" aria-label="${key} 업무 ${byDay(key).length}건" aria-pressed="${selected===key}" ${key===current?'aria-current="date"':''}><span class="sc-num">${+key.slice(8)}</span></button>`;
+        }).join('');
+        const bars=segments.map(({item:t,lane,startCol,endCol,left,right})=>{
+          const type=kind(t),span=endCol-startCol+1;
+          used.add(type);
+          const mini=({academic:'학사',winter:'겨울',summer:'여름',overdue:'미납',fee:'수납',pay:'정산',exams:'시험',guide:'안내',facility:'시설',vacation:'특강',other:'기타'})[type];
+          const title=esc(t.title||'제목 없음'),label=esc([kinds[type][0],t.title,timing(t),t.status,high(t)?'중요':''].filter(Boolean).join(' · '));
+          return `<button type="button" class="sc-event${left?' sc-continues':''}${right?' sc-follows':''}" data-kind="${type}" data-edit="${t.id}" data-length="${span}" data-state="${esc(t.status)}" title="${label}" aria-label="${label}" style="grid-column:${startCol+1} / span ${span};grid-row:${lane+2}">
+            ${high(t)?icon('flag'):t.status==='완료'?icon('check'):icon(kinds[type][1])}${t.schools.length?schoolLogo(t.schools[0]):''}<span class="sc-event-name">${title}</span>${span===1?'<span class="sc-mini">'+mini+'</span>':''}</button>`;
+        }).join('');
+        html+=`<div class="sc-week" style="--sc-lines:${Math.max(1,height)}">${cells}${bars}</div>`;
+      }
+      const legend=Object.keys(kinds).filter(k=>used.has(k)).map(k=>`<span data-kind="${k}">${icon(kinds[k][1])}${kinds[k][0]}</span>`).join('');
+      return `<div class="sc-month-main"><section class="sc-grid" aria-label="월간 업무 달력">${weekdays.map(d=>`<span class="sc-weekday">${d}</span>`).join('')}${html}</section>
+        <div class="sc-key" aria-label="일정 유형">${legend}</div></div>`;
+    }
+    function details(t) {
+      if(!t || dialog.open) return;
+      dialog.innerHTML=`<header class="sc-head"><h2 id="sc-editor-title">${symbol(t)} ${esc(t.title)}</h2><button type="button" data-close aria-label="닫기">${icon('close')}</button></header>
+        <div class="sc-details"><strong>${esc(timing(t))}</strong>${flag(t)}${status(t.status)}
+        <p>${[kinds[kind(t)][0],t.category,t.branch,t.repeat,...t.schools].filter(Boolean).map(esc).join(' · ')}</p></div>`;
+      dialog.showModal();
+    }
+    let shareVersion=0;
+    async function shareDialog(created) {
+      const current=++shareVersion;
+      dialog.innerHTML=`<header class="sc-head"><h2 id="sc-editor-title">캘린더 링크 공유</h2><button type="button" data-close aria-label="닫기">${icon('close')}</button></header>
+        <div class="sc-details"><p>링크를 받은 사람은 로그인 없이 날짜가 있는 일정을 볼 수 있습니다. 담당자와 완료 기준은 표시하지 않습니다.</p>
+        <button type="button" data-issue class="sc-primary">${icon('share')}새 링크 만들기</button>
+        <div class="sc-created" hidden></div><h3>내가 만든 링크</h3><div class="sc-links">불러오는 중…</div>
+        <p class="sc-error" hidden role="alert"></p></div>`;
+      if (!dialog.open) dialog.showModal();
+      if (created) {
+        const url=new URL('./calendar/',location.href);
+        url.hash=created.token;
+        const el=dialog.querySelector('.sc-created');
+        el.hidden=false;
+        el.innerHTML=`<input aria-label="공유 주소" readonly value="${esc(url.href)}">
+          <div class="sc-inline"><button type="button" data-clipboard>${icon('copy')}링크 복사</button>${link(url.href,'새 창에서 보기')}</div>
+          <small>이 창을 닫기 전에 주소를 복사해 주세요. 링크를 해제하면 기존 주소로 볼 수 없습니다.</small>`;
+      }
+      try {
+        const list=await api('s-calendar/links');
+        if(current!==shareVersion || !dialog.open) return;
+        const target=dialog.querySelector('.sc-links');
+        if (!target) return;
+        target.innerHTML=list.links.map(t=>`<div data-created="${t.id===created?.id}"><span>${new Date(t.createdAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})} · ${esc(t.id.slice(0,6))} ${t.id===created?.id?'(새 링크)':''}</span><button type="button" data-revoke="${esc(t.id)}">해제</button></div>`).join('')||'<small>사용 중인 링크가 없습니다.</small>';
+      } catch (e) {
+        if(current===shareVersion && dialog.querySelector('.sc-links')) dialog.querySelector('.sc-links').textContent=e.message;
+      }
+    }
+    async function shareAction(button) {
+      if(button.hasAttribute('data-clipboard')) {
+        const field=dialog.querySelector('.sc-created input');
+        try { await navigator.clipboard.writeText(field.value);button.textContent='복사 완료'; }
+        catch {field.select();button.textContent='선택한 주소를 복사하세요';}
+        return;
+      }
+      const id=button.dataset.revoke;
+      if(id && !root.confirm('이 주소를 받은 모든 사람의 열람을 중단할까요?')) return;
+      const version=shareVersion;
+      dialog.querySelectorAll('button').forEach(el=>el.disabled=true);
+      try {
+        const result=await api(id?'s-calendar/links/'+id+'/revoke':'s-calendar/links',{},crypto.randomUUID());
+        if (version!==shareVersion || !dialog.open) return;
+        if (id) {
+          if(button.parentNode.dataset.created==='true') dialog.querySelector('.sc-created').replaceChildren();
+          button.parentNode.remove();
+          if(!dialog.querySelector('[data-revoke]')) dialog.querySelector('.sc-links').textContent='사용 중인 링크가 없습니다.';
+        } else await shareDialog(result);
+      } catch(e) {
+        const box=dialog.querySelector('.sc-error');
+        if (box && version===shareVersion) {box.hidden=false;box.textContent=e.message;}
+      } finally {
+        if (version===shareVersion) dialog.querySelectorAll('button').forEach(el=>el.disabled=false);
+      }
     }
     function monthView(items) {
       const month = selected.slice(0,7), start = month + '-01', current = today();
@@ -180,42 +346,35 @@
       const count = Math.ceil((dayOf(shift(start,1)) - dayOf(first)) / 604800000) * 7;
       const dates = items.filter(item => item.start);
       const byDay = key => dates.filter(item => includesDay(item,key)).sort((a,b) => Number(high(b))-Number(high(a)) || compare(a,b));
-      const cells = Array.from({length:count}, (_,i) => {
-        const key = addDays(first, i), tasks = byDay(key);
-        return `<button type="button" class="sc-day ${key.startsWith(month) ? '' : 'sc-other'}" data-day="${key}" aria-label="${key} 업무 ${tasks.length}건" aria-pressed="${selected === key}" ${key === current ? 'aria-current="date"' : ''}>
-          <span class="sc-num">${+key.slice(8)}</span>
-          ${tasks.slice(0,2).map(t => `<span class="sc-event ${high(t) ? 'sc-hot' : ''}" data-state="${esc(t.status)}" title="${esc(t.title)}">${t.schools.length ? schoolLogo(t.schools[0]) : ''}<span>${esc(t.title || '제목 없음')}</span></span>`).join('')}
-          ${tasks.length>2 ? `<span class="sc-more">+${tasks.length-2}건</span>` : ''}
-          ${tasks.length ? `<span class="sc-count ${tasks.some(high)?'sc-hot':''}">${tasks.length}건</span>` : ''}</button>`;
-      }).join('');
       const day = byDay(selected);
       const plans = items.filter(t => !t.start && (!t.months.length || t.months.includes(month.slice(5)+'월')));
       return `<div class="sc-month">
-        <section class="sc-grid" aria-label="월간 업무 달력">${weekdays.map(d=>`<span class="sc-weekday">${d}</span>`).join('')}${cells}</section>
+        ${monthGrid(dates,first,count,month,current,byDay)}
         <aside class="sc-agenda">
           <div class="sc-agenda-head"><h3>${shortDate(selected)} <small>${day.length}건</small></h3>
-          <button type="button" data-act="add-day" aria-label="선택일에 업무 등록">${icon('add')}등록</button></div>
+          ${readOnly?'':'<button type="button" data-act="add-day" aria-label="선택일에 업무 등록">'+icon('add')+'등록</button>'}</div>
           ${day.map(t=>row(t,true)).join('') || '<p class="sc-empty">이날 표시할 업무가 없습니다.</p>'}
-          <h3 class="sc-plan-title">연간 계획 <small>${plans.length}건</small></h3>
+          ${readOnly?'':`<h3 class="sc-plan-title">연간 계획 <small>${plans.length}건</small></h3>
           <p class="sc-help">회차를 추가하면 선택한 날에 업무가 생깁니다.</p>
-          ${plans.map(t=>row(t,true)).join('') || '<p class="sc-empty">이달에 해당하는 계획이 없습니다.</p>'}
+          ${plans.map(t=>row(t,true)).join('') || '<p class="sc-empty">이달에 해당하는 계획이 없습니다.</p>'}`}
         </aside></div>`;
     }
     function paint() {
       if (!data) return;
-      const items = filtered(), pins = items.filter(high);
+      const items = filtered(), pins = items.filter(t=>high(t) && !includesDay(t,today()));
       $('[data-act="clear"]').hidden = !$('.sc-search input').value && !Array.from(panel.querySelectorAll('[data-filter]')).some(el=>el.value);
-      const mine = $('[data-filter="owner"]').value === user.uid;
-      $('[data-act="mine"]').setAttribute('aria-pressed', String(mine));
+      notice();
+      const mine = !readOnly && $('[data-filter="owner"]').value === user.uid;
+      if (!readOnly) $('[data-act="mine"]').setAttribute('aria-pressed', String(mine));
       $('.sc-pins').hidden = !pins.length;
-      $('.sc-pins').innerHTML = pins.length ? `<strong>${icon('flag')}중요 업무 ${pins.length}건</strong><div>${pins.map(t=>`<button type="button" data-edit="${t.id}">${t.schools.length ? schoolLogo(t.schools[0]) : ''}${esc(t.title)} <small>${esc(timing(t))}</small></button>`).join('')}</div>` : '';
+      $('.sc-pins').innerHTML = pins.length ? `<strong>${icon('flag')}중요 업무 ${pins.length}건</strong><div>${pins.map(t=>`<button type="button" data-edit="${t.id}">${symbol(t)}${t.schools.length ? schoolLogo(t.schools[0]) : ''}${esc(t.title)} <small>${esc(timing(t))}</small></button>`).join('')}</div>` : '';
       panel.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
       panel.querySelectorAll('.sc-nav button').forEach(b => { b.hidden = view !== 'month'; });
       const [year, month] = selected.split('-');
       const plans = items.filter(t=>!t.start);
       $('.sc-nav h2').textContent = view === 'month' ? `${year}년 ${+month}월` :
         view === 'repeat' ? `연간 계획 ${plans.length}건` : `전체 목록 ${items.length}건`;
-      const empty = '<p class="sc-empty">조건에 맞는 업무가 없습니다. 검색 조건을 바꾸거나 업무를 등록해 주세요.</p>';
+      const empty = '<p class="sc-empty">조건에 맞는 업무가 없습니다. 검색 조건을 확인해 주세요.</p>';
       if (view === 'month') $('.sc-body').innerHTML = monthView(items);
       else if (view === 'list') $('.sc-body').innerHTML = items.map(t=>row(t)).join('') || empty;
       else {
@@ -301,7 +460,8 @@
       dialog.showModal();
     }
     function closeEditor() {
-      if (saving) return;
+      if (saving || dialog.querySelector('[data-issue]:disabled')) return;
+      shareVersion++;
       if (editor?.dirty && !root.confirm('저장하지 않은 변경 사항을 버리고 닫을까요?')) return;
       dialog.close();
       editor = null;
@@ -366,6 +526,9 @@
       const { act, view:nextView, day, edit, copy } = button.dataset;
       if (act === 'reload' || act === 'retry') return load();
       if (!data) return;
+      if (!readOnly && act==='share' && !dialog.open) return shareDialog();
+      if (readOnly && edit) return details(data.items.find(t=>t.id===edit));
+      if (readOnly && (copy || ['add','add-day','mine'].includes(act) || nextView==='repeat')) return;
       if (act === 'add' || act === 'add-day') return open();
       if (edit || copy) return open(data.items.find(t=>t.id === (edit || copy)), Boolean(copy));
       if (nextView) view = nextView;
@@ -382,6 +545,10 @@
       if (day) $(`[data-day="${day}"]`)?.focus({preventScroll:true});
     }
     shell();
+    if (readOnly) {
+      panel.querySelectorAll('[data-act=add],[data-act=mine],[data-filter=owner],[data-view=repeat]').forEach(el=>el.remove());
+      $('.sc-search input').placeholder='업무명, 학교, 유형 검색';
+    }
     panel.addEventListener('click', click, {signal});
     panel.addEventListener('change', e=>{ if (e.target.matches('[data-filter]')) paint(); }, {signal});
     $('.sc-search input').addEventListener('input', e => {
@@ -395,7 +562,8 @@
     dialog.addEventListener('click', e => {
       const b = e.target.closest('button');
       if (!b || saving) return;
-      if (b.hasAttribute('data-close')) closeEditor();
+      if (b.hasAttribute('data-close')) return closeEditor();
+      if (!readOnly && b.matches('[data-issue],[data-clipboard],[data-revoke]')) return shareAction(b);
       if (b.hasAttribute('data-school')) addSchool();
       if (b.hasAttribute('data-remove')) {
         editor.schools.splice(Number(b.dataset.remove),1);
@@ -417,7 +585,7 @@
     dialog.addEventListener('submit', submit);
     root.addEventListener('beforeunload', e=>{ if (saving || editor?.dirty) {e.preventDefault();e.returnValue='';} }, {signal});
     const refresh = () => {
-      if (active && !document.hidden && !dialog.open && Date.now()-lastRead >= 60000) load();
+      if (active && !document.hidden && (readOnly || !dialog.open) && Date.now()-lastRead >= 60000) load();
     };
     const timer = setInterval(refresh,60000);
     document.addEventListener('visibilitychange',refresh,{signal});
@@ -446,5 +614,7 @@
     if (!current) current = mount(document.querySelector('[data-desk-panel="sCalendar"]'),config);
     current.setActive(true);
   }
-  root.DeskSCalendar = { sync, reset };
+  root.DeskSCalendar = { sync, reset, view(panel,base,key) {
+    return mount(panel,{readOnly:true,base,token:()=>key,user:{uid:''}});
+  } };
 })(window);

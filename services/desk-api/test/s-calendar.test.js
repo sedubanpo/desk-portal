@@ -178,3 +178,48 @@ test('retry finishes a private assignment after a Notion patch response is lost'
   assert.equal(f.calls.filter(c=>c.method==='PATCH').length,1);
   await assert.rejects(f.save({...body,item:{...body.item,owners:['b']}},roster[1],'stale-edit'),{code:'calendar_changed'});
 });
+
+test('calendar sharing is read-only and independently revocable even for cached responses', async () => {
+  const rows = new Map();
+  const doc = id => ({
+    id, get:async()=>({exists:rows.has(id),get:k=>rows.get(id)?.[k]}),
+    create:async value=>rows.set(id,value)
+  });
+  const firestore = {
+    collection:key=>{
+      assert.equal(key,'deskSCalendarLinks');
+      return {doc,where:(field,op,val)=>({get:async()=>({docs:[...rows].filter(([,v])=>v[field]===val)
+        .map(([id,v])=>({id,get:k=>v[k]}))})})};
+    },
+    runTransaction:fn=>fn({get:ref=>ref.get(),delete:ref=>rows.delete(ref.id)})
+  };
+  const f=fixture();
+  f.pages.push({...page,id:'7'.repeat(32),properties:properties({...task,start:'',end:''},null,'draft')});
+  f.store.load=()=>assert.fail('private data read');
+  const app=createApp({config:{allowedOrigins:['https://sedubanpo.github.io']},
+    verifyIdToken:async uid=>({uid}),loadAccount:async uid=>({account:{status:'ACTIVE',role:uid},access:{apps:{deskPortal:true}}}),
+    payrollAccess:{},sCalendar:{service:f,firestore}});
+  const base='/v1/s-calendar', links=base+'/links', view=base+'/shared';
+  const api=request(app);
+  await api.post(links).expect(401);
+  await api.post(links).set('Authorization','Bearer INSTRUCTOR').expect(403);
+  await api.get(view).expect(403);
+  await api.get(view).set('Authorization','Calendar '+'Z'.repeat(43)).expect(403);
+  assert.equal(f.calls.length,0);
+  const {body:link}=await api.post(links).set('Authorization','Bearer STAFF').expect(200);
+  assert.equal(JSON.stringify([...rows]).includes(link.token),false);
+  const auth='Calendar '+link.token;
+  await api.post(base+'/save').set('Authorization',auth).expect(401);
+  await api.get(base).set('Authorization',auth).expect(401);
+  await api.post(view).set('Authorization',auth).expect(401);
+  const {body}=await api.get(view).set('Authorization',auth).expect(200).expect('cache-control','no-store');
+  assert.equal(body.items.length,1);
+  assert.equal(body.items[0].end,task.end);
+  assert.notEqual(body.items[0].id,id);
+  for (const key of ['staff','owners','criteria','version','edited','role','회차 키']) assert.ok(!JSON.stringify(body).includes(key));
+  const listed=await api.get(links).set('Authorization','Bearer STAFF').expect(200);
+  assert.deepEqual(listed.body.links,[{id:link.id,createdAt:link.createdAt}]);
+  await api.post(links+'/'+link.id+'/revoke').set('Authorization','Bearer ADMIN').expect(403);
+  await api.post(links+'/'+link.id+'/revoke').set('Authorization','Bearer STAFF').expect(200);
+  await api.get(view).set('Authorization',auth).expect(403);
+});

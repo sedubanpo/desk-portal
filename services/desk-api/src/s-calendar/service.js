@@ -51,9 +51,7 @@ export function createCalendarService({ notion, store, loadStaffDirectory }) {
       .map(({ uid, name }) => ({ uid, name }))
       .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   }
-  async function list() {
-    const [schema, staff] = await Promise.all([notion(source), roster()]);
-    const options = choices(schema);
+  async function fetchPages() {
     const pages = new Map();
     let cursor;
     do {
@@ -63,6 +61,11 @@ export function createCalendarService({ notion, store, loadStaffDirectory }) {
       }
       cursor = batch.has_more ? batch.next_cursor : null;
     } while (cursor);
+    return pages;
+  }
+  async function list() {
+    const [schema, staff, pages] = await Promise.all([notion(source), roster(), fetchPages()]);
+    const options = choices(schema);
     const privateData = await store.load([...pages.keys()]);
     return { options, staff, items: Array.from(pages, ([id, page]) => readPage(page, privateData.get(id))) };
   }
@@ -113,5 +116,9 @@ export function createCalendarService({ notion, store, loadStaffDirectory }) {
       return { page, assignment: { owners: item.owners, rev, updatedBy: actor.uid, updatedAt: Date.now() } };
     });
   }
-  return { list, save };
+  async function readSchedules() {
+    const pages = await fetchPages();
+    return Array.from(pages.values(), page => readPage(page));
+  }
+  return { list, save, readSchedules };
 }

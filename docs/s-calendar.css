@@ -77,19 +77,15 @@ body .desk-panel.sc { container-type:inline-size; min-width:0; gap:16px; border-
 .sc button.sc-day[aria-pressed=true] { box-shadow:inset 0 0 0 2px #738e3a; background:#f4f9e9; }
 .sc .sc-day.sc-other { background:#fafbf8; color:#70786c; }
 .sc .sc-num { height:25px; width:25px; display:grid; place-items:center; border-radius:50%; }
-.sc .sc-grid > :nth-child(7n+1):not(.sc-day), .sc .sc-day:nth-child(7n+1) .sc-num { color:#a63b37; }
-.sc .sc-grid > :nth-child(7n):not(.sc-day), .sc .sc-day:nth-child(7n) .sc-num { color:#385e9d; }
+.sc .sc-grid > .sc-weekday:first-child, .sc .sc-day:nth-child(7n+1) .sc-num { color:#a63b37; }
+.sc .sc-grid > .sc-weekday:nth-child(7), .sc .sc-day:nth-child(7) .sc-num { color:#385e9d; }
 .sc .sc-grid .sc-day[aria-current=date] .sc-num { background:var(--ds-primary); color:white; }
-.sc .sc-status, .sc .sc-event, .sc .sc-count {
+.sc .sc-status {
   display:inline-flex; align-items:center; gap:4px; border-radius:5px; color:#48556b; background:#edf0f6;
   padding:3px 6px; font-size:12px; font-weight:600; line-height:1.45;
 }
 .sc [data-state="진행 중"] { background:#e6efff; color:#264f93; }
 .sc [data-state="완료"] { background:#e1f4e9; color:#286445; }
-.sc .sc-hot { background:#fff0d7; color:#8a410b; }
-.sc .sc-event > span:last-child { text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
-.sc .sc-count { display:none; }
-.sc .sc-more { color:var(--sc-muted); font-size:12px; text-align:left; padding-left:4px; }
 .sc .sc-agenda { min-width:0; }
 .sc .sc-agenda-head { background:var(--ds-bg-subtle); border-radius:10px; padding:8px 12px; }
 .sc .sc-plan-title { margin-top:22px; }
@@ -149,8 +145,7 @@ body .desk-panel.sc { container-type:inline-size; min-width:0; gap:16px; border-
   .sc .sc-views button { padding-inline:7px; flex:1 1 auto; font-size:13px; }
   .sc .sc-views svg { display:none; }
   .sc .sc-day { min-height:62px; align-items:center; padding:4px 0; }
-  .sc .sc-event, .sc .sc-more { display:none; }
-  .sc .sc-count { display:inline-flex; padding:2px 5px; }
+
   .sc .sc-pins { display:block; }
   .sc .sc-pins strong { margin-bottom:5px; }
   .sc .sc-agenda .sc-record { flex-wrap:wrap; }
@@ -162,8 +157,80 @@ body .desk-panel.sc { container-type:inline-size; min-width:0; gap:16px; border-
   .sc-dialog footer a { padding-inline:3px; }
 }
 @media (prefers-reduced-motion:no-preference) {
-  .sc button:active:not(:disabled,.sc-day,.sc-open) { transform:scale(.97); }
+  .sc button:active:not(:disabled,.sc-day,.sc-open) { transform:scale(.96); }
   .sc-dialog[open] { animation:sc-show .16s cubic-bezier(.16,1,.3,1); }
   @keyframes sc-show { from { transform:translateY(9px); } }
 }
 @media (prefers-reduced-motion:reduce) { .sc :is(button,a) { transition:none; } }
+
+/* One strip across the week per event. Its row is shared only by disjoint dates. */
+.sc [data-kind] { --ink:#465669; --wash:#e9eef3; --edge:#7b879d; }
+.sc [data-kind=fee] { --ink:#11604f; --wash:#d8f4ea; --edge:#269c80; }
+.sc [data-kind=overdue] { --ink:#92391c; --wash:#ffe9db; --edge:#e47643; }
+.sc [data-kind=pay] { --ink:#61378f; --wash:#eee4ff; --edge:#9864d0; }
+.sc [data-kind=exams] { --ink:#264f99; --wash:#e0ebff; --edge:#517fd5; }
+.sc [data-kind=academic] { --ink:#983560; --wash:#ffe3ef; --edge:#ce5d8a; }
+.sc [data-kind=winter] { --ink:#085578; --wash:#d9f2fe; --edge:#2c95c9; }
+.sc [data-kind=summer] { --ink:#805000; --wash:#fff0bd; --edge:#d49a1a; }
+.sc [data-kind=vacation] { --ink:#6b5410; --wash:#f4efc1; --edge:#bda438; }
+.sc [data-kind=guide] { --ink:#384998; --wash:#e6e8ff; --edge:#666ad5; }
+.sc [data-kind=facility] { --ink:#42601c; --wash:#e4f1cb; --edge:#80a346; }
+.sc .sc-month-main { min-width:0; }
+.sc .sc-week {
+  display:grid; grid-column:1/-1; grid-template-columns:repeat(7,minmax(0,1fr)); column-gap:1px;
+  grid-template-rows:34px repeat(var(--sc-lines),minmax(30px,auto)) minmax(6px,1fr);
+  min-height:98px;
+}
+.sc .sc-day { min-height:0; font-weight:550; padding:4px 6px; }
+.sc .sc-week button.sc-event {
+  position:relative; z-index:1; min-width:0; overflow:hidden; display:flex; gap:5px; margin:2px 4px;
+  min-height:26px; font-size:12.5px; font-weight:650; letter-spacing:-.02em;
+  background:var(--wash); color:var(--ink); border:0; border-left:3px solid var(--edge);
+  padding:3px 7px; justify-content:flex-start; border-radius:5px; line-height:1.4;
+}
+.sc .sc-week .sc-event.sc-continues { margin-left:0; border-left:0; border-radius:0 5px 5px 0; }
+.sc .sc-week .sc-event.sc-follows { margin-right:0; border-top-right-radius:0; border-bottom-right-radius:0; }
+.sc .sc-event.sc-continues:before, .sc .sc-event.sc-follows:after { content:""; border:solid currentColor; border-width:0 1.5px 1.5px 0; width:5px; height:5px; transform:rotate(135deg); flex:none; }
+.sc .sc-event.sc-follows:after { transform:rotate(-45deg); margin-left:auto; }
+.sc .sc-week button.sc-event:hover:not(:disabled) { background:var(--wash); color:var(--ink); box-shadow:inset 0 0 0 1px var(--edge); }
+.sc .sc-mini { display:none; }
+.sc .sc-event-name { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.sc .sc-event[data-state="완료"] .sc-event-name { text-decoration:line-through; }
+.sc .sc-key { display:flex; flex-wrap:wrap; gap:6px 16px; margin:12px 3px 0; }
+.sc .sc-key span, .sc .sc-symbol { display:inline-flex; align-items:center; gap:4px; color:var(--ink); font-size:12px; font-weight:600; }
+.sc .sc-key svg { width:15px; height:15px; }
+.sc .sc-symbol { flex:none; justify-content:center; width:27px; height:27px; border-radius:8px; background:var(--wash); vertical-align:middle; }
+.sc .sc-notice { display:flex; align-items:stretch; background:#f1f6e9; border-radius:12px; overflow:hidden; box-shadow:inset 0 0 0 1px #dbe6ca; }
+.sc .sc-notice-title { color:white; background:#365747; display:flex; gap:12px; align-items:center; padding:13px 20px; font-weight:700; font-size:16px; flex:none; }
+.sc .sc-notice-title svg { width:25px; height:25px; color:#d9f193; transform:rotate(-10deg); }
+.sc .sc-notice-title small { display:block; color:#e1eed2; font-size:12px; }
+.sc .sc-news { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; padding:10px 16px; min-width:0; }
+.sc .sc-news > span { color:#50624e; }
+.sc .sc-news > b { font-size:12px; color:#445d2e; border-left:1px solid #cbdabb; padding-left:14px; }
+.sc .sc-news button { padding:5px 10px 5px 6px; gap:8px; flex-wrap:wrap; text-align:left; color:#223c2c; border-color:#d9e4cb; justify-content:flex-start; }
+.sc .sc-news button > span:not([class]) { font-size:12px; color:#566950; }
+.sc .sc-news strong { color:#a13919; font-size:12px; }
+.sc-dialog .sc-details { display:flex; flex-wrap:wrap; gap:12px; padding:20px; max-height:70dvh; overflow:auto; align-items:center; }
+.sc .sc-details :is(p,h3,.sc-links,.sc-created) { width:100%; }
+.sc .sc-links > div { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:6px 0; border-top:1px solid var(--sc-line); }
+.sc .sc-created { display:grid; gap:8px; min-width:0; }
+.sc .sc-created:empty { display:none; }
+.sc .sc-details .sc-links button { color:#993b2c; white-space:nowrap; }
+@container (max-width: 720px) {
+  .sc .sc-notice { flex-direction:column; }
+  .sc .sc-notice-title { padding:9px 12px; font-size:14px; }
+  .sc .sc-notice-title svg { width:19px; height:19px; }
+  .sc .sc-notice-title small { display:inline; margin-left:12px; }
+  .sc .sc-news { gap:6px; padding:9px; font-size:13px; }
+  .sc .sc-news > span { width:100%; }
+  .sc .sc-news > b { padding-left:0; border-left:0; }
+  .sc .sc-week { min-height:74px; grid-template-rows:32px repeat(var(--sc-lines),minmax(29px,auto)) minmax(4px,1fr); }
+  .sc .sc-week button.sc-event { margin-inline:1px; padding:3px; font-size:11px; gap:3px; }
+  .sc .sc-week .sc-event[data-length="1"] { justify-content:center; gap:1px; padding-inline:1px; }
+  .sc .sc-event[data-length="1"] > svg { width:13px; height:13px; }
+  .sc .sc-event[data-length="1"]:not(.sc-follows,.sc-continues) .sc-mini { display:inline; font-size:10px; white-space:nowrap; }
+  .sc .sc-event[data-length="1"] .sc-event-name, .sc .sc-event[data-length="1"] .sc-logo { display:none; }
+  .sc .sc-event[data-length="1"].sc-follows:after { margin-left:0; }
+  .sc .sc-key { gap:6px 10px; }
+  .sc .sc-day { align-items:center; }
+}

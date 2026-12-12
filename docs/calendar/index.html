@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://desk-portal-api-furtzykzmq-du.a.run.app; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>에스 캘린더 · 에스에듀 반포관</title>
+  <link rel="icon" href="../favicon.svg">
+  <link rel="stylesheet" href="../s-calendar.css?v=20261212b">
+  <style>
+    :root { --desk-font:Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif; --ds-primary:#536c27; --ds-primary-strong:#354e1a; --ds-fg:#27314a; --ds-fg-soft:#41516a; --ds-bg-subtle:#f2f6eb; }
+    * { box-sizing:border-box }
+    body { margin:0; background:#f5f7ef; -webkit-font-smoothing:antialiased }
+    main { display:flex; flex-direction:column; padding:clamp(12px,2.2vw,32px); background:white; max-width:1500px; margin:clamp(0px,2vw,28px) auto; box-shadow:0 2px 12px #3149160a; }
+    .sc h1::before { content:""; display:inline-block; width:1.25em; height:1.25em; background:url(../favicon.svg) center/contain no-repeat; margin-right:.4em; vertical-align:middle }
+    @media(max-width:700px){main{margin:0}}
+  </style>
+  <script defer src="../s-calendar.js?v=20261212b"></script>
+  <script defer src="./view.js?v=20261212b"></script>
+</head>
+<body>
+  <main class="desk-panel sc" aria-label="에스 캘린더">
+    <h1>에스 캘린더</h1>
+    <p role="status">공유 링크를 확인하고 있습니다.</p>
+    <noscript>일정을 보려면 자바스크립트를 켜 주세요.</noscript>
+  </main>
+</body>
+</html>
