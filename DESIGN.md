@@ -163,3 +163,9 @@ The **오늘 업무 배치** submenu extends the routine surface's cream, lime a
 Compact task rows pair grade, title and status with a wrapping 배치·책임·보조 identity line. Missing either role keeps a task in the pool; role labels and counts remain visible without relying on color. Dragging and selecting a task followed by a destination button are equivalent assignment paths. Preserve visible focus, selection feedback, date-scoped version checks and undo. Reuse existing typography and surface tokens; no raster imagery, decorative accent stripes or new global tokens are introduced.
 
 Board 배치 names come from the latest assignment history actor, never the template creator. When assignment history is absent, show 기록 없음. Status changes do not replace this attribution. Non-working staff are hidden only on this board; saved assignments and historical records remain intact.
+
+## 에스 캘린더 · 2026-12-12
+
+월간 달력에서 날짜와 그날의 업무를 함께 볼 수 있도록 달력과 선택일 목록을 나란히 둔다. 실시간 업무일지 대신 이 목록을 오른쪽에 둔다. 검색 결과와 연간 계획에서도 같은 업무 행을 사용한다. 중요 미완료 항목은 상단의 깃발 표시로 구분하고 상태를 글자로 함께 적는다. 학교 로고와 직원 배지는 기존 포털 자산을 사용한다.
+
+패널 너비 920px 이하에서는 목록이 달력 아래로 내려간다. 630px 이하에서는 날짜 칸에 건수를 표시하고 선택일 목록에서 업무명과 학교를 확인한다. 입력 창은 본문만 스크롤하고 저장 버튼은 계속 보인다. 가상 자료로 390px부터 1550px까지 월간 보기, 회차 추가, 완료 전환, 입력창 하단을 확인했다.

@@ -45,6 +45,10 @@ export function createFirebaseDependencies({ projectId, checkRevokedTokens, lega
   const office=createOffice({store:createDeskStore(legacyDatabase),loadStaffDirectory:()=>loadStaffDirectory(firestore,['ADMIN','STAFF','DESK'])});
   return {
     office: { ...office, watchBreaks: (date, changed, failed) => watchOfficeBreaks(firestore, date, changed, failed) },
+    sCalendar: {
+      firestore, token: notionInquiryToken,
+      loadStaffDirectory: () => loadStaffDirectory(firestore, ['ADMIN', 'STAFF', 'DESK'])
+    },
     followup: { firestore, token: notionFollowupToken, sourceId: notionFollowupSourceId, loadStaffDirectory: () => loadStaffDirectory(firestore), journalSync: createFollowupJournalSync({store:createDeskStore(legacyDatabase),loadStaffDirectory:()=>loadStaffDirectory(firestore)}) },
     inquiries: { firestore, token: notionInquiryToken, sourceId: notionInquirySourceId, historySourceId: notionInquiryHistoryId, syncKey: notionInquirySyncKey },
     training: { firestore, bucket: getStorage(app).bucket('fir-lms-prod-training-evidence') },

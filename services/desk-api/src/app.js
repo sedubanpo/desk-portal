@@ -1,4 +1,5 @@
 import {officeStream} from './desk/office-stream.js';
+import { createCalendarRouter } from './s-calendar/router.js';
 import { createFollowupRouter } from './followup/router.js';
 import { createInquiryRouter } from './inquiries/router.js';
 import express from 'express';
@@ -37,7 +38,7 @@ function canonicalJson(value) {
 const SUPPORTED_METHODS = new Set([...DESK_METHODS, ...TUITION_METHODS, ...PAYROLL_METHODS]);
 const WRITE_METHODS = new Set([...DESK_WRITE_METHODS, ...TUITION_WRITE_METHODS, ...PAYROLL_WRITE_METHODS]);
 
-export function createApp({ config, verifyIdToken, loadAccount, deskHandlers = {}, runIdempotent = async (_context, operation) => operation(), payrollAccess, training, inquiries, followup, office }) {
+export function createApp({ config, verifyIdToken, loadAccount, deskHandlers = {}, runIdempotent = async (_context, operation) => operation(), payrollAccess, training, inquiries, followup, office, sCalendar }) {
   const app = express();
   const requireStaff = createRequireStaff({ verifyIdToken, loadAccount });
   const payrollGate = payrollAccess || createPayrollAccess({
@@ -61,6 +62,7 @@ export function createApp({ config, verifyIdToken, loadAccount, deskHandlers = {
   app.use(createCorsMiddleware(config.allowedOrigins));
   if (training) app.use('/v1/training', createTrainingRouter({ verifyIdToken, loadAccount, ...training }));
   if (inquiries) app.use('/v1/inquiries', createInquiryRouter({ verifyIdToken, loadAccount, ...inquiries }));
+  if (sCalendar) app.use('/v1/s-calendar', createCalendarRouter({ requireStaff, runIdempotent, ...sCalendar }));
   if (followup) app.use('/v1/work-followup', createFollowupRouter({ verifyIdToken, loadAccount, ...followup }));
   app.use(express.json({ limit: '256kb' }));
 
