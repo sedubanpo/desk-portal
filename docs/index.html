@@ -5,6 +5,10 @@
   <base target="_top">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>데스크 포털</title>
+  <link rel="preload" as="script" href="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js">
+  <link rel="preload" as="script" href="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js">
+  <link rel="preload" as="script" href="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js">
+  <link rel="modulepreload" href="./hub-start.mjs?v=20261023-background">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="shortcut icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="apple-touch-icon" href="./favicon.svg">
@@ -43828,6 +43832,10 @@
       });
     }
 
+    function isDeskHubEntry_() {
+      return new URLSearchParams(location.search).has("hub_nonce") && (window.parent !== window || !!window.opener);
+    }
+
 window.SeduHubAdapter={
  async signIn(token,uid){const auth=await initializeDeskFirebaseAuth_();if(!auth)throw Error('Auth unavailable');
   await auth.signOut();state.cloudApiReady=false;await auth.setPersistence(firebase.auth.Auth.Persistence.SESSION);
@@ -43846,12 +43854,14 @@ window.SeduHubAdapter={
         })
         .then(function() {
           var app;
-          try { app = window.firebase.app("desk-portal-cloud"); }
-          catch (err) { app = window.firebase.initializeApp(DESK_FIREBASE_CONFIG, "desk-portal-cloud"); }
+          var hubEntry = isDeskHubEntry_();
+          var appName = hubEntry ? "desk-portal-hub" : "desk-portal-cloud";
+          try { app = window.firebase.app(appName); }
+          catch (err) { app = window.firebase.initializeApp(DESK_FIREBASE_CONFIG, appName); }
           state.firebaseApp = app;
           state.firebaseAuth = app.auth();
           state.firebaseFirestore = app.firestore();
-          state.firebaseAuth.setPersistence(window.firebase.auth.Auth.Persistence.LOCAL).catch(function() {});
+          if (!hubEntry) state.firebaseAuth.setPersistence(window.firebase.auth.Auth.Persistence.LOCAL).catch(function() {});
           state.firebaseAuth.onAuthStateChanged(function(user) {
             if (!user) {
               if (state.firebaseUser) resetDeskSupplySession_();
@@ -43866,7 +43876,9 @@ window.SeduHubAdapter={
               applyDeskIdentityUi_();
               return;
             }
-            if (state.cloudApiReady) return;
+            // The hub adapter checks the expected UID before verifying and entering.
+            // Its sign-in also fires this observer. Only restore standalone sessions here.
+            if (hubEntry || state.cloudApiReady) return;
             verifyDeskCloudUser_(user).then(function() {
               enterDeskPortal_(state.portalAccessKey);
             }).catch(function(err) {
