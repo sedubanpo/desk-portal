@@ -113,8 +113,8 @@ function paint(){if(!data||drag)return;
  root.querySelector('.mo-previous').innerHTML=(data.previousPending||[]).length?'<span>전날 마치지 않은 업무</span>'+data.previousPending.map(p=>`<button data-previous="${escape(p.key)}">${badge(p.name)} · ${escape(p.task.text)}</button>`).join(''):'';
 
  root.querySelector('.mo-date-note').textContent=data.dateKey===dateNow()?'퇴근 기록이 있거나 근무 시간이 끝나면 자리가 비워집니다. 연장 근무는 내 자리·업무에서 다시 선택해 주세요.':'이전 날짜의 기록입니다. 미완료 업무는 상세 화면에서 종료할 수 있습니다.';
- toolbar.querySelector('[data-my]').disabled=!list.some(allowed);
- if(!list.length)root.querySelector('.mo-unseated').innerHTML='<span>오늘의 근무자가 없습니다.</span><small>월별 근무표에 등록된 활성 근무자가 표시됩니다.</small>';
+ toolbar.querySelector('[data-my]').disabled=!connected||!list.some(allowed);
+ if(!list.length)root.querySelector('.mo-unseated').innerHTML='<span>이날 근무자가 없습니다.</span><small>월별 근무표에 등록된 활성 근무자가 표시됩니다.</small>';
 }
 let routineDialog,routinePanel,routineKey='',routineData=null,routineFetchedAt=0,routineLoading=false,routineEpoch=0,routineError='';
 const routineSelected=new Set(),routineStatusSelected=new Set();
@@ -302,7 +302,54 @@ function routineChange(e){
  else if(target.hasAttribute('data-routine-all')){routineSelected.clear();if(target.checked)routineView().pending.forEach(t=>routineSelected.add(t.id));routineMessage='';renderRoutines();}
  else if(target.dataset.routineRole){routineMessage='';const message=routinePanel.querySelector('.mo-routine-message');if(message)message.textContent='';if(target.dataset.routineRole==='responsible')routineResponsible=target.value;else routineAssistant=target.value;}
 }
-function setConnected(value){connected=value;root.dataset.connected=String(value);}
+let officeContent,officeStatus,officeRetry,slowTimer;
+function setConnected(value){
+ connected=value;root.dataset.connected=String(value);
+ toolbar.querySelector('[data-my]').disabled=!value||!people().some(allowed);
+}
+function showOfficeWait(dateKey,phase){
+ clearTimeout(slowTimer);
+ const [,month,day]=dateKey.split('-').map(Number);
+ const date=month+'월 '+day+'일';
+ const text={
+  loading:date+' 근무자와 자리 배치를 불러오고 있습니다.',
+  slow:date+' 근무자와 자리 배치를 불러오는 데 시간이 걸리고 있습니다.',
+  offline:'오프라인입니다. 연결되면 '+date+' 근무자와 자리 배치를 다시 불러옵니다.',
+  error:date+' 근무자와 자리 배치를 불러오지 못했습니다. 자동으로 다시 시도합니다.'
+ };
+ officeStatus.querySelector('[role=status]').textContent=text[phase];
+ officeRetry.hidden=phase==='loading';
+ officeStatus.hidden=false;
+ if(phase==='loading')slowTimer=setTimeout(()=>showOfficeWait(dateKey,'slow'),4000);
+}
+function clearOfficeWait(){
+ clearTimeout(slowTimer);
+ officeStatus.hidden=true;
+ officeContent.querySelector('.mo-scene').removeAttribute('aria-busy');
+ officeContent.classList.remove('is-loading');
+ officeContent.style.removeProperty('min-height');
+}
+function resetOfficeDay(){
+ // Measure before discarding the previous date, including during rapid navigation.
+ const height=dataContextKey&&officeContent.querySelector('.mo-room')?officeContent.getBoundingClientRect().height:0;
+ if(height)officeContent.style.minHeight=Math.ceil(height)+'px';
+ officeContent.querySelector('.mo-scene').setAttribute('aria-busy','true');
+ officeContent.classList.add('is-loading');
+ if(drag){
+  const old=drag;drag=null;old.ghost?.remove();
+  if(root.hasPointerCapture(old.pointer))root.releasePointerCapture(old.pointer);
+ }
+ if(dialog.open&&!saving)dialog.close();
+ for(const node of root.querySelectorAll('.mo-scene,.mo-unseated,.mo-roster,.mo-previous,.mo-date-note,.mo-notice'))node.replaceChildren();
+}
+function retryOffice(){
+ const c=bridge.context();
+ if(!c.active||!c.identity||data)return;
+ if(!navigator.onLine){showOfficeWait(c.dateKey,'offline');return;}
+ stop();errorDelay=1000;
+ showOfficeWait(c.dateKey,'loading');
+ connect();
+}
 function stop(){generation++;controller?.abort();controller=null;clearTimeout(retry);setConnected(false);}
 async function connect(){
  const c=bridge.context();if(!c.active||!c.identity||!navigator.onLine)return;
@@ -315,11 +362,22 @@ async function connect(){
   let receivedSnapshot=false,buffer='';const reader=response.body.getReader(),decoder=new TextDecoder();
   while(true){const {value,done}=await reader.read();if(done)break;clearTimeout(watchdog);watchdog=setTimeout(()=>abort.abort(),15000);buffer+=decoder.decode(value,{stream:true});let index;
    while((index=buffer.indexOf('\n\n'))>=0){const event=buffer.slice(0,index);buffer=buffer.slice(index+2);if(event.includes('event: unavailable'))throw Error('조회 실패');const line=event.split('\n').find(l=>l.startsWith('data: '));if(!line)continue;
-    const next=JSON.parse(line.slice(6));if(!next.success)throw Error(next.message);if(tokenGeneration!==generation)return;
+    if(tokenGeneration!==generation)return;
+    const next=JSON.parse(line.slice(6));
+    if(!next.success||next.dateKey!==c.dateKey)throw Error('배치 날짜 확인 실패');
+    const current=bridge.context();
+    if(!current.active||current.dateKey!==c.dateKey||current.identity?.uid!==c.identity.uid){sync();return;}
     receivedSnapshot=true;
     // Reconnects may repeat the same snapshot with a new server clock. Keep focused controls attached.
     if(!Array.isArray(next.breakSlots))next.breakSlots=data?.dateKey===next.dateKey ? data.breakSlots||[] : [];
-    const changed=data?.updatedAt!==next.updatedAt;const signature=JSON.stringify({...next,serverTime:undefined,breakSlots:undefined});const needsPaint=signature!==renderSignature;renderSignature=signature;data=next;serverOffset=Date.parse(next.serverTime)-Date.now();setConnected(true);errorDelay=1000;if(needsPaint)paint();else updateSeatBreaks();if(changed)bridge.refreshJournal(next.dateKey);
+    const changed=data?.updatedAt!==next.updatedAt;
+    const signature=JSON.stringify({...next,serverTime:undefined,breakSlots:undefined});
+    const needsPaint=signature!==renderSignature;
+    renderSignature=signature;data=next;serverOffset=Date.parse(next.serverTime)-Date.now();
+    setConnected(true);errorDelay=1000;
+    if(needsPaint)paint();else updateSeatBreaks();
+    if(!officeStatus.hidden)clearOfficeWait();
+    if(changed)bridge.refreshJournal(next.dateKey);
    }
   }
   if(tokenGeneration===generation){
@@ -327,7 +385,12 @@ async function connect(){
    // Normal server rotation must also renew in covered windows, where timers are throttled.
    connect();
   }
- }catch(e){if(tokenGeneration!==generation)return;setConnected(false);retry=setTimeout(connect,errorDelay);errorDelay=Math.min(errorDelay*2,15000);}
+ }catch(e){
+  if(tokenGeneration!==generation)return;
+  abort.abort();setConnected(false);
+  if(!data)showOfficeWait(c.dateKey,navigator.onLine?'error':'offline');
+  retry=setTimeout(connect,errorDelay);errorDelay=Math.min(errorDelay*2,15000);
+ }
  finally{clearTimeout(watchdog);}
 }
 function sync(){
@@ -339,9 +402,11 @@ function sync(){
  stop();contextKey=key;
  if(identityKey!==dataContextKey){
   dataContextKey=identityKey;data=null;renderSignature='';
-  if(dialog.open&&!saving)dialog.close();
-  root.querySelectorAll('.mo-scene > *').forEach(node=>node.remove());root.querySelector('.mo-unseated').innerHTML='';root.querySelector('.mo-roster').innerHTML='';root.querySelector('.mo-previous').innerHTML='';
+  errorDelay=1000;
+  resetOfficeDay();
  }
+ if(!identityKey){clearOfficeWait();return;}
+ if(!data)showOfficeWait(c.dateKey,key?'loading':'offline');
  if(key)connect();
 }
 
@@ -462,13 +527,21 @@ function installDrag(){
   if(other&&!current.person.seat){root.querySelector('.mo-notice').textContent='빈자리를 선택해 주세요.';paint();return;}
   if(other&&!allowed(other)){root.querySelector('.mo-notice').textContent='다른 근무자와의 자리 교환은 관리 권한이 필요합니다.';paint();return;}
   saving=true;
-  try{if(!connected)throw Error('연결을 확인한 뒤 다시 시도해 주세요.');await api({dateKey:current.date,workerKey:current.person.key,version:current.person.version||0,seat,...(current.person.seat?{action:'move',targetKey:other?.key||'',targetVersion:other?.version||0}:{action:'seat'}),operationId:crypto.randomUUID()});root.querySelector('.mo-notice').textContent=other?'두 근무자의 자리를 바꿨습니다.':'자리를 옮겼습니다.';}
-  catch(err){root.querySelector('.mo-notice').textContent=err.message;}finally{saving=false;paint();}
+  try{if(!connected)throw Error('연결을 확인한 뒤 다시 시도해 주세요.');await api({dateKey:current.date,workerKey:current.person.key,version:current.person.version||0,seat,...(current.person.seat?{action:'move',targetKey:other?.key||'',targetVersion:other?.version||0}:{action:'seat'}),operationId:crypto.randomUUID()});if(current.context===dataContextKey)root.querySelector('.mo-notice').textContent=other?'두 근무자의 자리를 바꿨습니다.':'자리를 옮겼습니다.';}
+  catch(err){if(current.context===dataContextKey)root.querySelector('.mo-notice').textContent=err.message;}finally{saving=false;paint();}
  }
  root.addEventListener('pointerup',e=>finish(e));root.addEventListener('pointercancel',e=>finish(e,true));root.addEventListener('lostpointercapture',e=>finish(e,true));
 }
 function listPerson(key){return people().find(p=>p.key===key);}
 function init(b){bridge=b;root=document.getElementById('deskMiniOffice');if(!root)return;root.className='mini-office';root.innerHTML=`<div class="mo-head-tools"><button type="button" data-my><i data-lucide="armchair" aria-hidden="true"></i>내 자리·업무</button><button type="button" data-routine-dashboard aria-haspopup="dialog" aria-controls="moRoutineDashboard"><i data-lucide="chart-no-axes-column" aria-hidden="true"></i>오늘 루틴 현황</button><button type="button" data-routine-open><i data-lucide="list-checks" aria-hidden="true"></i>루틴 업무 분배</button><button type="button" data-collapse aria-expanded="true"><i data-lucide="chevrons-up" aria-hidden="true"></i><span>접기</span></button></div><div class="mo-journal-overview"><section class="mo-board" aria-labelledby="deskOfficeNoticesTitle"></section></div><div class="mo-content"><section class="mo-roster" aria-label="근무자 자리 배치"></section><nav class="mo-room-tabs" aria-label="사무실 선택">${[['main','본관'],['annex-2','2관'],['annex-3','3관']].map(([id,label])=>`<button data-room-tab="${id}" aria-pressed="${id===currentRoom}">${label}</button>`).join('')}</nav><div class="mo-scene"></div><div class="mo-unseated"></div><div class="mo-previous"></div><p class="mo-date-note"></p></div><p class="mo-notice" role="status"></p>`;
+ officeContent=root.querySelector('.mo-content');
+ officeStatus=document.createElement('div');
+ officeStatus.className='mo-day-loading';
+ officeStatus.hidden=true;
+ officeStatus.innerHTML='<span role="status" aria-live="polite" aria-atomic="true"></span><button type="button" hidden>자리 배치 다시 시도</button>';
+ officeRetry=officeStatus.querySelector('button');
+ officeRetry.addEventListener('click',retryOffice);
+ officeContent.prepend(officeStatus);
  routineDialog=document.createElement('dialog');
  routineDialog.id='moRoutineDashboard';
  routineDialog.className='mo-routine-window';
@@ -481,7 +554,7 @@ function init(b){bridge=b;root=document.getElementById('deskMiniOffice');if(!roo
   routineEpoch++;routineLoading=false;routineFetchedAt=0;
   routinePanel.replaceChildren();
  });
- toolbar=root.querySelector('.mo-head-tools');const nav=document.querySelector('.desk-journal-date-nav');if(nav)nav.before(toolbar);window.lucide?.createIcons();
+ toolbar=root.querySelector('.mo-head-tools');const nav=document.querySelector('.desk-journal-date-nav');if(nav)nav.before(toolbar);setConnected(false);window.lucide?.createIcons();
  const picker=document.querySelector('.journal-worker-picker');if(picker){root.querySelector('.mo-journal-overview').append(picker);const old=document.querySelector('.journal-context-grid');if(old)old.style.display='none';}
  routineStatusDialog=document.createElement('dialog');routineStatusDialog.className='mo-dialog mo-routine-state-dialog';document.body.append(routineStatusDialog);
  dialog=document.createElement('dialog');dialog.className='mo-dialog';dialog.setAttribute('aria-label','자리와 진행 업무');document.body.append(dialog);

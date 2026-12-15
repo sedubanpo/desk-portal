@@ -337,3 +337,27 @@ body.desk-daily-journal-mode .journal-context-grid:empty{display:none;}
   .mo-journal-overview .mo-board-detail { grid-template-columns:minmax(0,1fr); }
   .mo-journal-overview .mo-signatures { border-left:0; border-top:1px solid #d9e3c733; padding:12px 0 0; }
 }
+
+/* Keep the day panel in place while the selected date's first snapshot arrives. */
+.mini-office .mo-content {display:flow-root}
+.mini-office .mo-content.is-loading > :not(.mo-day-loading) {display:none}
+.mo-day-loading {
+ display:flex;flex-wrap:wrap;align-items:center;align-content:flex-start;justify-content:center;gap:14px;
+ box-sizing:border-box;min-height:inherit;margin:0;padding:clamp(44px,8vh,80px) 16px 24px;
+ background:#f7f9f1;border:1px solid #dbe4ce;border-radius:14px;
+}
+.mo-content.is-loading {min-height:300px}
+.mo-day-loading [role="status"] {display:flex;align-items:center;gap:12px;line-height:1.6;word-break:keep-all;color:#40583f;font-weight:650;font-size:14px}
+.mo-day-loading [role="status"]::before {
+ content:"";flex:none;width:16px;height:16px;border:2px solid #d3dfc0;border-top-color:#526f2c;
+ border-radius:50%;animation:mo-day-spin .9s linear infinite;
+}
+@keyframes mo-day-spin {to {transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce) {.mo-day-loading [role="status"]::before {animation:none}}
+.mo-head-tools [data-my]:disabled {opacity:.55;cursor:wait}
+.mini-office .mo-day-loading button,.journal-worker-picker .journal-day-retry {
+ min-height:38px;padding:8px 14px;border:1px solid #bdcdaa;border-radius:8px;background:white;color:#40582c;
+ font-size:13px;font-weight:700;cursor:pointer;
+}
+.journal-worker-picker .journal-day-wait {grid-column:1/-1;color:#465b3e;font-size:13px;line-height:1.6}
+.journal-worker-picker .journal-day-retry {grid-column:1/-1;justify-self:start}

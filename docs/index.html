@@ -17737,7 +17737,7 @@
 <link rel="stylesheet" href="./tuition-guide-calendar.css?v=20261205-calendar-staff2">
 <link rel="stylesheet" href="./tuition-redesign.css?v=20261208-recent-tabs">
 <link rel="stylesheet" href="./tuition-groups.css?v=20261110-difficulty">
-<link rel="stylesheet" href="./mini-office.css?v=20261202-journal-tools">
+<link rel="stylesheet" href="./mini-office.css?v=20261215-journal-date">
 <link rel="stylesheet" href="./student-rewards.css?v=20261013">
 <link rel="stylesheet" href="./subscriptions.css?v=20261202-billing-links">
 <link rel="stylesheet" href="./training.css?v=20260926-five">
@@ -32820,6 +32820,8 @@
     }
 
     function renderDeskDailyJournal_() {
+      // Change the office stream in the same turn as the date, even for cached days.
+      window.DeskMiniOffice?.sync();
       if (shouldDeferPortalDataLoad_()) return;
       syncDeskMemoComposerState_();
       window.DeskMemoDrafts?.refreshListSoon();
@@ -32833,8 +32835,18 @@
       state.desk.daily.dateKey = dateKey;
       ensureDeskAttendanceMonthLoaded_(dateKey.slice(0, 7));
       renderDeskAttendanceToday_();
-      if (deskJournalDateInputEl) deskJournalDateInputEl.value = dateKey;
+      if (deskJournalDateInputEl) {
+        // A fresh selection should not inherit an earlier background feed error.
+        if (deskJournalDateInputEl.dataset.viewDate !== dateKey) {
+          deskJournalDateInputEl.dataset.viewDate = dateKey;
+          delete state.desk.daily.loadErrors[dateKey];
+        }
+        deskJournalDateInputEl.value = dateKey;
+      }
       ensureDeskDailyScheduleMonthLoaded_(dateKey);
+      var awaitingDay = !state.desk.daily.loadedDates[dateKey] || !!state.desk.daily.loadErrors[dateKey];
+      if (deskJournalTaskEditorCardEl) deskJournalTaskEditorCardEl.inert = awaitingDay;
+      if (deskJournalLayoutEl) deskJournalLayoutEl.inert = awaitingDay;
       if (state.desk.daily.loadErrors[dateKey]) {
         renderDeskDailyJournalErrorState_(state.desk.daily.loadErrors[dateKey]);
         renderDeskLiveFeed_();
@@ -33007,8 +33019,44 @@
       });
     }
 
+    function showDeskJournalWait_(failed) {
+      var tabs = deskJournalWorkerTabsEl;
+      if (!tabs) return;
+      var key = state.desk.daily.dateKey;
+      var existing = tabs.querySelector(".journal-day-wait");
+      if (existing && existing.dataset.date === key && existing.dataset.failed === String(failed)) return;
+      var parts = key.split("-");
+      var label = Number(parts[1]) + "월 " + Number(parts[2]) + "일 업무일지";
+      var message = document.createElement("div");
+      message.className = "journal-day-wait";
+      message.setAttribute("role", "status");
+      message.dataset.date = key;
+      message.dataset.failed = String(failed);
+      message.textContent = label + (failed ? "를 불러오지 못했습니다." : "를 불러오고 있습니다.");
+      var retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "journal-day-retry";
+      retry.textContent = "업무일지 다시 시도";
+      retry.hidden = !failed;
+      retry.onclick = function() {
+        if (state.desk.daily.dateKey !== key || !retry.isConnected) return;
+        delete state.desk.daily.loadingDates[key];
+        delete state.desk.daily.loadErrors[key];
+        state.desk.daily.loadedDates[key] = false;
+        tabs.replaceChildren();
+        renderDeskDailyJournal_();
+      };
+      tabs.replaceChildren(message, retry);
+      if (!failed) setTimeout(function() {
+        if (!message.isConnected || state.desk.daily.dateKey !== key) return;
+        message.textContent = label + "를 불러오는 데 시간이 걸리고 있습니다.";
+        retry.hidden = false;
+      }, 4000);
+    }
+
     function renderDeskDailyJournalLoadingState_() {
-      if (deskJournalWorkerTabsEl) deskJournalWorkerTabsEl.innerHTML = '<div class="desk-empty" style="width:100%;">일일 업무일지 탭을 불러오는 중입니다...</div>';
+      showDeskJournalWait_(false);
+      if (deskJournalTaskSummaryEl) deskJournalTaskSummaryEl.textContent = "확인 중";
       if (deskJournalSharedSummaryCountEl) deskJournalSharedSummaryCountEl.textContent = "확인 중";
       if (deskJournalSharedSummaryListEl) deskJournalSharedSummaryListEl.innerHTML = '<div class="desk-shared-summary-empty">공동 업무를 불러오는 중입니다.</div>';
       if (deskJournalTaskBoardEl) deskJournalTaskBoardEl.innerHTML = '<div class="desk-empty">업무 배정 목록을 불러오는 중입니다.</div>';
@@ -33026,7 +33074,7 @@
 
     function renderDeskDailyJournalErrorState_(message) {
       var detail = escapeHtml(String(message || "서버 연결을 확인하지 못했습니다."));
-      if (deskJournalWorkerTabsEl) deskJournalWorkerTabsEl.innerHTML = '<div class="desk-empty" style="width:100%;">업무일지를 불러오지 못했습니다. 위의 새로고침 버튼으로 다시 시도해 주세요.</div>';
+      showDeskJournalWait_(true);
       if (deskJournalSharedSummaryCountEl) deskJournalSharedSummaryCountEl.textContent = "연결 오류";
       if (deskJournalSharedSummaryListEl) deskJournalSharedSummaryListEl.innerHTML = '<div class="desk-shared-summary-empty">공동 업무를 불러오지 못했습니다. 새로고침 후 다시 확인해 주세요.</div>';
       if (deskJournalTaskBoardEl) deskJournalTaskBoardEl.innerHTML = '<div class="desk-empty">업무 배정 목록을 불러오지 못했습니다.<br><span class="desk-muted">' + detail + '</span></div>';
@@ -33055,6 +33103,8 @@
       if (state.desk.daily.loadingDates[key]) return state.desk.daily.loadingDates[key];
       var request = fetchDeskDailyJournalDataRemote_(key)
         .then(function(res) {
+          // A retry or account reset invalidates the previous request for this date.
+          if (state.desk.daily.loadingDates[key] !== request) return;
           mergeDeskDailyJournalData_(key, res.tasks || [], res.memos || []);
           mergeDeskDailyPendingMemosForDate_(key);
           refreshDeskDailyJournalSnapshotForDate_(key);
@@ -33062,38 +33112,31 @@
           delete state.desk.daily.loadErrors[key];
           deskDailyJournalLastSuccessfulPollAt_ = Date.now();
           flushDeskDailyPendingMemoWrites_();
+          if (key !== state.desk.daily.dateKey && key !== DESK_ROUTINE_TEMPLATE_KEY) {
+            if (isDeskLiveFeedDateKey_(key)) renderDeskLiveFeed_();
+            return;
+          }
           startDeskDailyJournalRealtime_(key);
           setDeskDailySyncStatus_(state.desk.daily.realtimeEnabled ? "idle" : "stopped");
           if (state.desk.activeTab === "dailyJournal" && state.desk.daily.dateKey === key) {
             renderDeskDailyJournal_();
-          } else if (isDeskLiveFeedDateKey_(key)) {
-            renderDeskLiveFeed_();
-            if (
-              state.desk.activeTab === "dailyJournal" &&
-              state.desk.daily.dateKey &&
-              state.desk.daily.dateKey !== key &&
-              key < state.desk.daily.dateKey &&
-              state.desk.daily.loadedDates[state.desk.daily.dateKey]
-            ) {
-              renderDeskDailyJournal_();
-            }
           }
         });
       request = request
         .catch(function(err) {
+          if (state.desk.daily.loadingDates[key] !== request) return;
           var message = err && err.message ? err.message : String(err);
           state.desk.daily.loadErrors[key] = message;
-          setDeskDailySyncStatus_("error");
           console.warn("desk daily journal load error", message);
-          if (state.desk.activeTab === "dailyJournal") {
-            if (deskJournalTaskBoardEl) deskJournalTaskBoardEl.innerHTML = '<div class="desk-empty">일일 업무일지 데이터를 불러오지 못했습니다. 잠시 후 새로고침해 주세요.</div>';
-            if (deskJournalMemoListEl) deskJournalMemoListEl.innerHTML = '<div class="desk-empty">근무 이슈 데이터를 불러오지 못했습니다.</div>';
+          if (state.desk.daily.dateKey === key) {
+            setDeskDailySyncStatus_("error");
+            if (state.desk.activeTab === "dailyJournal") renderDeskDailyJournal_();
+          } else if (isDeskLiveFeedDateKey_(key)) {
+            renderDeskLiveFeed_();
           }
-          if (state.desk.daily.dateKey === key) renderDeskDailyJournal_();
-          else renderDeskLiveFeed_();
         })
         .finally(function() {
-          delete state.desk.daily.loadingDates[key];
+          if (state.desk.daily.loadingDates[key] === request) delete state.desk.daily.loadingDates[key];
         });
       state.desk.daily.loadingDates[key] = request;
       return request;
@@ -33576,6 +33619,7 @@
         });
       }, Promise.resolve()).then(function() {
         deskDailyJournalLastSuccessfulPollAt_ = Date.now();
+        if (state.desk.daily.dateKey !== dateKey) return;
         refreshDeskDailyCarryoverTasksFromLoadedDates_(pollDateKeys);
         var afterSignature = buildDeskDailyJournalSignature_(pollDateKeys);
         var shouldRender = beforeSignature !== afterSignature;
@@ -33646,6 +33690,7 @@
         });
       }, Promise.resolve())
         .then(function() {
+          if (state.desk.daily.dateKey !== viewKeyAtStart) return;
           if (state.desk.activeTab === "dailyJournal" && state.desk.daily.taskLedgerLoaded && !(deskJournalTaskBoardEl && deskJournalTaskBoardEl.contains(document.activeElement))) loadDeskTaskLedger_(true);
           var afterSignature = buildDeskDailyJournalSignature_(dateKeys);
           deskDailyJournalPollErrorDelayMs_ = 0;
@@ -33655,7 +33700,7 @@
             showDeskTaskAssignAlerts_(dateKey, alertWorker, newAssignedTasks, false);
           }
           setDeskDailySyncStatus_("idle");
-          if (beforeSignature !== afterSignature && state.activeModule === "expense" && state.desk.activeTab === "dailyJournal" && state.desk.daily.dateKey === viewKeyAtStart) {
+          if (beforeSignature !== afterSignature && state.activeModule === "expense" && state.desk.activeTab === "dailyJournal") {
             renderDeskDailyJournal_();
           } else {
             renderDeskDailySyncStatus_();
@@ -33663,6 +33708,7 @@
           }
         })
         .catch(function(err) {
+          if (state.desk.daily.dateKey !== viewKeyAtStart) return;
           console.warn("desk daily journal server polling failed", err && err.message ? err.message : err);
           deskDailyJournalPollErrorDelayMs_ = Math.min(
             DESK_DAILY_POLL_ERROR_BACKOFF_MS * 4,
@@ -46998,7 +47044,7 @@ window.SeduHubAdapter={
 <script src="./desk-breaks.js?v=20261208-edit"></script>
 <link rel="stylesheet" href="./s-calendar.css?v=20261212b">
 <script src="./s-calendar.js?v=20261212b"></script>
-<script src="./mini-office.js?v=20261202-journal-tools"></script>
+<script src="./mini-office.js?v=20261215-journal-date"></script>
 <script>
 DeskBreaks.init({
  context: function() { return { date: state.desk.daily.dateKey || getDeskDateKey_(new Date()), uid: state.cloudIdentity && state.cloudIdentity.uid, active: state.activeModule === "expense" && state.desk.activeTab === "dailyJournal" }; },
