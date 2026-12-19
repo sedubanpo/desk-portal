@@ -195,3 +195,12 @@ test('presence is independent of seat, tasks, completed journal and task history
  assert.deepEqual((await f.office.history({dateKey:date,workerKey:key})).events.map(e=>e.action),['start']);
  assert.equal(f.records['desk_portal/daily_journal/'+date].memos,undefined);
 });
+
+test('office seats keep the former second building and give the fourth floor a new key', async () => {
+  const f = fixture();
+  assert.equal((await f.mutate({action:'seat',seat:'annex-3'})).success,false);
+  assert.equal((await f.mutate({action:'seat',seat:'annex-2'})).success,true);
+  assert.equal((await f.mutate({action:'seat',seat:'annex-4f',version:1})).success,true);
+  const state = await f.office.snapshot('2026-10-16');
+  assert.equal(state.workers[state.people[0].key].seat,'annex-4f');
+});

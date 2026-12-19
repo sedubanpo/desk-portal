@@ -78,14 +78,17 @@ test('supply management presents a branch-coded inventory database with favorite
   const source = await readFile(frontendPath, 'utf8');
 
   assert.match(source, /class="desk-supply-table desk-supply-matrix-table"/);
-  assert.match(source, /class="desk-supply-branch-head branch-main" scope="col">본관<\/th>[\s\S]*?class="desk-supply-branch-head branch-annex2" scope="col">2관<\/th>[\s\S]*?class="desk-supply-branch-head branch-annex3" scope="col">3관<\/th>/);
+  assert.match(source, /data-branch="본관" scope="col">.*1관<\/th>[\s\S]*?data-branch="2관\(4층\)" scope="col">.*2관\(4층\)<\/th>[\s\S]*?data-branch="2관" scope="col">.*3관\(2동\)<\/th>/);
+  assert.doesNotMatch(source, /<select id="deskSupplyInventoryBranch"|data-campus="3관"/);
+  assert.match(source, /id="deskPurchaseCustomForm"[\s\S]*?id="deskPurchaseSearch"/);
   assert.doesNotMatch(source, /desk-supply-branch-register/);
   assert.doesNotMatch(source, /<th scope="col">전체 상태<\/th>/);
   assert.doesNotMatch(source, /desk-supply-branch-(?:register-item|head|cell) main/);
   assert.match(source, /--supply-main-bg:[\s\S]*--supply-annex2-bg:[\s\S]*--supply-annex3-bg:/);
   assert.match(source, /data-desk-consumable-stock="본관"/);
   assert.match(source, /data-desk-consumable-stock="2관"/);
-  assert.match(source, /data-desk-consumable-stock="3관"/);
+  assert.match(source, /data-desk-consumable-stock="2관\(4층\)"/);
+  assert.doesNotMatch(source, /data-desk-consumable-stock="3관"/);
   assert.match(source, /function renderDeskSupplyBranchStockCell_/);
   assert.match(source, /class="desk-supply-item-status"/);
   assert.match(source, /class="desk-supply-stock-gauge/);

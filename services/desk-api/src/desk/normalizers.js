@@ -149,7 +149,9 @@ export function isSharedTask(task) {
   return String(task?.category || '').trim().startsWith('__shared__::') || workerKey(task?.worker) === workerKey('공동업무');
 }
 
-export const SUPPLY_BRANCHES = ['본관', '2관', '3관'];
+// Stable storage keys. '2관' is now labelled 3관(2동), '3관' is retired.
+export const SUPPLY_BRANCHES = ['본관', '2관(4층)', '2관'];
+const STOCK_KEYS = [...SUPPLY_BRANCHES, '3관'];
 
 const DEFAULT_CONSUMABLES = [
   {
@@ -208,7 +210,7 @@ export function supplyConsumable(item = {}, fallbackId = '') {
     tags: normalizeSupplyTags(source.tags),
     favorite: source.favorite === true,
     changeHistory: normalizeSupplyChangeHistory(source.changeHistory),
-    branchStocks: Object.fromEntries(SUPPLY_BRANCHES.map(branch => [branch, stocks[branch] || supplyStock()]))
+    branchStocks: Object.fromEntries(STOCK_KEYS.map(branch => [branch, stocks[branch] || supplyStock()]))
   };
 }
 
@@ -270,7 +272,7 @@ export function suppliesData(stored) {
 
 export function supplySelections(input, consumables) {
   const source = input && typeof input === 'object' ? input : {};
-  return Object.fromEntries(consumables.flatMap(item => SUPPLY_BRANCHES.map(branch => {
+  return Object.fromEntries(consumables.flatMap(item => STOCK_KEYS.map(branch => {
     const stock = supplyStock(item?.branchStocks?.[branch]);
     const key = supplyStockKey(item.id, branch);
     const current = source[key] && typeof source[key] === 'object'
@@ -278,7 +280,7 @@ export function supplySelections(input, consumables) {
       : (source[item.id] && typeof source[item.id] === 'object' ? source[item.id] : {});
     const recommended = Math.max(1, stock.maxQty - stock.qty);
     return [key, {
-      selected: stock.maxQty > 0 && (typeof current.selected === 'boolean' ? current.selected : stock.qty <= stock.safetyQty),
+      selected: branch !== '3관' && stock.maxQty > 0 && (typeof current.selected === 'boolean' ? current.selected : stock.qty <= stock.safetyQty),
       requestQty: Math.max(1, supplyNumber(current.requestQty, recommended))
     }];
   })));
@@ -331,7 +333,7 @@ function normalizeSupplyConsumables(items) {
     group.tags = normalizeSupplyTags([...group.tags, ...item.tags]);
     group.favorite = group.favorite || item.favorite;
     group.changeHistory = normalizeSupplyChangeHistory([...group.changeHistory, ...item.changeHistory]);
-    SUPPLY_BRANCHES.forEach(branch => {
+    STOCK_KEYS.forEach(branch => {
       if (!explicitStocks[branch]) return;
       group.branchStocks[branch] = group.branchStocks[branch]
         ? mergeSupplyStocks(group.branchStocks[branch], explicitStocks[branch])
@@ -348,7 +350,7 @@ function sourceSupplyStocks(item) {
     ? source.branchStocks
     : (source.stocks && typeof source.stocks === 'object' ? source.stocks : null);
   if (branchStocks && Object.keys(branchStocks).length) {
-    return Object.fromEntries(SUPPLY_BRANCHES
+    return Object.fromEntries(STOCK_KEYS
       .filter(branch => branchStocks[branch] && typeof branchStocks[branch] === 'object')
       .map(branch => [branch, supplyStock(branchStocks[branch])]));
   }
@@ -374,7 +376,7 @@ function supplyConsumableIdentity(item) {
 
 function normalizeSupplyBranch(value) {
   const branch = String(value || '').trim();
-  return SUPPLY_BRANCHES.includes(branch) ? branch : SUPPLY_BRANCHES[0];
+  return STOCK_KEYS.includes(branch) ? branch : SUPPLY_BRANCHES[0];
 }
 
 function supplyNumber(value, fallback) {

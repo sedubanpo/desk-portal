@@ -62,12 +62,15 @@
       const fields={date:date(col('월')),item:col('구매물품'),amount:amount(col('카드 사용액')),branch:col('관')||col('사용 관'),
         approval:col('승인번호'),card:col('카드'),payer:col('지출 담당자'),receipt:att.url,
         memo:[col('비고'),att.note].filter(Boolean).join(' · ')};
+      // Old exports use the original storage names.
+      if(fields.branch==='1관') fields.branch='본관';
+      if(fields.branch==='3관(2동)') fields.branch='2관';
       let reason='';
       if(line.length!==head.length) reason='열 개수 불일치';
       else if(!fields.date) reason='거래 날짜 확인 필요';
       else if(!fields.item || fields.item.length>160) reason='구매물품 누락 또는 160자 초과';
       else if(fields.amount===null) reason='금액이 비어 있거나 양의 정수 원화가 아님';
-      else if(!['','공통','본관','2관','3관'].includes(fields.branch)) reason='지원하지 않는 관';
+      else if(!['','공통','본관','2관','3관','2관(4층)'].includes(fields.branch)) reason='지원하지 않는 관';
       else if([fields.approval,fields.card,fields.payer].some(s=>s.length>80) || fields.memo.length>500) reason='입력 길이 초과';
       else if(/(?:\d[ -]?){13,19}/.test(fields.card)) reason='전체 카드번호 포함';
       if(!reason) {

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { ApiError } from '../http.js';
 import { SUPPLY_BRANCHES } from './normalizers.js';
 
-const branches = new Set(['', '공통', ...SUPPLY_BRANCHES]);
+const branches = new Set(['', '공통', ...SUPPLY_BRANCHES, '3관']);
 
 const bad = message => new ApiError(400, 'invalid_card_usage', message);
 const validMonth = value => typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);

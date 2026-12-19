@@ -1189,12 +1189,13 @@ test('legacy and partial stock records keep unregistered branches out of purchas
     { rows: [{ stocks: { '2관': low, '3관': disabled } }], stocks: [inactive, low, disabled] },
     { rows: [{ branch: '본관', ...other }, { branch: '2관', ...low }], stocks: [other, low, inactive] },
     { rows: [{ branchStocks: { '본관': {}, '3관': { qty: 7 } } }], stocks: [inactive, inactive, { qty: 7, maxQty: 7, safetyQty: 0 }] },
+    { rows: [{ branchStocks: { '2관': other, '2관(4층)': low, '3관': low } }], stocks: [inactive, other, low, low] },
     { rows: [{}], stocks: [inactive, inactive, inactive] }
   ];
   for (const { rows, stocks } of cases) {
     const raw = rows.map((row, index) => ({ id: 'item' + index, itemName: '종이', ...row }));
-    const branches = ['본관', '2관', '3관'];
-    const expected = Object.fromEntries(branches.map((branch, index) => [branch, stocks[index]]));
+    const branches = ['본관', '2관', '3관', '2관(4층)'];
+    const expected = Object.fromEntries(branches.map((branch, index) => [branch, stocks[index] || inactive]));
     const client = context.normalizeDeskConsumables_(raw);
     const server = suppliesData({ consumables: raw });
     assert.equal(client.length, 1);
@@ -1207,9 +1208,9 @@ test('legacy and partial stock records keep unregistered branches out of purchas
     assert.deepEqual(suppliesData(server).consumables[0].branchStocks, expected);
     state.desk.supplies.consumables = client;
     assert.deepEqual(Array.from(context.getDeskPurchaseCandidateItems_(), entry => entry.branch).sort(),
-      branches.filter(branch => expected[branch].maxQty > 0).sort());
+      branches.filter(branch => branch !== '3관' && expected[branch].maxQty > 0).sort());
     for (const branch of branches) {
-      assert.equal(server.purchaseSelections['item0:' + branch].selected, expected[branch].maxQty > 0 && expected[branch].qty <= expected[branch].safetyQty);
+      assert.equal(server.purchaseSelections['item0:' + branch].selected, branch !== '3관' && expected[branch].maxQty > 0 && expected[branch].qty <= expected[branch].safetyQty);
     }
   }
 });
@@ -1221,7 +1222,7 @@ test('disabled supply branches stay out of replenishment filters and purchase en
   const disabled = item('disabled', [0, 0, 0]);
   const active = item('active', [0, 5, 0]);
   const state = { desk: { supplies: { consumables: [disabled, active], stockFilter: 'attention' } } };
-  const context = vm.createContext({ state, getDeskSupplyBranches_: () => branches,
+  const context = vm.createContext({ state, deskSupplyBranchLabel_: key => key, getDeskSupplyBranches_: () => branches,
     getDeskSupplyStock_: (entry, branch) => entry.branchStocks[branch],
     deskSupplyStockKey_: (id, branch) => id + ':' + branch,
     normalizeDeskSearchValue_: value => String(value || ''), formatDeskTagList_: () => '' });

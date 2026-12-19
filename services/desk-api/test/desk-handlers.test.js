@@ -830,3 +830,35 @@ test('journal writes compare the original at commit, preserve a concurrent chang
   assert.equal(gone.journalConflict,true);
   assert.equal(gone.currentMemo,null);
 });
+
+test('new fourth floor starts empty, survives legacy writes and never reuses the retired stock', async () => {
+  const stock = qty => ({qty, maxQty:80, safetyQty:3});
+  const store = memoryStore({ desk_portal:{ supplies:{ consumables:[
+    {id:'cups', itemName:'일반종이컵', productName:'180ml', unit:'줄', branchStocks:{
+      '본관':stock(44), '2관':stock(3), '3관':stock(21)
+    }}
+  ]}}});
+  const api = createDeskHandlers({store});
+  const initial = (await api.getDeskSuppliesData()).data;
+  assert.deepEqual(initial.consumables[0].branchStocks['2관(4층)'], {qty:0,maxQty:0,safetyQty:0});
+  assert.equal(initial.purchaseSelections['cups:3관'].selected, false);
+  const next = structuredClone(initial);
+  delete next.consumables[0].branchStocks['3관'];
+  next.consumables[0].branchStocks['2관(4층)'] = stock(7);
+  next.purchaseCustomRequests = [{id:'new',itemName:'컵',branch:'2관(4층)',requestUnit:'줄',stockId:'cups',requestQty:4}];
+  const saved = await api.saveDeskSuppliesSnapshot({expectedData:initial, data:next});
+  assert.equal(saved.success, true);
+  const update = await api.adjustDeskSupplyConsumable({id:'cups',branch:'2관(4층)',delta:1});
+  assert.equal(update.data.consumables[0].changeHistory[0].branch, '2관(4층)');
+  assert.equal((await api.adjustDeskSupplyConsumable({id:'cups',branch:'3관',delta:1})).success,false);
+  const legacy = structuredClone(update.data);
+  delete legacy.consumables[0].branchStocks['2관(4층)'];
+  legacy.consumables[0].branchStocks['3관'] = stock(999);
+  legacy.purchaseCustomRequests = [{id:'new', itemName:'컵', requestQty:4}];
+  await api.saveDeskSuppliesSnapshot({expectedData:update.data,data:legacy});
+  const actual = (await api.getDeskSuppliesData()).data;
+  assert.deepEqual(actual.purchaseCustomRequests, next.purchaseCustomRequests);
+  assert.deepEqual(actual.consumables[0].branchStocks, {
+    '본관':stock(44),'2관':stock(3),'3관':stock(21),'2관(4층)':stock(8)
+  });
+});

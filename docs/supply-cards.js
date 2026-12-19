@@ -21,7 +21,7 @@
 
   function draw() {
     const query = find('search').value.trim().toLocaleLowerCase('ko');
-    const visible = rows.filter(row => [row.item, row.branch, row.memo, row.card, row.payer, row.approval]
+    const visible = rows.filter(row => [row.item, deskSupplyBranchLabel_(row.branch), row.memo, row.card, row.payer, row.approval]
       .some(value => String(value || '').toLocaleLowerCase('ko').includes(query)));
     find('summary').textContent = '월 합계 ' + money.format(rows.reduce((sum,row)=>sum+row.amount,0)) + '원 · ' + rows.length + '건' +
       (query ? ' / 검색 결과 ' + visible.length + '건 · ' + money.format(visible.reduce((sum,row)=>sum+row.amount,0)) + '원' : '');
@@ -30,7 +30,7 @@
     for (const row of visible) {
       const tr = body.insertRow();
       tr.insertCell().textContent = row.date;
-      tr.insertCell().textContent = row.branch || '—';
+      tr.insertCell().textContent = deskSupplyBranchLabel_(row.branch) || '—';
       const desc = tr.insertCell();
       const name = document.createElement('strong'); name.textContent = row.item; desc.append(name);
       if (row.memo) { const memo = document.createElement('small'); memo.textContent = row.memo; desc.append(memo); }
@@ -141,7 +141,7 @@
         <form class="sc-editor" data-sc="form" hidden><h4 data-sc="caption"></h4><fieldset data-sc="fieldset">
         <div class="sc-form-grid"><label class="sc-field">구매물품<input name="item" maxlength="160" required></label>
         <label class="sc-field">사용일<input name="date" type="date" required></label>
-        <label class="sc-field">사용 관(선택)<select name="branch"><option value="">미지정</option><option>본관</option><option>2관</option><option>3관</option><option>공통</option></select></label>
+        <label class="sc-field">사용 관(선택)<select name="branch"><option value="">미지정</option><option value="본관">1관</option><option>2관(4층)</option><option value="2관">3관(2동)</option><option value="3관" hidden disabled>구 3관(폐관)</option><option>공통</option></select></label>
         <label class="sc-field">카드 사용액(원)<input name="amount" type="number" min="1" max="9999999999" step="1" required></label>
         <label class="sc-field">카드(선택)<input name="card" maxlength="80" placeholder="카드명 또는 끝 네 자리"></label>
         <label class="sc-field">지출 담당자(선택)<input name="payer" maxlength="80"></label>

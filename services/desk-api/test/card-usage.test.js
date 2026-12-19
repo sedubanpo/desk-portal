@@ -70,3 +70,10 @@ test('Notion replay across staff skips previously imported and subsequently edit
   await assert.rejects(()=>api.importDeskCardUsage({rows:[row,{...second,amount:0}]},actor),e=>e.status===400);
   assert.equal((await api.getDeskCardUsage({month:'2027-01'})).rows[0].item,'수정 후');
 });
+
+test('card usage distinguishes the new fourth floor from the old second building', async () => {
+  const {api}=fixture();
+  for (const branch of ['2관', '2관(4층)']) await api.saveDeskCardUsage({...entry(),branch}, actor);
+  const {rows} = await api.getDeskCardUsage({month:'2026-12'});
+  assert.deepEqual(rows.map(row=>row.branch).sort(),['2관','2관(4층)']);
+});

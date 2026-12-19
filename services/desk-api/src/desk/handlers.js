@@ -519,6 +519,7 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
         if (existing) {
           item = supplyConsumable({
             ...item,
+            branchStocks: preserveBranchStocks(item, existing, payload.item),
             favorite: typeof payload.item?.favorite === 'boolean' ? item.favorite : existing.favorite,
             changeHistory: Array.isArray(payload.item?.changeHistory) ? item.changeHistory : existing.changeHistory
           }, item.id);
@@ -573,6 +574,25 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       }
       const expectedData = suppliesData(payload.expectedData);
       const data = suppliesData(payload.data);
+      const baseline = new Map(expectedData.consumables.map(item => [item.id, item]));
+      const incoming = new Map((Array.isArray(payload.data.consumables) ? payload.data.consumables : []).map(item => [item?.id, item]));
+      for (const item of data.consumables) {
+        const existing = baseline.get(item.id);
+        if (!existing) continue;
+        const raw = incoming.get(item.id);
+        item.branchStocks = preserveBranchStocks(item, existing, raw);
+        const key = item.id + ':2관(4층)';
+        if (!raw?.branchStocks?.['2관(4층)']) data.purchaseSelections[key] = expectedData.purchaseSelections[key];
+      }
+      // Older tabs strip fields unknown to their form when saving unrelated edits.
+      const previousRequests = new Map(expectedData.purchaseCustomRequests.map(row => [row?.id, row]));
+      for (const row of data.purchaseCustomRequests) {
+        const previous = previousRequests.get(row?.id);
+        if (!previous || !row || typeof row !== 'object') continue;
+        for (const field of ['branch', 'requestUnit', 'stockId']) {
+          if (row[field] === undefined && previous[field] !== undefined) row[field] = previous[field];
+        }
+      }
       let conflict = false;
       const stored = await store.transaction(PATHS.supplies, current => {
         conflict = false;
@@ -772,6 +792,14 @@ function portalConfigConflict(message) {
 
 function recruitingStorageId(value) {
   return rtdbKey(value);
+}
+
+// Normalization fills absent keys with zeros. Restore archived stock and
+// protect the new floor from a snapshot sent by a previously opened portal.
+function preserveBranchStocks(item, existing, raw) {
+  const stocks = { ...item.branchStocks, '3관': existing.branchStocks['3관'] };
+  if (!raw?.branchStocks?.['2관(4층)']) stocks['2관(4층)'] = existing.branchStocks['2관(4층)'];
+  return stocks;
 }
 
 async function mutateSupplies(store, mutation) {
