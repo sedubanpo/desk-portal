@@ -1,0 +1,84 @@
+body #moduleTuition .tr-search-row .tuition-topbar-actions { max-width:100%; }
+body #moduleTuition #openBusinessReceipts { white-space:nowrap; background:#eef5df; color:#39531e; border-color:#c6d7a4; }
+body #moduleTuition #openBusinessReceipts:hover { background:#e0edbe; }
+#businessReceipts {
+  --br-line:#dce4d9;
+  --br-text:#203449;
+  --br-green:#445e24;
+  width:min(1100px,96vw);
+  max-width:none;
+  max-height:92dvh;
+  padding:0;
+  border:0;
+  border-radius:16px;
+  color:var(--br-text);
+  background:white;
+  box-shadow:0 16px 64px #10231238;
+  font-size:14px;
+  font-variant-numeric:tabular-nums;
+  overscroll-behavior:contain;
+}
+#businessReceipts::backdrop { background:rgb(22 39 34 / 48%); }
+#businessReceipts header, #businessReceipts .br-tools, #businessReceipts [role=group], #businessReceipts [data-totals] {
+  display:flex; align-items:center; flex-wrap:wrap; gap:8px;
+}
+#businessReceipts header {
+  position:sticky; top:0; z-index:5; padding:16px 24px;
+  background:white; border-bottom:1px solid var(--br-line);
+}
+#businessReceipts h2 { margin:0 auto 0 0; font-size:21px; }
+#businessReceipts h3 { margin:0; font-size:16px; }
+#businessReceipts .br-content { padding:20px 24px 24px; }
+#businessReceipts p { margin:5px 0 12px; color:#52647a; font-size:13px; text-wrap:pretty; }
+#businessReceipts p:empty { display:none; }
+#businessReceipts [data-note] { font-size:12px; margin-top:8px; }
+#businessReceipts button, #businessReceipts input, #businessReceipts select {
+  border:1px solid #ced9ca; padding:7px 12px; min-height:36px; border-radius:7px;
+  background:white; color:inherit; font:inherit; font-size:13px; box-shadow:none;
+}
+#businessReceipts button { cursor:pointer; font-weight:600; white-space:nowrap; transition:none; }
+#businessReceipts button:hover { background:#edf4dc; }
+#businessReceipts button:disabled { cursor:wait; opacity:.55; }
+#businessReceipts :focus-visible { outline:3px solid #5384b2; outline-offset:1px; }
+#businessReceipts .br-scroll { overflow:auto; border:1px solid var(--br-line); border-radius:9px; max-height:clamp(190px,32vh,405px); }
+#businessReceipts .br-months { max-height:218px; }
+#businessReceipts table {
+  width:100%; min-width:0; white-space:nowrap; font-size:13px; border-collapse:separate; border-spacing:0;
+}
+#businessReceipts th, #businessReceipts td {
+  padding:10px 12px; border:0; border-bottom:1px solid #e8eee6; text-align:left; background:white; color:inherit;
+}
+#businessReceipts tr:last-child td, #businessReceipts tbody tr:last-child th { border-bottom:0; }
+#businessReceipts thead th { position:sticky; top:0; z-index:2; background:#f3f6f0; color:#4c5a4d; font-weight:650; }
+#businessReceipts .br-months th:first-child { position:sticky; left:0; z-index:1; text-align:center; }
+#businessReceipts .br-months thead th:first-child { z-index:3; }
+#businessReceipts .br-months :is(td,th):not(:first-child), #businessReceipts .br-transactions :is(td,th):nth-last-child(-n+2) { text-align:right; }
+#businessReceipts .br-months td { padding:3px; }
+#businessReceipts .br-months td button {
+  display:block; width:100%; text-align:right; background:transparent; border:0; padding:6px 9px; font-weight:500;
+}
+#businessReceipts .br-months td:nth-child(2) button { font-weight:750; }
+#businessReceipts .br-months tr > :nth-child(3) { color:#246550; }
+#businessReceipts .br-months tr > :nth-child(4) { color:#355ca0; }
+#businessReceipts .br-current > :is(th,td) { background:#f2f7e9; }
+#businessReceipts .br-months td button:hover { background:#e1ebcf; }
+#businessReceipts button[aria-pressed=true], #businessReceipts .br-months td button[aria-pressed=true] {
+  background:var(--br-green); border-color:var(--br-green); color:white; font-weight:700;
+}
+#businessReceipts .br-tools { margin:22px 0 12px; gap:12px; }
+#businessReceipts input { width:235px; margin-left:auto; }
+#businessReceipts [role=group] button { min-width:66px; }
+#businessReceipts [data-totals] { gap:8px 20px; margin:14px 0; color:#4b5b6c; font-size:13px; }
+#businessReceipts [data-totals] b { margin-right:auto; color:var(--br-text); }
+#businessReceipts [data-totals] strong { color:var(--br-green); font-size:17px; }
+#businessReceipts .br-transactions tbody tr:hover td { background:#f7f9f4; }
+#businessReceipts .br-transactions td.br-refund { color:#a63d34; }
+#businessReceipts .br-transactions td[colspan] { padding:26px; text-align:center; color:#52647a; }
+@media(max-width:680px) {
+  #businessReceipts header, #businessReceipts .br-content { padding:12px; }
+  #businessReceipts h2 { font-size:16px; }
+  #businessReceipts button { padding:6px 8px; }
+  #businessReceipts .br-months th:first-child { padding:8px 6px; }
+  #businessReceipts [role=group] button { min-width:0; flex:0 0 auto; }
+  #businessReceipts [data-totals] :is(b,strong), #businessReceipts input { width:100%; }
+}

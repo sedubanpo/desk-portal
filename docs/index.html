@@ -18149,6 +18149,7 @@
               </select>
             </div>
 	            <div class="tuition-topbar-actions">
+                <button class="tuition-export-btn" id="openBusinessReceipts" type="button" aria-haspopup="dialog" aria-controls="businessReceipts"><i data-lucide="building-2" aria-hidden="true"></i><span>사업자별 수납</span></button>
                 <button class="tuition-export-btn" id="tuitionExportBtn" type="button" title="선택한 월의 수납 원장과 학생별 대조표를 엑셀로 내려받기"><i data-lucide="file-spreadsheet" aria-hidden="true"></i><span>월별 수납 엑셀</span></button>
                 <button class="tuition-export-btn" id="tuitionPaymentLinkBtn" type="button"><img class="tr-payment-logo" src="./assets/payment-teacher.png" alt=""><span>결제링크 업로드</span></button>
                 <button class="refresh-btn" id="tuitionRefreshBtn" type="button" title="수강료 데이터 새로고침" aria-label="수강료 데이터 새로고침"><i data-lucide="database" aria-hidden="true"></i><span>수강료 데이터 새로고침</span></button>
@@ -18329,7 +18330,7 @@
                 </div>
               </div>
               <div id="tuitionDailyRouteWrap"></div>
-              <div class="tuition-daily-foot">기준: `납부` 일자 · 사업자 미입력 시 `반포`로 집계 · 결제링크/카드/계좌/서울페이/현장결제/현금/기타 분류</div>
+              <div class="tuition-daily-foot">기준: `납부` 일자 · 사업자 미확인 거래는 미분류로 집계 · 결제링크/카드/계좌/서울페이/현장결제/현금/기타 분류</div>
             </article>
           </section>
 
@@ -20325,7 +20326,7 @@
           </div>
         </div>
         <div id="tuitionBriefRouteWrap"></div>
-        <div class="tuition-daily-foot" id="tuitionBriefFoot">기준: `납부` 일자 · 사업자 미입력 시 `반포`로 집계 · 결제링크/카드/계좌/서울페이/현장결제/현금/기타 분류</div>
+        <div class="tuition-daily-foot" id="tuitionBriefFoot">기준: `납부` 일자 · 사업자 미확인 거래는 미분류로 집계 · 결제링크/카드/계좌/서울페이/현장결제/현금/기타 분류</div>
       </article>
       <div style="margin-top:10px;">
         <label style="display:block; font-size:12px; font-weight:900; color:#1f2937; margin-bottom:6px;">자동 보고 텍스트</label>
@@ -20441,6 +20442,38 @@
       </section>
     </div>
   </div>
+
+  <dialog id="businessReceipts" aria-labelledby="brTitle">
+    <header>
+      <h2 id="brTitle">사업자별 수납</h2>
+      <button type="button" data-refresh>새로고침</button>
+      <button type="button" data-close autofocus>닫기</button>
+    </header>
+    <div class="br-content">
+      <p role="status" data-status></p>
+      <div data-report hidden>
+        <h3>월별 순수납액</h3>
+        <p>실제 결제일 기준으로 수납액에서 환불액을 뺀 금액입니다. 금액을 누르면 해당 거래를 볼 수 있습니다.</p>
+        <div class="br-scroll br-months">
+          <table aria-label="사업자별 월별 순수납액"></table>
+        </div>
+        <p data-note></p>
+        <div class="br-tools">
+          <h3>수납 내역</h3>
+          <select aria-label="결제 월"></select>
+          <input type="search" aria-label="거래 검색" placeholder="학생명 또는 승인번호 검색">
+        </div>
+        <div role="group" aria-label="수납 사업자" data-branches></div>
+        <div data-totals role="status"></div>
+        <div class="br-scroll br-transactions">
+          <table aria-label="선택한 사업자의 수납 내역">
+            <thead><tr><th scope="col">결제일</th><th scope="col">사업자</th><th scope="col">학생</th><th scope="col">귀속 월</th><th scope="col">결제 구분</th><th scope="col">승인번호</th><th scope="col">수납액</th><th scope="col">환불액</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </dialog>
 
   <div class="modal-overlay" id="tuitionMonthlyModal" style="display:none;">
     <div class="tuition-wide-modal" role="dialog" aria-modal="true" aria-labelledby="tuitionMonthlyTitle">
@@ -41964,7 +41997,7 @@
         if (amount < 0) totalReceived += (0 - amount);
         else totalRefund += amount;
 
-        var business = String(row.business || "").trim() || "반포";
+        var business = TuitionBusinessReport.branch(row.business);
         var route = normalizeTuitionRoute_(row.paymentType, row.issueMemo);
         if (!businessMap[business]) businessMap[business] = {};
         if (!businessMap[business][route]) businessMap[business][route] = 0;
@@ -42073,7 +42106,7 @@
         var paidKey = getTuitionBriefDateKeyForRow_(row, "paid") || "-";
         var inputKey = getTuitionBriefDateKeyForRow_(row, "input") || "-";
         var route = normalizeTuitionRoute_(row.paymentType, row.issueMemo);
-        var memo = [row.business || "반포", route, row.cardCompany || "", row.approvalNo || ""].filter(Boolean).join(" · ");
+        var memo = [TuitionBusinessReport.branch(row.business), route, row.cardCompany || "", row.approvalNo || ""].filter(Boolean).join(" · ");
         return '<div class="tuition-brief-detail-row">' +
           '<strong>' + tuitionIdentity_(row.studentName || "학생명 없음") + '</strong>' +
           '<span>' + escapeHtml(formatWon(displayAmount)) + '</span>' +
@@ -42175,7 +42208,7 @@
         tuitionBriefFootEl.textContent = "기준: " + (filters.basis === "input" ? "입력일자" : "납입일") + " · " +
           (filters.startDate && filters.endDate ? (formatTuitionDateLabel_(filters.startDate) + (filters.startDate === filters.endDate ? "" : (" ~ " + formatTuitionDateLabel_(filters.endDate)))) : "날짜 미선택") +
           " · 포함 월 " + (state.tuition.briefingMonths || []).map(formatTuitionMonthLabel_).join(", ") +
-          " · 선택 요일 " + filters.weekdays.length + "개 · 사업자 미입력 시 `반포`로 집계";
+          " · 선택 요일 " + filters.weekdays.length + "개 · 사업자 미확인 거래는 미분류로 집계";
       }
       tuitionBriefRouteWrapEl.innerHTML = buildTuitionDailyBusinessesHtml_(daily);
       tuitionBriefTextEl.value = buildTuitionBriefMessage_(daily);
@@ -42437,7 +42470,7 @@
         var paidTime = extractTuitionTimeText_(row.paidAt) || extractTuitionTimeText_(row.inputAt) || "-";
         return '<div class="tuition-cal-detail-item">' +
           '<div class="tuition-cal-detail-main">' +
-            '<div><div class="tuition-cal-detail-name">' + tuitionIdentity_(row.studentName) + '</div><div class="tuition-cal-detail-campus">' + escapeHtml((row.business || "반포") + " 캠퍼스") + "</div></div>" +
+            '<div><div class="tuition-cal-detail-name">' + tuitionIdentity_(row.studentName) + '</div><div class="tuition-cal-detail-campus">' + escapeHtml(TuitionBusinessReport.branch(row.business)) + "</div></div>" +
             '<div class="tuition-cal-detail-amount">' + tuitionMoneyHtml_(-amount) + "</div>" +
           "</div>" +
           '<div class="tuition-cal-detail-sub">' +
@@ -47060,6 +47093,8 @@ window.SeduHubAdapter={
 <script src="./tuition-guide-calendar.js?v=20261205-calendar-staff2"></script>
 <script src="./tuition-status-editor.js?v=20261205-signed-status"></script>
 <script src="./tuition-recent.js?v=20261219-business2"></script>
+<link rel="stylesheet" href="./tuition-business-report.css?v=20261219-1">
+<script src="./tuition-business-report.js?v=20261219-1"></script>
 <script src="./tuition-redesign.js?v=20261208-recent-tabs"></script>
 <link rel="stylesheet" href="./tuition-sales.css?v=20261104-3">
 <script src="./tuition-sales.js?v=20261104-3"></script>
