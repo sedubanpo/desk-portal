@@ -6,15 +6,13 @@
   dialog.setAttribute('aria-labelledby', 'paymentLinkTitle');
   dialog.innerHTML = '<header><div><h2 id="paymentLinkTitle">결제링크 업로드</h2><p>결제내역을 대조하고 새 수납만 입력합니다.</p></div><button type="button" data-close aria-label="팝업 닫기">✕</button></header>' +
     '<nav aria-label="결제링크 메뉴"><button type="button" data-tab="upload" aria-pressed="true">엑셀 업로드</button><button type="button" data-tab="history" aria-pressed="false">입력·수정·삭제 이력</button></nav>' +
-    '<section data-pane="upload"><div class="payment-link-business"><label>결제받은 사업자 관 <select data-business required aria-describedby="paymentLinkBusinessHelp"><option value="">관 선택</option></select></label><small id="paymentLinkBusinessHelp">결제링크를 발급한 사업자 계정을 선택하세요. 이 파일의 결제와 환불 전체에 적용됩니다.</small></div><label class="payment-link-file"><span class="payment-link-upload-icon" aria-hidden="true">⇧</span><strong>결제링크 파일 업로드</strong><span>파일을 끌어 놓거나 아래에서 선택하세요.</span><small>.xlsx · 최대 5MB</small><input type="file" accept=".xlsx" aria-label="결제내역 엑셀 파일"></label><p class="payment-link-help">파일과 사업자 관을 선택하면 중복 검사가 시작됩니다. 학생·귀속 월을 수정한 행은 다시 검사하세요. 취소 건은 원결제와 환불을 각각 확인하세요.</p><div class="payment-link-summary" data-counts aria-live="polite"></div><div class="payment-link-result-filter"><label>대조 결과 <select data-result-filter><option value="all">전체</option><option value="unchecked">검사 전</option><option value="review">확인 필요</option><option value="ready">입력 가능</option><option value="duplicate">중복 제외</option><option value="saved">입력 완료</option><option value="excluded">선택 제외</option></select></label><span data-file-name></span></div><div class="payment-link-table" data-preview></div><footer><button type="button" data-reset>초기화</button><button type="button" data-clear-selection disabled>전체 선택해제</button><button type="button" data-stop hidden>현재 작업 후 중지</button><button type="button" data-check disabled>중복 검사</button><button type="button" data-save disabled>새 수납 입력</button></footer></section>' +
+    '<section data-pane="upload"><div class="payment-link-business"><strong id="paymentLinkBusinessLabel">결제받은 사업자</strong><input type="hidden" data-business><div class="tuition-business-buttons" role="group" aria-labelledby="paymentLinkBusinessLabel" aria-describedby="paymentLinkBusinessHelp"></div><small id="paymentLinkBusinessHelp">결제링크를 발급한 사업자 계정을 선택하세요. 이 파일의 결제와 환불 전체에 적용됩니다.</small></div><label class="payment-link-file"><span class="payment-link-upload-icon" aria-hidden="true">⇧</span><strong>결제링크 파일 업로드</strong><span>파일을 끌어 놓거나 아래에서 선택하세요.</span><small>.xlsx · 최대 5MB</small><input type="file" accept=".xlsx" aria-label="결제내역 엑셀 파일"></label><p class="payment-link-help">파일과 사업자를 선택하면 중복 검사가 시작됩니다. 학생·귀속 월을 수정한 행은 다시 검사하세요. 취소 건은 원결제와 환불을 각각 확인하세요.</p><div class="payment-link-summary" data-counts aria-live="polite"></div><div class="payment-link-result-filter"><label>대조 결과 <select data-result-filter><option value="all">전체</option><option value="unchecked">검사 전</option><option value="review">확인 필요</option><option value="ready">입력 가능</option><option value="duplicate">중복 제외</option><option value="saved">입력 완료</option><option value="excluded">선택 제외</option></select></label><span data-file-name></span></div><div class="payment-link-table" data-preview></div><footer><button type="button" data-reset>초기화</button><button type="button" data-clear-selection disabled>전체 선택해제</button><button type="button" data-stop hidden>현재 작업 후 중지</button><button type="button" data-check disabled>중복 검사</button><button type="button" data-save disabled>새 수납 입력</button></footer></section>' +
     '<section data-pane="history" hidden><div class="payment-link-history-controls"><label>귀속 월 <select data-month></select></label><label>변경 유형 <select data-action><option value="">전체</option><option value="created">입력</option><option value="updated">수정</option><option value="deleted">삭제</option></select></label><button type="button" data-reload>이력 새로고침</button></div><div data-history></div></section><p class="payment-link-message" role="status" aria-live="polite"></p>';
   document.body.appendChild(dialog);
   var rows = [], roster = [], busy = false, events = [], fileName = '', monthAtOpen = '', stopRequested = false, filter = 'all', processing = false;
   var $ = function(s) { return dialog.querySelector(s); };
   var business = $('[data-business]'), writeStarted = false;
-  Array.from(document.getElementById('tuitionPaymentBusiness').options).forEach(function(option) {
-    if (option.value) business.add(new Option(option.value + '관', option.value));
-  });
+  var setBusiness = bindTuitionBusiness_(business);
   var esc = function(v) { return window.escapeHtml(v); };
   var won = function(v) { return Number(v).toLocaleString('ko-KR') + '원'; };
   function message(text) { $('.payment-link-message').textContent = text; }
@@ -27,7 +25,7 @@
     if (!value) {
       dialog.querySelectorAll('[data-include],[data-pick]').forEach(function(el){el.disabled=rows[Number(el.dataset.include || el.dataset.pick)].result==='saved';});
       dialog.querySelectorAll('[data-row]').forEach(function(el) { var r = rows[Number(el.dataset.row)]; el.disabled = r.result === 'saved'; });
-      business.disabled = writeStarted;
+      business.nextElementSibling.querySelectorAll('button').forEach(function(button) { button.disabled = writeStarted; });
       $('[data-clear-selection]').disabled = !rows.some(function(r) { return !r.excluded && r.result !== 'saved'; });
       $('[data-check]').disabled = !business.value || !rows.some(function(r) { return eligible(r) && r.result !== 'saved'; });
       $('[data-save]').disabled = !business.value || !rows.some(function(r) { return eligible(r) && r.result === 'ready'; });
@@ -39,8 +37,8 @@
   function render() {
     var counts = rows.reduce(function(a,r) { var c=category(r); a[c]=(a[c]||0)+1; return a; },{});
     $('[data-counts]').innerHTML = rows.length ? [['전체',rows.length],['선택 제외',counts.excluded||0],['검사 전',counts.unchecked||0],['확인 필요',counts.review||0],['입력 가능',counts.ready||0],['중복 제외',counts.duplicate||0],['입력 완료',counts.saved||0]].map(function(c){return '<span>'+c[0]+' <strong>'+c[1]+'건</strong></span>';}).join('') : '';
-    $('[data-file-name]').textContent = [fileName, business.value && '사업자 ' + business.value + '관'].filter(Boolean).join(' · ');
-    $('[data-save]').textContent = (business.value ? business.value + '관 ' : '') + '새 수납 입력' + (counts.ready ? ' (' + counts.ready + '건)' : '');
+    $('[data-file-name]').textContent = [fileName, business.value && '사업자 ' + tuitionCampusLabel_(business.value)].filter(Boolean).join(' · ');
+    $('[data-save]').textContent = (business.value ? tuitionCampusLabel_(business.value) + ' ' : '') + '새 수납 입력' + (counts.ready ? ' (' + counts.ready + '건)' : '');
 
     $('[data-preview]').innerHTML = rows.length ? '<table><thead><tr><th>포함</th><th>원본 이름 / 품목</th><th>학생</th><th>귀속 월</th><th>결제일 / 승인번호</th><th>금액</th><th>대조 결과</th></tr></thead><tbody>' + rows.map(function(r,i) {
       if (filter !== 'all' && category(r) !== filter) return '';
@@ -88,7 +86,7 @@
     var list = events.filter(function(e) { return !action || e.action === action; });
     $('[data-history]').innerHTML = list.length ? list.map(function(e) {
       var p = e.payment || {}, before = e.previousPayment;
-      return '<article class="payment-link-event"><span class="payment-link-actor-icon" aria-hidden="true">' + esc((e.actorName || '?').slice(0,1)) + '</span><div><strong>' + esc(e.actorName) + '</strong> <span class="payment-link-action">' + ({created:'입력',updated:'수정',deleted:'삭제'}[e.action]) + '</span><time>' + esc(new Date(e.changedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})) + '</time><p>' + StudentGenderIcons.render(p.studentName) + ' <b>' + (Number(p.amount)>0?'환불 ':'결제 ') + window.tuitionMoneyHtml_(p.amount) + '</b> · ' + esc(p.paidAt) + ' · 사업자 ' + esc(p.business ? p.business + '관' : '미기록') + ' · 승인 ' + esc(p.approvalNo || '-') + '</p>' + (before && e.action === 'updated' ? '<small>변경 전: ' + window.tuitionMoneyHtml_(before.amount) + ' · ' + esc(before.paidAt) + ' · 승인 ' + esc(before.approvalNo || '-') + '</small>' : '') + '<small>' + esc(e.reason || '') + (p.importFile ? ' · ' + esc(p.importFile) : '') + '</small></div></article>';
+      return '<article class="payment-link-event"><span class="payment-link-actor-icon" aria-hidden="true">' + esc((e.actorName || '?').slice(0,1)) + '</span><div><strong>' + esc(e.actorName) + '</strong> <span class="payment-link-action">' + ({created:'입력',updated:'수정',deleted:'삭제'}[e.action]) + '</span><time>' + esc(new Date(e.changedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})) + '</time><p>' + StudentGenderIcons.render(p.studentName) + ' <b>' + (Number(p.amount)>0?'환불 ':'결제 ') + window.tuitionMoneyHtml_(p.amount) + '</b> · ' + esc(p.paidAt) + ' · 사업자 ' + esc(p.business ? tuitionCampusLabel_(p.business) : '미기록') + ' · 승인 ' + esc(p.approvalNo || '-') + '</p>' + (before && e.action === 'updated' ? '<small>변경 전: ' + window.tuitionMoneyHtml_(before.amount) + ' · ' + esc(before.paidAt) + ' · 승인 ' + esc(before.approvalNo || '-') + '</small>' : '') + '<small>' + esc(e.reason || '') + (p.importFile ? ' · ' + esc(p.importFile) : '') + '</small></div></article>';
     }).join('') : '<p class="payment-link-empty">이 월에 해당하는 변경 이력이 없습니다.</p>';
   }
   async function history() {
@@ -113,7 +111,7 @@
   });
   async function readFile(file) {
     if (!file || busy) return;
-    if (fileName) business.value = '';
+    if (fileName) setBusiness('');
     writeStarted = false;
     rows = []; fileName = ''; filter='all'; $('[data-result-filter]').value='all'; setBusy(true); message('엑셀을 읽는 중입니다.');
     try {
@@ -126,7 +124,7 @@
       fileName = file.name; rows = PaymentLinkParser.parse(data,roster,monthAtOpen);
       rows.forEach(function(r) { if (!(state.tuition.months || []).includes(r.monthName)) r.monthName = ''; });
       render();
-      message(rows.length + '건을 읽었습니다. ' + (business.value ? '학생과 귀속 월을 확인해 주세요.' : '결제받은 사업자 관을 선택해 주세요.'));
+      message(rows.length + '건을 읽었습니다. ' + (business.value ? '학생과 귀속 월을 확인해 주세요.' : '결제받은 사업자를 선택해 주세요.'));
     } catch (error) { render(); message(error.message); }
     finally { $('input[type=file]').value=''; setBusy(false); }
     if (rows.length && business.value) await process(false);
@@ -135,7 +133,7 @@
     rows.forEach(function(r) { r.result = ''; r.message = ''; });
     render(); setBusy(false);
     if (business.value && rows.length) process(false);
-    else message(business.value ? '결제내역 파일을 선택해 주세요.' : '결제받은 사업자 관을 선택해 주세요.');
+    else message(business.value ? '결제내역 파일을 선택해 주세요.' : '결제받은 사업자를 선택해 주세요.');
   };
   $('input[type=file]').addEventListener('change',function(e){readFile(e.target.files[0]);});
   $('.payment-link-file').addEventListener('dragover',function(e){e.preventDefault();});
@@ -164,7 +162,7 @@
   picker.querySelector('[data-picker-close]').onclick=function(){picker.close();};
   picker.addEventListener('click',function(e){var button=e.target.closest('[data-student]');if(!button)return;var r=rows[pickIndex];r.studentName=button.dataset.student;r.result='';r.message='';picker.close();render();setBusy(false);});
   picker.addEventListener('close',function(){var button=$('[data-pick="'+pickIndex+'"]');if(button)button.focus();});
-  $('[data-reset]').onclick=function(){if(busy)return;business.value='';writeStarted=false;rows=[];fileName='';filter='all';$('[data-result-filter]').value='all';$('input[type=file]').value='';render();setBusy(false);message('미리보기를 초기화했습니다. 이미 저장된 수납 이력은 유지됩니다.');};
+  $('[data-reset]').onclick=function(){if(busy)return;setBusiness('');writeStarted=false;rows=[];fileName='';filter='all';$('[data-result-filter]').value='all';$('input[type=file]').value='';render();setBusy(false);message('미리보기를 초기화했습니다. 이미 저장된 수납 이력은 유지됩니다.');};
   $('[data-clear-selection]').onclick=function(){if(busy)return;var count=0;rows.forEach(function(r){if(r.result !== 'saved' && !r.excluded){r.excluded=true;count++;}});render();setBusy(false);message(count+'건의 선택을 해제했습니다. 대조 결과를 전체로 두고 필요한 결제건만 다시 선택하세요. 이미 입력된 수납은 유지됩니다.');};
   $('[data-check]').addEventListener('click',function() { process(false); });
   $('[data-save]').addEventListener('click',function() { process(true); });

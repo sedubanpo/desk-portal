@@ -17735,7 +17735,7 @@
   <link rel="stylesheet" href="./supplies-assets.css?v=20261202-ledger">
 <link rel="stylesheet" href="./tuition-import.css?v=20260915-payments">
 <link rel="stylesheet" href="./tuition-guide-calendar.css?v=20261205-calendar-staff2">
-<link rel="stylesheet" href="./tuition-redesign.css?v=20261208-recent-tabs">
+<link rel="stylesheet" href="./tuition-redesign.css?v=20261219-business2">
 <link rel="stylesheet" href="./tuition-groups.css?v=20261110-difficulty">
 <link rel="stylesheet" href="./mini-office.css?v=20261215-journal-date">
 <link rel="stylesheet" href="./student-rewards.css?v=20261013">
@@ -20907,19 +20907,17 @@
           <input id="tuitionPaymentAmount" class="modal-input" type="text" inputmode="numeric" autocomplete="off" aria-describedby="tuitionPaymentAmountHint">
           <div class="tuition-field-hint" id="tuitionPaymentAmountHint">금액을 입력하면 수납 부호(−)가 자동 적용됩니다.</div>
         </div>
-        <div class="field">
-          <label for="tuitionPaymentPaidAt">납부 일자</label>
-          <input id="tuitionPaymentPaidAt" class="modal-input" type="date" aria-describedby="tuitionPaymentPaidAtDisplay">
-          <div class="tuition-date-caption" id="tuitionPaymentPaidAtDisplay" aria-live="polite"></div>
-        </div>
-        <div class="field">
-          <label for="tuitionPaymentBusiness">사업자</label>
-          <select id="tuitionPaymentBusiness" class="modal-select">
-            <option value="반포">반포</option>
-            <option value="세곡">세곡</option>
-            <option value="압구정">압구정</option>
-            <option value="대치">대치</option>
-          </select>
+        <div class="tuition-date-business">
+          <div class="field">
+            <label for="tuitionPaymentPaidAt">납부 일자</label>
+            <input id="tuitionPaymentPaidAt" class="modal-input" type="date" aria-describedby="tuitionPaymentPaidAtDisplay">
+            <div class="tuition-date-caption" id="tuitionPaymentPaidAtDisplay" aria-live="polite"></div>
+          </div>
+          <div class="field">
+            <label id="tuitionBusinessLabel">사업자</label>
+            <input type="hidden" id="tuitionPaymentBusiness">
+            <div class="tuition-business-buttons" role="group" aria-labelledby="tuitionBusinessLabel"></div>
+          </div>
         </div>
         <div class="field tuition-choice-field">
           <label>결제 구분</label>
@@ -22088,6 +22086,7 @@
     var tuitionPaymentAmountEl = document.getElementById("tuitionPaymentAmount");
     var tuitionPaymentPaidAtEl = document.getElementById("tuitionPaymentPaidAt");
     var tuitionPaymentBusinessEl = document.getElementById("tuitionPaymentBusiness");
+    var setPaymentBusiness_ = bindTuitionBusiness_(tuitionPaymentBusinessEl);
     var tuitionPaymentTypeEl = document.getElementById("tuitionPaymentType");
     var tuitionPaymentTypeChoicesEl = document.getElementById("tuitionPaymentTypeChoices");
     var tuitionPaymentApprovalNoEl = document.getElementById("tuitionPaymentApprovalNo");
@@ -43072,6 +43071,36 @@
       return String(Math.max(0, toNumber(digits, 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
     }
 
+    function tuitionCampusLabel_(value) {
+      return String(value || "").trim().replace(/관$/, "") + "관";
+    }
+
+    function bindTuitionBusiness_(input) {
+      var group = input.nextElementSibling;
+      var buttons = ["반포", "반포2관", "세곡", "압구정", "대치"].map(function(name) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.value = name;
+        button.textContent = name;
+        button.addEventListener("click", function() {
+          if (button.getAttribute("aria-pressed") === "true") return;
+          select(name);
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        group.appendChild(button);
+        return button;
+      });
+      function select(value) {
+        // Keep the original stored spelling when correcting another field.
+        input.value = value || "";
+        buttons.forEach(function(button) {
+          button.setAttribute("aria-pressed", String(tuitionCampusLabel_(button.value) === tuitionCampusLabel_(value)));
+        });
+      }
+      select(input.value);
+      return select;
+    }
+
     function selectTuitionChoice_(container, input, value) {
       if (!container || !input) return;
       var selected = String(value || "");
@@ -43307,7 +43336,7 @@
       tuitionPaymentDueDateEl.value = monthText + "-01";
       tuitionPaymentAmountEl.value = getTuitionPaymentDefaultAmount_(row);
       tuitionPaymentPaidAtEl.value = getTodayDateKey_();
-      tuitionPaymentBusinessEl.value = "반포";
+      setPaymentBusiness_("반포");
       selectTuitionChoice_(tuitionPaymentTypeChoicesEl, tuitionPaymentTypeEl, "");
       tuitionPaymentApprovalNoEl.value = "";
       tuitionPaymentCardCompanyEl.value = "";
@@ -43384,7 +43413,7 @@
       tuitionPaymentDueDateEl.value = target.dueDate || "";
       tuitionPaymentAmountEl.value = formatSignedAmountInput(String(toNumber(target.amount, 0)));
       tuitionPaymentPaidAtEl.value = tuitionPaymentDateInputValue_(target);
-      tuitionPaymentBusinessEl.value = target.business || "";
+      setPaymentBusiness_(target.business);
       selectTuitionChoice_(tuitionPaymentTypeChoicesEl, tuitionPaymentTypeEl, target.paymentType || "");
       tuitionPaymentApprovalNoEl.value = target.approvalNo || "";
       tuitionPaymentCardCompanyEl.value = target.cardCompany || "";
@@ -47024,13 +47053,13 @@ window.SeduHubAdapter={
     }
   </script>
 <script src="./payment-link-parser.js?v=20261205-business"></script>
-<script src="./payment-link-upload.js?v=20261205-business"></script>
+<script src="./payment-link-upload.js?v=20261219-business2"></script>
 <script src="./tuition-reconciliation.js?v=20261204-ledger"></script>
 <script src="./tuition-blacklist.js?v=20261121-contact"></script>
 <script src="./tuition-ledger-details.js?v=20261205-signed-status"></script>
 <script src="./tuition-guide-calendar.js?v=20261205-calendar-staff2"></script>
 <script src="./tuition-status-editor.js?v=20261205-signed-status"></script>
-<script src="./tuition-recent.js?v=20261208-recent-tabs"></script>
+<script src="./tuition-recent.js?v=20261219-business2"></script>
 <script src="./tuition-redesign.js?v=20261208-recent-tabs"></script>
 <link rel="stylesheet" href="./tuition-sales.css?v=20261104-3">
 <script src="./tuition-sales.js?v=20261104-3"></script>

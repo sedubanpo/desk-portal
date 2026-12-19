@@ -9,7 +9,7 @@
   const pager = document.getElementById('recentGuidePagination');
   const pageSize = 15;
   const branches = new Map([
-    ['반포', 'building-2'], ['세곡', 'store'], ['압구정', 'landmark'], ['대치', 'school']
+    ['반포', 'building-2'], ['반포2', 'building'], ['세곡', 'store'], ['압구정', 'landmark'], ['대치', 'school']
   ]);
 
   function businessLabel(value) {

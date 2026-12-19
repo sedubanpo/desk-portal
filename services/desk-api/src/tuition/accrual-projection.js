@@ -1311,7 +1311,7 @@ function deskPayment(id, row) {
   const manualRefund = row.source === "desk_portal" && row.entryKind === "payment" && row.countsAsPayment === true && row.itemName === "\uD658\uBD88\uAE08\uC561" && amount > 0;
   const acceptedItem = manualRefund || row.itemName === "\uB0A9\uBD80\uAE08\uC561" || isTrustedDeskPaymentLink(row, amount) || adjustment;
   const branch = String(row.business || "").trim().replace(/관$/, "");
-  const campus = ["\uBC18\uD3EC", "\uC138\uACE1", "\uC555\uAD6C\uC815", "\uB300\uCE58"].includes(branch) ? branch + "\uAD00" : "";
+  const campus = ["\uBC18\uD3EC", "\uBC18\uD3EC2", "\uC138\uACE1", "\uC555\uAD6C\uC815", "\uB300\uCE58"].includes(branch) ? branch + "\uAD00" : "";
   const linkLifecycleCandidate = row?.source === "desk_portal_payment_link";
   const blocked = !validDate ? "\uC2E4\uC81C \uB0A9\uBD80\uC77C \uD655\uC778 \uD544\uC694" : !Number.isSafeInteger(amount) || !amount || Math.abs(amount) > 1e10 ? "\uB0A9\uBD80\uAE08\uC561 \uD655\uC778 \uD544\uC694" : !acceptedItem ? linkLifecycleCandidate ? "\uACB0\uC81C\uB9C1\uD06C \uACB0\uC81C\xB7\uD658\uBD88 \uAE30\uB85D \uD655\uC778 \uD544\uC694" : "\uC218\uB0A9 \uD56D\uBAA9 \uD655\uC778 \uD544\uC694" : !campus ? "\uC218\uB0A9 \uAD00 \uD655\uC778 \uD544\uC694" : null;
   return {

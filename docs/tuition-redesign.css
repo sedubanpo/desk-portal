@@ -634,8 +634,44 @@ body #moduleTuition #tuitionStudentListPanel :is(.tuition-name-link .student-ide
 }
 
 .payment-link-business {display:grid;gap:5px;margin-bottom:14px}
-.payment-link-business label {display:flex;align-items:center;gap:10px;color:var(--tr-ink)}
 .payment-link-business small {color:var(--tr-muted);line-height:1.45}
 .payment-link-dialog .payment-link-file {min-height:auto;padding:12px;gap:4px}
 .payment-link-dialog .payment-link-upload-icon {display:none}
 .payment-link-dialog footer {flex-wrap:wrap}
+
+/* Keep the five business choices visible beside the payment date. */
+.tr-payment-business [data-business="반포2"] {background:#ede8fb;color:#594099}
+#tuitionPaymentModal .tuition-date-business {
+  grid-column:1/-1;display:grid;grid-template-columns: minmax(158px,1fr) minmax(0,2fr);
+  gap:13px;align-items:start;
+}
+#tuitionPaymentModal .tuition-date-business .field {min-width:0;grid-column:auto}
+#tuitionPaymentModal .tuition-date-business input[type=date] {width:100%;min-width:0;box-sizing:border-box}
+.tuition-business-buttons {
+  display:grid;grid-template-columns:1fr 1.32fr 1fr 1fr 1fr;gap:5px;max-width:520px;
+}
+:is(#tuitionPaymentModal,.payment-link-dialog) .tuition-business-buttons button {
+  cursor:pointer;display:flex;justify-content:center;align-items:center;
+  min-width:0;min-height:42px;padding:6px 2px;border:1px solid #cdd8df;border-radius:8px;
+  background:white;color:#42556a;font:inherit;font-size:13px;font-weight:750;white-space:nowrap;
+  transition:background-color .14s,border-color .14s,transform .14s;
+}
+:is(#tuitionPaymentModal,.payment-link-dialog) .tuition-business-buttons button[aria-pressed=false]:hover:enabled {border-color:#197052;background:#eff9f4}
+:is(#tuitionPaymentModal,.payment-link-dialog) .tuition-business-buttons button[aria-pressed=true] {
+  background:#0b6c50;color:white;border-color:#0b6c50;box-shadow:0 2px 4px #12543a1c;
+}
+:is(#tuitionPaymentModal,.payment-link-dialog) .tuition-business-buttons button:active:enabled {transform:scale(.96)}
+:is(#tuitionPaymentModal,.payment-link-dialog) .tuition-business-buttons button:focus-visible {outline:2px solid #10775c;outline-offset:2px}
+.payment-link-dialog .tuition-business-buttons button:disabled {opacity:.65;cursor:not-allowed}
+@media(max-width:620px) {
+  #tuitionPaymentModal .tuition-date-business {grid-template-columns:minmax(0,1fr)}
+  #tuitionPaymentModal .tuition-modal-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #tuitionPaymentModal .tuition-modal-grid .field {min-width:0}
+  :is(#tuitionPaymentModal,.payment-link-dialog) .tuition-business-buttons button {font-size:12px}
+}
+@media(max-width:370px) {
+  .tuition-business-buttons {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce) {
+  :is(#tuitionPaymentModal,.payment-link-dialog) .tuition-business-buttons button {transition:none}
+}
