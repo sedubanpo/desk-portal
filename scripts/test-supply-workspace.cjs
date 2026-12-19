@@ -37,11 +37,12 @@ async function run() {
     await page.setContent('<!doctype html><html lang="ko"><meta charset="utf-8">'+
       part('<style>','</style>')+'</style><body style="display:block;overflow:auto;padding:12px;background:#f6f8f1">'+
       part('<section class="desk-panel hidden" data-desk-panel="supplies">','<section class="desk-panel hidden" data-desk-panel="recruiting">').replace('desk-panel hidden','desk-panel'));
-    for (const style of ['workspace','supplies-assets','supplies-stock','supplies-workspace'])
+    for (const style of ['workspace','supplies-assets','student-rewards','subscriptions','desk-refinements','supplies-stock','supplies-workspace','supply-cards'])
       await page.addStyleTag({path:'docs/'+style+'.css'});
     if (process.env.LUCIDE_PATH) await page.addScriptTag({path:process.env.LUCIDE_PATH});
     await page.addScriptTag({path:'docs/vendor/html2canvas-pro-2.5.2.min.js'});
     await page.addScriptTag({path:'docs/supply-purchase.js'});
+    await page.addScriptTag({path:'docs/supply-setup.js'});
     await page.exposeFunction('runServer',async (method,payload)=>api[method](payload,{uid:'qa',name:'테스트'}));
     await page.addScriptTag({content:[
       "var state={activeModule:'expense',desk:{suppliesTab:'inventory',activeTab:'supplies',supplies:{adjustingItems:{},expandedHistoryIds:{},inventoryBranch:'전체',assetBranchFilter:'전체',assetStatusFilter:'전체',purchaseBranchFilter:'전체',stockFilter:'전체'}}};",
@@ -160,8 +161,106 @@ async function run() {
     assert.equal(await cup.locator('.stock-place').count(),3);
     await cup.scrollIntoViewIfNeeded();
     if (process.env.SUPPLY_QA_DIR) await cup.screenshot({path:process.env.SUPPLY_QA_DIR+'/mobile-row.png'});
+    // Exercise the same snapshot handler that backs the deployed UI, in memory.
+    await page.setViewportSize({width:1300,height:900});
+    await page.evaluate(()=>scrollTo(0,0));
+    await $('#supplyPlacesBtn').click();
+    assert.match(await $('#supplyPlaces').innerText(),/덕성빌딩[\s\S]*1관 · 5층[\s\S]*2관 · 4층[\s\S]*반포쇼핑타운 2동/);
+    const urls = await $('#supplyPlaces a').evaluateAll(links=>links.map(link=>decodeURIComponent(link.href)));
+    assert(urls[0].includes('반포대로 300') && urls[1].includes('신반포로 165'));
+    await shot('locations');
+    await page.keyboard.press('Escape');
+    // An archived quantity on the target must never be overwritten, even when disabled.
+    data.consumables.push({id:'spare',itemName:'보관 물품',unit:'개',branchStocks:{'본관':stock(7),'2관(4층)':{qty:3,maxQty:0,safetyQty:0}}});
+    data.consumables.find(row=>row.id==='A4').branchStocks['2관']={qty:8,maxQty:12,safetyQty:4};
+    await $('#deskSupplyReloadBtn').click();
+    await $('#supplyBulkOpen').click();
+    const qty = name=>page.getByLabel(name+' 2관 현재 수량',{exact:true});
+    assert.equal(await qty('일반종이컵').count(),0);
+    assert.equal(await qty('보관 물품').count(),0);
+    assert.equal(await qty('A4').inputValue(),'');
+    assert.equal(await page.getByLabel('A4 최대 수량',{exact:true}).inputValue(),'80');
+    await qty('A4').fill('7');
+    await $('[data-stock-source="2관"]').click();
+    assert.equal(await qty('A4').inputValue(),'');
+    assert.equal(await page.getByLabel('A4 최대 수량',{exact:true}).inputValue(),'12');
+    assert.equal(await page.getByLabel('A4 안전 재고',{exact:true}).inputValue(),'4');
+    assert.match(await $('#bulkItems').innerText(),/자루 → 박스/);
+    await $('[data-stock-source="본관"]').click();
+    assert.equal(await qty('A4').inputValue(),'7');
+    await $('[data-stock-source="2관"]').click();
+    await $('#bulkSearch').fill('A4');
+    await $('#bulkAll').uncheck();
+    assert.equal(await qty('A4').isDisabled(),true);
+    assert.match(await $('#bulkCount').innerText(),/검색 외 1종/);
+    await $('#bulkAll').check();
+    await $('#bulkSearch').fill('');
+    await qty('A4').fill('13');
+    await $('#bulkSave').click();
+    assert.match(await $('#bulkError').innerText(),/최대 수량/);
+    await qty('A4').fill('5');
+    await shot('bulk');
+    for (const width of [768,390,350]) {
+      await page.setViewportSize({width,height:800});
+      await noSpill();
+      assert(await $('.bulk-grid').evaluate(el=>el.scrollWidth <= el.clientWidth+1),'Bulk spill '+width);
+      if (width===390) await shot('bulk-mobile');
+    }
+    await page.setViewportSize({width:1300,height:900});
+    // A second worker changes stock before submit. The stale commit must fail atomically.
+    data.consumables[0].branchStocks['본관'].qty=43;
+    const concurrent=structuredClone(data);
+    await $('#bulkSave').click();
+    await page.waitForFunction(()=>!!document.getElementById('bulkError').textContent);
+    assert.deepEqual(data,concurrent);
+    assert.equal(await qty('A4').inputValue(),'5');
+    assert(await $('#bulkSave').isDisabled());
+    await $('#bulkRefresh').click();
+    await $('#bulkRefresh').waitFor({state:'hidden'});
+    assert.equal(await qty('A4').inputValue(),'5');
+    await $('#bulkSave').click();
+    await $('#supplyBulk').waitFor({state:'hidden'});
+    const fourth=id=>data.consumables.find(row=>row.id===id).branchStocks['2관(4층)'];
+    assert.deepEqual(fourth('A4'),{qty:5,maxQty:12,safetyQty:4});
+    assert.deepEqual(fourth('pen'),{qty:0,maxQty:80,safetyQty:3});
+    assert.equal(fourth('cup').qty,6);
+    assert.equal(fourth('spare').qty,3);
+    assert.equal(data.consumables[0].branchStocks['본관'].qty,43);
+    assert.equal(data.consumables[0].branchStocks['3관'].qty,21);
+    assert.deepEqual(data.consumables.find(row=>row.id==='A4').branchStocks['2관'],{qty:8,maxQty:12,safetyQty:4});
+    assert.equal(data.consumables.find(row=>row.id==='A4').changeHistory[0].afterQty,5);
+    assert.deepEqual(data.purchaseCustomRequests,concurrent.purchaseCustomRequests);
+    assert.equal(data.purchaseSelections['pen:2관(4층)'].selected,false);
+    await $('#deskSupplyReloadBtn').click();
+    await $('#supplyBulkOpen').click();
+    assert.equal(await $('#bulkSave').isDisabled(),true);
+    await $('#bulkCancel').click();
+    assert.equal(await $('[data-campus="2관(4층)"]').getAttribute('aria-pressed'),'true');
+    assert.match(await $('#deskSupplyInventoryBody').innerText(),/5권/);
+    // A full shift's checklist, including zero stock and long product labels.
+    data.consumables.push(...Array.from({length:48},(_,i)=>({id:'bulk'+i,itemName:'사무용품 '+i,productName:'테스트 제품명 (대용량 리필)',unit:'개',branchStocks:{'본관':stock(i)}})));
+    await $('#deskSupplyReloadBtn').click();
+    await $('#supplyBulkOpen').click();
+    assert.equal(await $('#bulkItems .bulk-row').count(),48);
+    for (const width of [1320,768,390,350]) {
+      await page.setViewportSize({width,height:780});
+      assert(await $('.bulk-grid').evaluate(el=>el.scrollHeight>el.clientHeight && el.scrollWidth<=el.clientWidth+1));
+      assert(await $('#bulkSave').evaluate(el=>el.getBoundingClientRect().bottom<innerHeight));
+      await noSpill();
+    }
+    await page.setViewportSize({width:1300,height:900});
+    await qty('사무용품 0').fill('16');
+    await qty('사무용품 0').press('Enter');
+    assert(await qty('사무용품 1').evaluate(el=>document.activeElement===el));
+    await qty('사무용품 47').fill('9');
+    await $('#bulkSave').click();
+    await $('#supplyBulk').waitFor({state:'hidden'});
+    assert.equal(fourth('bulk0').qty,16);
+    assert.equal(fourth('bulk1').qty,0);
+    assert.equal(fourth('bulk47').qty,9);
+    assert.equal(data.consumables.filter(row=>row.id.startsWith('bulk')&&fourth(row.id).maxQty===80).length,48);
     assert.deepEqual(errors,[]);
-    console.log('PASS inventory, archive, save, adjustments, refresh, image, custom/edit, autocomplete, request text, scope, mobile');
+    console.log('PASS inventory, archive, save, adjustments, refresh, image, custom/edit, autocomplete, request text, scope, mobile, locations, bulk copy, conflict protection, both sources, reload');
   } finally { await browser.close(); }
 }
 run().catch(err=>{console.error(err); process.exitCode=1;});
