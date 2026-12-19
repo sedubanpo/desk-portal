@@ -103,7 +103,7 @@
     el('subList').querySelectorAll('[data-sub-sync]').forEach(b=>b.onclick=()=>syncRecord(b.dataset.subSync));
   }
   function renderChart(list) {
-    const colors=['#2563eb','#0d9488','#7c3aed','#e87924','#db4877','#557b38','#0e7490','#8b5e3c'];
+    const colors=['#2563eb','#0d9488','#7c3aed','#e87924','#db4877','#515db2','#0e7490','#8b5e3c'];
     const rows=list.map((s,i)=>({s,p:entry(s),value:details.monthlyKRW(entry(s),fx),color:colors[i%colors.length]})),total=rows.reduce((n,r)=>n+(r.value||0),0),missing=rows.filter(r=>r.value==null).length,unconverted=rows.some(r=>r.p.currency==='USD'&&r.p.amount>0&&!fx);
     if(!rows.some(r=>r.s.id===selectedService))selectedService=(rows.find(r=>r.value>0)||rows[0]||{}).s?.id||'';
     let offset=0;
@@ -169,17 +169,17 @@
     const heights=rows.map(r=>Math.max(112,Math.max(r.notes.length,r.names.length)*24+32));
     canvas.width=1200;canvas.height=310+heights.reduce((a,b)=>a+b,0)+80;
     ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);
-    ctx.fillStyle='#eff5da';ctx.fillRect(0,0,1200,210);
-    const text=(value,x,y,font,color)=>{ctx.font=font;ctx.fillStyle=color || '#263324';ctx.fillText(value,x,y);};
+    ctx.fillStyle='#edf3ff';ctx.fillRect(0,0,1200,210);
+    const text=(value,x,y,font,color)=>{ctx.font=font;ctx.fillStyle=color || '#172237';ctx.fillText(value,x,y);};
     text('유료 구독 사용 현황',48,65,'bold 32px sans-serif');text(month.replace('-','년 ')+'월 결제 보고',48,100,'18px sans-serif');
     text(Object.keys(sum).length?'월 '+Object.keys(sum).map(c=>money(sum[c],c)).join('  /  '):'금액 미입력',48,155,'bold 28px sans-serif','#2563eb');
-    text('월 환산 합계 · 연간 ÷ 12 · 결제 예정 포함 · 통화별 표시',48,185,'15px sans-serif','#526345');
+    text('월 환산 합계 · 연간 ÷ 12 · 결제 예정 포함 · 통화별 표시',48,185,'15px sans-serif','#53647f');
     ['구독 서비스','결제일','금액','상태','비고 / 설명'].forEach((v,i)=>text(v,[48,310,490,705,845][i],260,'bold 16px sans-serif'));
     let y=285;
-    for(let i=0;i<rows.length;i++) {const {s,p,notes,names}=rows[i],h=heights[i];ctx.fillStyle=i%2?'#f8faf4':'#ffffff';ctx.fillRect(32,y,1136,h);const src=logo(s);if(src){try {const img=new Image();img.src=src;await img.decode();const scale=Math.min((s.asset==='baemin.png'?64:34)/img.width,34/img.height);ctx.drawImage(img,48,y+24,img.width*scale,img.height*scale);}catch(e){throw new Error(s.name+' 로고를 불러오지 못했습니다. 다시 시도해 주세요.');}}
+    for(let i=0;i<rows.length;i++) {const {s,p,notes,names}=rows[i],h=heights[i];ctx.fillStyle=i%2?'#f5f7fb':'#ffffff';ctx.fillRect(32,y,1136,h);const src=logo(s);if(src){try {const img=new Image();img.src=src;await img.decode();const scale=Math.min((s.asset==='baemin.png'?64:34)/img.width,34/img.height);ctx.drawImage(img,48,y+24,img.width*scale,img.height*scale);}catch(e){throw new Error(s.name+' 로고를 불러오지 못했습니다. 다시 시도해 주세요.');}}
       names.forEach((v,n)=>text(v,s.asset==='baemin.png'?132:94,y+34+n*24,'bold 19px sans-serif'));text(p.date || '미입력',310,y+36,'bold 17px sans-serif');text(details.cycleLabel(p.billingCycle),310,y+60,'14px sans-serif');text(details.cardLabel(p.paymentCard),310,y+84,'12px sans-serif');text(money(p.amount,p.currency),490,y+36,'bold 19px sans-serif','#2563eb');if(p.billingCycle==='yearly')text('월 '+money(details.monthlyAmount(p),p.currency),490,y+60,'bold 14px sans-serif','#2563eb');if(p.currency==='USD'&&p.amount!=null)text(fxText(p),490,y+84,'bold 14px sans-serif','#2563eb');text(p.status==='paid'?'결제 완료':p.status==='scheduled'?'결제 예정':'미확인',705,y+36,'16px sans-serif');notes.forEach((v,n)=>text(v,845,y+34+n*24,'bold 16px sans-serif'));y+=h;}
-    text('금액 미입력 '+list.filter(s=>entry(s).amount==null).length+'개 · 저장 금액 기준 · 생성 '+new Date().toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}),48,y+42,'14px sans-serif','#526345');
-    if(fx)text('원화 예상액: '+fx.date+' 기준 · 1 USD = '+fx.rate+' KRW · Frankfurter · 수수료 제외',48,y+66,'13px sans-serif','#526345');
+    text('금액 미입력 '+list.filter(s=>entry(s).amount==null).length+'개 · 저장 금액 기준 · 생성 '+new Date().toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}),48,y+42,'14px sans-serif','#53647f');
+    if(fx)text('원화 예상액: '+fx.date+' 기준 · 1 USD = '+fx.rate+' KRW · Frankfurter · 수수료 제외',48,y+66,'13px sans-serif','#53647f');
     return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('이미지를 생성하지 못했습니다.')),'image/png'));
   }
   async function report(copy) {

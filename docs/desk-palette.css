@@ -1,0 +1,7 @@
+/* Shared by Desk Portal, the read-only calendar and the training form. */
+:root {
+  --studio-paper:#fff; --studio-bg:#f5f7fb; --studio-ink:#172237; --studio-text:#35465f;
+  --studio-muted:#61708a; --studio-line:#e5eaf1; --studio-control:#dce3ee; --studio-edge:#c6d9fc;
+  --studio-action:#235ee8; --studio-pressed:#194abc; --studio-tint:#edf3ff; --studio-tab:#202c43;
+  --studio-panel-shadow:0 4px 18px #23406f06;
+}

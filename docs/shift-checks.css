@@ -14,11 +14,11 @@
 }
 .mo-journal-overview .mo-signatures { overflow-wrap:anywhere }
 .shift-checks, .shift-settings {
-  --ink:#304632; --line:#dde6d5; --ok:#107449; --no:#bb3945;
+  --ink:var(--studio-text); --line:var(--studio-control); --ok:#107449; --no:#bb3945;
   color:var(--ink); font:inherit; font-size:13px; font-variant-numeric:tabular-nums;
   background:#fff; border:1px solid var(--line); border-radius:13px; box-sizing:border-box;
 }
-.shift-checks { padding:11px 13px 9px; box-shadow:0 2px 5px #31481d06; container:shift / inline-size }
+.shift-checks { padding:11px 13px 9px; box-shadow:0 2px 5px #235ee806; container:shift / inline-size }
 .shift-checks *, .shift-settings * { box-sizing:border-box }
 .shift-checks button, .shift-settings button {
   display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:0 8px; min-width:40px;
@@ -29,39 +29,39 @@
   flex:none; width:18px; height:18px; stroke:currentColor; stroke-width:1.9; fill:none;
   stroke-linecap:round; stroke-linejoin:round; pointer-events:none;
 }
-.shift-checks button:focus-visible, .shift-settings :focus-visible { outline:2px solid #4b752c; outline-offset:-2px }
-.shift-settings button:hover, .shift-checks button:hover { background:#f2f6eb }
+.shift-checks button:focus-visible, .shift-settings :focus-visible { outline:2px solid var(--studio-action); outline-offset:-2px }
+.shift-settings button:hover, .shift-checks button:hover { background:var(--studio-bg) }
 .shift-checks button:active, .shift-settings button:active { transform:scale(.96) }
 .shift-checks .sc-head, .shift-checks .sc-meter, .shift-settings header, .shift-settings nav,
 .shift-settings form, .shift-settings .sc-items>div { display:flex; align-items:center; gap:8px }
-.shift-checks [role=tablist] { display:flex; flex:1; border-radius:10px; padding:3px; background:#f2f4ef }
-.shift-checks [role=tab] { flex:1; padding:0 3px; white-space:nowrap; color:#576653; letter-spacing:-.025em; font-size:13px }
-.shift-checks [aria-selected=true] { background:#fff; color:#335325; box-shadow:0 1px 4px #31481d24, inset 0 0 0 1px #ccdabb }
+.shift-checks [role=tablist] { display:flex; flex:1; border-radius:10px; padding:3px; background:var(--studio-bg) }
+.shift-checks [role=tab] { flex:1; padding:0 3px; white-space:nowrap; color:var(--studio-muted); letter-spacing:-.025em; font-size:13px }
+.shift-checks [aria-selected=true] { background:#fff; color:var(--studio-pressed); box-shadow:0 1px 4px #235ee824, inset 0 0 0 1px var(--studio-edge) }
 .shift-checks [data-phase=open] svg { color:#b5680a }
 .shift-checks [data-phase=close] svg { color:#6461a1 }
 .shift-checks [data-phase=close][aria-selected=true] { color:#44467e; box-shadow:0 1px 4px #42326e1f,inset 0 0 0 1px #d4d4ee }
-.shift-checks [data-settings] { color:#4d6544 }
+.shift-checks [data-settings] { color:var(--studio-text) }
 .shift-checks [data-settings] svg { width:20px; height:20px }
-.shift-checks .sc-meter { padding:10px 5px 9px; color:#566451; font-size:12px; font-weight:650 }
+.shift-checks .sc-meter { padding:10px 5px 9px; color:var(--studio-muted); font-size:12px; font-weight:650 }
 .shift-checks .sc-meter:empty, .shift-settings [hidden], .shift-checks [hidden] { display:none }
-.shift-checks .sc-track { height:5px; background:#e9eee4; border-radius:5px; flex:1; overflow:hidden }
+.shift-checks .sc-track { height:5px; background:var(--studio-tint); border-radius:5px; flex:1; overflow:hidden }
 .shift-checks .sc-track i { display:block; background:#319269; height:100%; border-radius:inherit }
 .shift-checks b, .shift-settings [data-state=done] { color:var(--ok) }
 .shift-checks b + span, .shift-settings [data-state=missed], .shift-settings [data-remove] { color:var(--no) }
-.shift-checks #shift-list { max-height:446px; overflow:auto; scrollbar-width:thin; scrollbar-color:#c2ceba transparent; overscroll-behavior:contain }
-.shift-checks .sc-row { display:grid; grid-template-columns:minmax(0,1fr) auto 40px 40px; gap:3px; align-items:center; min-height:44px; border-top:1px solid #edf1e9 }
+.shift-checks #shift-list { max-height:446px; overflow:auto; scrollbar-width:thin; scrollbar-color:var(--studio-edge) transparent; overscroll-behavior:contain }
+.shift-checks .sc-row { display:grid; grid-template-columns:minmax(0,1fr) auto 40px 40px; gap:3px; align-items:center; min-height:44px; border-top:1px solid var(--studio-line) }
 .shift-checks .sc-title { padding:6px 3px; font-size:13px; font-weight:650; line-height:1.45; overflow-wrap:anywhere; word-break:keep-all }
 .shift-checks .sc-row small { font-size:11px; font-weight:650; max-width:5em; overflow-wrap:anywhere }
 .shift-checks [data-state=done] { color:var(--ok) }
 .shift-checks [data-state=missed] { color:var(--no) }
-.shift-checks [data-mark] { color:var(--ok); --tint:#ebf7f0; padding:0; position:relative }
+.shift-checks [data-mark] { color:var(--ok); --tint:var(--studio-bg); padding:0; position:relative }
 .shift-checks [data-mark=missed] { color:var(--no); --tint:#fff1f1 }
 .shift-checks [data-mark] svg { width:32px; height:32px; padding:6px; border-radius:9px; background:var(--tint); stroke-width:2.6 }
 .shift-checks [data-mark]:hover { background:var(--tint) }
 .shift-checks [data-mark][aria-pressed=true] svg, .shift-checks [data-mark].sc-tap svg { background:var(--ok); stroke:white }
 .shift-checks [data-mark=missed][aria-pressed=true] svg, .shift-checks [data-mark=missed].sc-tap svg { background:var(--no) }
 .shift-checks [aria-busy=true] [data-mark]:not(.sc-tap) svg { background:var(--tint); stroke:currentColor }
-.shift-checks .sc-row[aria-busy=true] { color:#60685b; cursor:wait }
+.shift-checks .sc-row[aria-busy=true] { color:var(--studio-muted); cursor:wait }
 .shift-checks .sc-row[aria-busy=true] button { cursor:wait }
 .shift-checks .sc-tap svg { animation:sc-stamp .3s cubic-bezier(.2,0,0,1) }
 .shift-checks .sc-tap::after { content:""; position:absolute; inset:4px; border-radius:10px; border:2px solid; animation:sc-ring .36s ease-out forwards }
@@ -69,19 +69,19 @@
 @keyframes sc-ring { to { transform:scale(1.3); opacity:0 } }
 .shift-checks .sc-empty, .shift-checks [data-reload], .shift-checks p {
   margin:4px 0; width:100%; min-height:72px; display:flex; justify-content:center; align-items:center;
-  background:#fafcf7; border:1px dashed #cfdbc2; border-radius:9px; color:#506740; font-size:13px;
+  background:var(--studio-paper); border:1px dashed var(--studio-control); border-radius:9px; color:var(--studio-text); font-size:13px;
 }
-.shift-settings { padding:20px; width:min(490px,94vw); max-height:85dvh; overflow:auto; box-shadow:0 12px 50px #1d331f28 }
-.shift-settings::backdrop { background:#11241e66 }
+.shift-settings { padding:20px; width:min(490px,94vw); max-height:85dvh; overflow:auto; box-shadow:0 12px 50px #235ee828 }
+.shift-settings::backdrop { background:#235ee866 }
 .shift-settings header, .shift-settings .sc-items>div { justify-content:space-between }
 .shift-settings h3 { margin:0; font-size:18px; color:var(--ink) }
-.shift-settings nav { margin:12px 0 16px; padding:3px; background:#f4f6f1; border-radius:10px }
+.shift-settings nav { margin:12px 0 16px; padding:3px; background:var(--studio-bg); border-radius:10px }
 .shift-settings nav button { flex:1 }
-.shift-settings [aria-pressed=true] { background:#fff; box-shadow:0 1px 4px #23442622 }
-.shift-settings p, .shift-settings small { font-size:12px; line-height:1.6; color:#586651 }
-.shift-settings input { flex:1; min-width:0; padding:9px; min-height:41px; border-radius:8px; border:1px solid #c9d5bd; font:inherit; color:inherit; background:white }
-.shift-settings form button { background:#506929; color:white; padding:0 14px }
-.shift-settings form button:hover { background:#405621 }
+.shift-settings [aria-pressed=true] { background:#fff; box-shadow:0 1px 4px #235ee822 }
+.shift-settings p, .shift-settings small { font-size:12px; line-height:1.6; color:var(--studio-muted) }
+.shift-settings input { flex:1; min-width:0; padding:9px; min-height:41px; border-radius:8px; border:1px solid var(--studio-edge); font:inherit; color:inherit; background:white }
+.shift-settings form button { background:var(--studio-action); color:white; padding:0 14px }
+.shift-settings form button:hover { background:var(--studio-pressed) }
 .shift-settings .sc-items, .shift-settings .sc-events { margin-top:14px; overflow-wrap:anywhere; line-height:1.5 }
 .shift-settings .sc-items>div, .shift-settings .sc-events>div { border-top:1px solid var(--line); padding:4px 0 }
 .shift-settings .sc-events>div { display:grid; grid-template-columns:92px 1fr; gap:4px; padding:10px 0 }
@@ -98,7 +98,7 @@
 @media (prefers-reduced-motion:reduce) {
   .shift-checks button, .shift-settings button { transition:none }
   .shift-checks [aria-busy=true] [data-mark]:not(.sc-tap) svg { background:var(--tint); stroke:currentColor }
-.shift-checks .sc-row[aria-busy=true] { color:#60685b; cursor:wait }
+.shift-checks .sc-row[aria-busy=true] { color:var(--studio-muted); cursor:wait }
 .shift-checks .sc-row[aria-busy=true] button { cursor:wait }
 .shift-checks .sc-tap svg { animation:none }
   .shift-checks .sc-tap::after { display:none }

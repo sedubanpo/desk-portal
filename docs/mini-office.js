@@ -15,16 +15,16 @@ function badge(name){
  return `<span class="mo-person-label ${leader?'mo-leader '+(name==='김용찬'?'mo-principal':'mo-deputy'):''}">${leader?`<span class="mo-rank-icon">${crown}</span><span class="mo-person-name">${escape(name)}</span>`:bridge.badge(name)}${position?`<span class="mo-position">${escape(position)}</span>`:''}</span>`;
 }
 function character(name,portrait=false){
- const hash=[...name].reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0),shirts=['#508c80','#83709b','#bd7959','#6386a3','#9a985d'],hair=['#504136','#493d47','#6c513a'];
+ const hash=[...name].reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0),shirts=['#2865ec','#8461dd','#f18667','#1887b8','#5369ba'],hair=['#263253','#423454','#764b38'];
  const fringe=['M8 9h11v3H8z','M7 9h5v5H7zm5 0h5v2h-5z','M16 9h9v4h-5v-2h-4z','M7 9h18v2h-5v2h-3v-2H7z'][hash%4];
- return `<svg class="mo-character" viewBox="${portrait?'2 1 28 27':'0 0 32 42'}" shape-rendering="crispEdges" aria-hidden="true"><path fill="#3f4f44" d="M8 32h7v8H7v-3h1m10-5h7v8h-8v-3h1"/><path fill="${shirts[hash%5]}" d="M7 21h18v14H7z"/><path fill="#eee5cd" d="M13 21h6v5h-6z"/><path fill="#efc69f" d="M7 8h18v13H7zM4 24h4v9H4zm20 0h4v9h-4z"/><path fill="${hair[hash%3]}" d="M7 4h18v7H7zM4 8h5v8H4zm19 0h5v8h-5z"/><path fill="${hair[hash%3]}" d="${fringe}"/><path fill="#34453d" d="M10 14h3v3h-3zm9 0h3v3h-3z"/><path fill="#c0856e" d="M14 19h5v2h-5z"/>${hash%2?'<path fill="#dbb766" d="M20 5h6v3h-6z"/>':''}</svg>`;
+ return `<svg class="mo-character" viewBox="${portrait?'2 1 28 27':'0 0 32 42'}" shape-rendering="crispEdges" aria-hidden="true"><path fill="#23345c" d="M8 32h7v8H7v-3h1m10-5h7v8h-8v-3h1"/><path fill="${shirts[hash%5]}" d="M7 21h18v14H7z"/><path fill="#fff" d="M12 21h3v2h2v-2h3v4h-3v4h-2v-4h-3zM19 28h4v3h-4z"/><path fill="#efc69f" d="M7 8h18v13H7zM4 24h4v9H4zm20 0h4v9h-4z"/><path fill="${hair[hash%3]}" d="M7 4h18v7H7zM4 8h5v8H4zm19 0h5v8h-5z"/><path fill="${hair[hash%3]}" d="${fringe}"/><path fill="#1a2847" d="M10 14h3v3h-3zm9 0h3v3h-3z"/><path fill="#c0856e" d="M14 19h5v2h-5z"/>${hash%2?'<path fill="#dbb766" d="M20 5h6v3h-6z"/>':''}</svg>`;
 }
 // Small hand-drawn sprites share the same pixel grid as the room furniture.
 const activitySprites=[
  {id:'coffee',words:/커피|카페|라테|라떼|음료|차 한잔/,ink:'#86482f',light:'#f3c385',lines:['...x.x....','....x.x...','..........','.xxxxxxx..','.xoooox.xx','.xoooox..x','.xooooxxxx','..xxxx....','xxxxxxxxx.']},
  {id:'meal',words:/식사|점심|저녁|간식|도시락/,ink:'#80512e',light:'#efd39c',lines:['...x.x....','..x.x.....','..........','.xxooxxx..','xooooooox.','xxxxxxxxxx','.xoooooox.','..xxxxxx..','...xxxx...']},
  {id:'phone',words:/전화|통화|연락/,ink:'#35666a',light:'#8ec9bb',lines:['..xxx.....','.xoox.....','.xoox.....','.xox......','..xox.....','...xox.xx.','....xxxoox','.....xooox','......xxx.']},
- {id:'walk',words:/외출|이동|이송|가는|다녀|방문|픽업|심부름/,ink:'#4f6850',light:'#abd2a4',lines:['.....xx...','.....xx...','...xxxx...','..x.ox.x..','....xx..x.','...xox....','..xx..x...','..x....x..','.xx....xx.']},
+ {id:'walk',words:/외출|이동|이송|가는|다녀|방문|픽업|심부름/,ink:'#315980',light:'#adddff',lines:['.....xx...','.....xx...','...xxxx...','..x.ox.x..','....xx..x.','...xox....','..xx..x...','..x....x..','.xx....xx.']},
  {id:'chat',words:/상담|회의|미팅|면담|응대/,ink:'#5b517d',light:'#ccc1e3',lines:['.xxxxxxx..','xooooooox.','xoxoxoxox.','xooooooox.','.xxxxxxx..','..xx..ooox','..x...xxox','.......xx.','........x.']},
  {id:'book',words:/수업|교재|자료|독서|프린트|출력|정리/,ink:'#426674',light:'#b7d8dd',lines:['..........','xxxx..xxxx','xoooxxooox','xoooxxooox','xoxoxxoxox','xoooxxooox','xoooxxooox','xxxx..xxxx','....xx....']},
  {id:'rest',words:/휴게|휴식|쉬는/,ink:'#416555',light:'#99c5a2',lines:['.......xxx','.....xooox','....xooox.','....xoox..','..xx.xx...','.xooxx....','..xxx.....','...x......','..xx......']},
@@ -55,7 +55,7 @@ function taskIcon(text=''){
  const types=[[/상담|학부모|전화|연락|응대/,'☎','상담·연락'],[/수납|수강료|결제|정산|급여|환불/,'₩','수납·정산'],[/시간표|스케줄|일정|배정/,'▦','시간표·일정'],[/출결|출석|등원|하원/,'✓','출결 확인'],[/청소|정리|점검|교재|물품/,'✦','환경·물품'],[/수업|강의|지도|학습|보강/,'▤','수업·학습'],[/블로그|홍보|게시|작성|보고/,'✎','작성·홍보']];
  const match=types.find(([pattern])=>pattern.test(text));return match?{symbol:match[1],label:match[2]}:{symbol:'▤',label:'일반 업무'};
 }
-function monitor(task){const icon=taskIcon(task?.text);return task?`<span class="mo-task-icon" title="${icon.label}" data-task-icon="${icon.label}">${icon.symbol}</span>`:'<b></b><b></b><b></b>';}
+function monitor(task){const icon=taskIcon(task.text);return `<span class="mo-task-icon" title="${icon.label}" data-task-icon="${icon.label}">${icon.symbol}</span>`;}
 function shiftMarkup(p){
  const now=Date.now()+serverOffset;
  const intervals=(p.shifts||[]).flatMap(s=>{
@@ -86,9 +86,49 @@ function updateSeatBreaks(){
   indicator.closest('.mo-seat, .mo-roster-person').classList.toggle('on-break',!!active);
  }
 }
-function seatMarkup(id){
+// The screen and worker use the same coordinate system as the furniture artwork.
+const deskProps = {
+ 'main-1':'plant', 'main-2':'lamp', 'main-3':'printer', 'main-director':'books',
+ 'main-classroom':'plant', 'annex-4f':'books', 'annex-2':'lamp'
+};
+function workstation(id, person, editable) {
+ const file='./assets/office-stations.svg';
+ const screen=person?.task?monitor(person.task):'';
+ const figure=person?`<button type="button" class="mo-drag-character" data-drag-worker="${escape(person.key)}" aria-label="${escape(person.name)} 자리 이동" ${!editable?'disabled':''}>${character(person.name)}</button>`:'';
+ return `<div class="mo-furniture">
+   <svg class="mo-workstation" viewBox="0 0 72 58" shape-rendering="crispEdges" aria-hidden="true">
+     <use href="${file}#desk"/><use href="${file}#${deskProps[id]}"/><use href="${file}#chair"/>${person?'':`<use href="${file}#coffee"/>`}
+   </svg>
+   <div class="mo-monitor" aria-hidden="true">${screen}</div>${figure}
+ </div>`;
+}
+function seatMarkup(id) {
  const p=people().find(w=>w.seat===id),task=p?.task,editable=p&&allowed(p)&&data.dateKey===dateNow();
- return `<div data-seat-id="${id}" class="mo-seat ${p?(task?'working':'occupied'):'empty'}"><div class="mo-bubble">${p?`${breakMarkup(p)}${p.presence?`<button class="mo-presence" data-worker="${escape(p.key)}" title="${escape(p.presence)}">${activityIcon(p.presence)}<b>${escape(p.presence)}</b></button>`: ''}`:''}<button class="mo-bubble-content" ${p?`data-history="${escape(p.key)}" aria-label="${escape(p.name)} 업무 히스토리 보기"`:'data-worker=""'} data-seat="${id}" ${!p?'aria-label="'+seats.find(s=>s[0]===id)[1]+' 자리 선택"':''}>${p?`<span>${task?'진행 중 · '+clock(task.startedAt):p.lastCompletedAt?'완료 · '+clock(p.lastCompletedAt):'업무 대기'}</span><strong>${escape(task?.text||'등록된 진행 업무 없음')}</strong>`:'<strong>＋ 자리 선택</strong>'}</button>${task?`<button class="mo-progress-control" data-progress="${escape(p.key)}" aria-label="${escape(p.name)} 업무 진행률 ${Number(task.progress)||0}% 조절" ${!editable?'disabled':''}><span class="mo-progress" role="progressbar" aria-label="업무 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Number(task.progress)||0}"><i style="width:${Number(task.progress)||0}%"></i></span><span class="mo-progress-caption">${Number(task.progress)||0}% · ${Object.keys(p.tasks||{[task.id]:task}).length}개 업무</span></button>`:''}${p?`<button class="mo-history-link" data-history="${escape(p.key)}">업무 히스토리 ↗</button>`:''}</div><div class="mo-furniture"><div class="mo-monitor" aria-hidden="true">${monitor(task)}</div><div class="mo-accessory" aria-hidden="true"></div><div class="mo-mug" aria-hidden="true"></div><div class="mo-desk" aria-hidden="true"></div>${p?`<button class="mo-drag-character" data-drag-worker="${escape(p.key)}" aria-label="${escape(p.name)} 자리 이동" ${!editable?'disabled':''}>${character(p.name)}</button><span data-shift-worker="${escape(p.key)}">${shiftMarkup(p)}</span>`:'<div class="mo-chair" aria-hidden="true"></div>'}</div><button class="mo-name" data-worker="${escape(p?.key||'')}" data-seat="${id}">${p?badge(p.name):'<span>'+seats.find(s=>s[0]===id)[1]+'</span>'}${p?.offSchedule?'<small>근무표 변경됨</small>':''}</button>${p&&allowed(p)?`<button class="mo-seat-manage" data-worker="${escape(p.key)}">＋ 업무 관리</button>`:''}</div>`;
+ const label=seats.find(s=>s[0]===id)[1];
+ const desk=workstation(id,p,editable);
+ if(!p)return `<div data-seat-id="${id}" class="mo-seat empty">${desk}
+   <button type="button" class="mo-bubble-content" data-seat="${id}" data-worker="" aria-label="${label} 자리 선택"><span aria-hidden="true">＋</span> 자리 선택</button>
+ </div>`;
+ const key=escape(p.key),name=escape(p.name);
+ return `<div data-seat-id="${id}" class="mo-seat ${task?'working':'occupied'}">
+   ${desk}
+   <button type="button" class="mo-name" data-worker="${key}" data-seat="${id}">${badge(p.name)}${p.offSchedule?'<small>근무표 변경됨</small>':''}</button>
+   <span data-shift-worker="${key}">${shiftMarkup(p)}</span>
+   <div class="mo-bubble">
+     ${breakMarkup(p)}
+     ${p.presence?`<button type="button" class="mo-presence" data-worker="${key}" title="${escape(p.presence)}">${activityIcon(p.presence)}<b>${escape(p.presence)}</b></button>`:''}
+     <button type="button" class="mo-bubble-content" data-history="${key}" data-seat="${id}" aria-label="${name} 업무 히스토리 보기">
+       <span>${task?'진행 중 · '+clock(task.startedAt):p.lastCompletedAt?'완료 · '+clock(p.lastCompletedAt):'업무 대기'}</span>
+       ${task?'<strong>'+escape(task.text)+'</strong>':''}
+     </button>
+     ${task?`<button type="button" class="mo-progress-control" data-progress="${key}" aria-label="${name} 업무 진행률 ${Number(task.progress)||0}% 조절" ${!editable?'disabled':''}>
+       <span class="mo-progress" role="progressbar" aria-label="업무 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Number(task.progress)||0}"><i style="width:${Number(task.progress)||0}%"></i></span>
+       <span class="mo-progress-caption">${Number(task.progress)||0}% · ${Object.keys(p.tasks||{[task.id]:task}).length}개 업무</span>
+     </button>`:''}
+     <button type="button" class="mo-history-link" data-history="${key}">업무 히스토리 ↗</button>
+   </div>
+   ${allowed(p)?`<button type="button" class="mo-seat-manage" data-worker="${key}">＋ 업무 관리</button>`:''}
+ </div>`;
 }
 let noticeSignature='';
 function paintBoard(){
@@ -99,14 +139,23 @@ function paintBoard(){
  board.innerHTML=`<header><h4 id="deskOfficeNoticesTitle">데스크 공지사항</h4><span class="mo-board-count">전체 공지 ${items.length}건</span></header><div class="mo-board-notices">${items.length?items.map(item=>{
   const readers=item.ackWorkers||[],read=readers.includes(bridge.readerName?.());
   return `<details data-notice="${escape(item.id)}" ${opened.has(String(item.id))?'open':''}><summary><strong>${escape(item.text)}</strong><span class="mo-read-count" aria-label="${readers.length}명 읽음">${check}${readers.length}</span><span class="mo-board-expand" aria-hidden="true">＋</span></summary><div class="mo-board-detail"><div class="mo-notice-copy"><p>${escape(item.note||'별도 상세 내용이 없습니다.')}</p><small>기록 · ${escape(item.author)}${item.updatedAt?`<time>${escape(String(item.updatedAt).slice(0,10))}</time>`:''}</small></div><aside class="mo-signatures" aria-label="읽은 근무자"><span>읽고 확인했어요</span><div>${readers.length?readers.map(name=>`<span class="mo-signature">${escape(name)}</span>`).join(''):'<span class="mo-signature-empty">첫 서명을 남겨 주세요</span>'}</div>${bridge.readerName?.()?`<button data-notice-ack="${escape(item.id)}" aria-pressed="${read}" ${item.saving?'disabled':''}>${check}${item.saving?'저장 중…':read?'서명 취소':'읽음 서명'}</button>`:''}</aside></div></details>`;
- }).join(''):'<p class="mo-board-empty">등록된 전체 공지사항이 없습니다.</p>'}</div><div class="mo-board-ledge" aria-hidden="true"><i></i><b></b></div>`;
+ }).join(''):'<p class="mo-board-empty">등록된 전체 공지사항이 없습니다.</p>'}</div>`;
 }
-function wallShelf(){
- return '<span class="mo-wall-shelf" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>';
+function renderRoom(id, label, desks, list) {
+ const main=id==='main';
+ const inUse=desks.filter(([seat])=>list.some(p=>p.seat===seat)).length;
+ return `<section class="mo-room ${main?'mo-main':''} ${currentRoom===id?'mobile-active':''}" data-room="${id}" aria-label="${label} 근무 배치">
+   <div class="mo-wall"><h4>${label}<small>${inUse} / ${desks.length}석 사용</small></h4></div>
+   <div class="${main?'mo-main-floor':'mo-desks'}">${desks.map(([seat,name],i)=>{
+     const title=!main?'데스크':i<3?'데스크 '+(i+1):name.replace('1관 ','');
+     return `<section class="mo-station" aria-label="${name} 1석"><h5>${title}</h5>${seatMarkup(seat)}</section>`;
+   }).join('')}</div>
+ </section>`;
 }
 function paint(){if(!data||drag)return;
  const list=people();
- root.querySelector('.mo-scene').innerHTML=`<div class="mo-room mo-main ${currentRoom==='main'?'mobile-active':''}" data-room="main"><div class="mo-wall"><span class="mo-window"></span>${wallShelf()}<h4>1관 <small>함께 일하는 데스크</small></h4><span class="mo-plant" aria-hidden="true">♣</span></div><div class="mo-main-floor">${seats.slice(0,5).map(([id,label],i)=>`<section class="mo-station ${id==='main-director'?'mo-director':id==='main-classroom'?'mo-classroom':''}" aria-label="${label} 1석"><h5>${i<3?'데스크 '+(i+1):id==='main-director'?'원장실':'강의실'}</h5>${seatMarkup(id)}</section>`).join('')}</div></div>${seats.slice(5).map(([id,label])=>`<div class="mo-room ${currentRoom===id?'mobile-active':''}" data-room="${id}"><div class="mo-wall"><h4>${label} <small>작은 사무실</small></h4><span class="mo-window"></span></div><div class="mo-desks"><section class="mo-station"><h5>데스크</h5>${seatMarkup(id)}</section></div></div>`).join('')}`;
+ root.querySelector('.mo-scene').innerHTML=renderRoom('main','1관',seats.slice(0,5),list)
+  +seats.slice(5).map(seat=>renderRoom(seat[0],seat[1],[seat],list)).join('');
  root.querySelector('.mo-roster').innerHTML=renderRoster(list);
  updateSeatBreaks();
  root.querySelector('.mo-unseated').innerHTML=`<span>미배치 근무자</span>${list.filter(p=>!p.seat).map(p=>`<button data-worker="${escape(p.key)}">${character(p.name)}${badge(p.name)}<small>${p.task?'업무 진행 중':p.offSchedule?'근무표 변경됨':'자리 선택 전'}</small></button>`).join('')||'<small>모든 근무자가 자리를 선택했습니다.</small>'}`;
@@ -423,7 +472,7 @@ function show(person,preferredSeat,choices,recordDate,editingId){
  const editable=allowed(person),date=recordDate||data.dateKey,isToday=date===dateNow();
  let originalVersion=person.version||0;
  dialog.setAttribute('aria-label','자리와 진행 업무');
- dialog.innerHTML=`<form><header><div><p>${escape(date)} · ${person.offSchedule?'근무표 변경됨':'미니 사무실'}</p><h3>${badge(person.name)}</h3></div><button type="button" data-close aria-label="닫기">✕</button></header><div class="mo-form-body">${choices?.length>1?`<label>배치할 근무자<select data-person>${choices.map(p=>`<option value="${escape(p.key)}" ${p.key===person.key?'selected':''}>${escape(p.name)}</option>`).join('')}</select></label>`:''}${editable&&canManage()&&person.uid!==bridge.context().identity.uid?'<p class="mo-proxy">대리 처리 · 실제 처리자도 함께 기록됩니다.</p>':''}${person.checkedOut?'<p class="mo-help">퇴근으로 자리가 비워졌습니다. 연장 근무를 하려면 본인이 자리를 다시 선택해 주세요.</p>':''}<label>오늘의 자리<select name="seat" ${!editable||!isToday?'disabled':''}><option value="">미배치</option>${seats.map(([id,label])=>{const occupied=people().find(p=>p.seat===id&&p.key!==person.key);return `<option value="${id}" ${id===(preferredSeat||person.seat)?'selected':''} ${occupied?'disabled':''}>${label}${occupied?' · '+escape(occupied.name):''}</option>`;}).join('')}</select></label><label data-classroom-field>강의실 번호·이름<input name="classroom" maxlength="30" placeholder="예: 301호" value="${escape(person.classroom||'')}" ${!editable||!isToday?'disabled':''}></label>${editable&&isToday?'<button type="button" data-action="seat">자리 저장</button>':''}<section class="mo-status-editor"><label>현재 상태<input name="presence" maxlength="60" placeholder="예: 커피 픽업하러 가는 중" value="${escape(person.presence||'')}" ${!editable||!isToday?'readonly':''}></label><div><span class="mo-status-preview"></span>${editable&&isToday?'<button type="button" data-action="presence">상태 저장</button>':''}</div><small>동료에게만 표시됩니다. 비워서 저장하면 상태를 지웁니다.</small></section><hr><div class="mo-task-list" aria-label="진행 업무 목록">${tasks.map(t=>`<button type="button" data-task="${escape(t.id)}" aria-pressed="${t.id===person.task?.id}"><span>${escape(t.text)}</span><small>${Number(t.progress)||0}%${t.id===selectedId?' · 말풍선 표시 중':''}</small></button>`).join('')}</div>${editable&&isToday?'<button type="button" data-new-task>＋ 새로운 업무</button>':''}<label>${person.task?'진행 중인 업무':'새로운 업무'}<textarea name="text" maxlength="500" rows="3" placeholder="지금 하고 있는 업무를 알려주세요" ${!editable||!isToday?'readonly':''}>${escape(person.task?.text||'')}</textarea></label>${person.task?`<p class="mo-task-time">시작 ${escape(person.task.startedAt.slice(0,10))} ${clock(person.task.startedAt)} · ${escape(person.task.startedBy)}</p><p class="mo-help">완료하면 수정한 최종 내용과 시작·완료 시각이 해당 업무일의 일지에 기록됩니다.</p>`:'<p class="mo-help">업무 시작을 누르면 선택한 자리와 업무가 함께 저장되어 동료들에게 공유됩니다.</p>'}<label class="mo-progress-editor">진행률 <output>${Number(person.task?.progress)||0}%</output><input name="progress" type="range" min="0" max="100" step="5" value="${Number(person.task?.progress)||0}" ${!editable||!isToday?'disabled':''}></label><p class="mo-icon-preview" aria-live="polite"></p><p class="mo-form-error" role="alert"></p></div><footer><button type="button" data-open-history>업무 히스토리</button>${editable?person.task?`${isToday?'<button type="button" data-action="select">말풍선에 표시</button><button type="button" data-action="edit">내용·진행률 저장</button>':''}<button type="button" data-action="cancel">업무 취소</button><button type="button" class="mo-primary" data-action="complete">✓ 완료하고 일지 기록</button>`:isToday?'<button type="button" class="mo-primary" data-action="start">업무 시작</button>':'':'<span>업무 내용 보기 · 본인과 업무 관리 권한자만 수정할 수 있습니다.</span>'}</footer></form>`;
+ dialog.innerHTML=`<form><header><div><p>${escape(date)} · ${person.offSchedule?'근무표 변경됨':'미니 사무실'}</p><h3>${badge(person.name)}</h3></div><button type="button" data-close aria-label="닫기">✕</button></header><div class="mo-form-body">${choices?.length>1?`<label>배치할 근무자<select data-person>${choices.map(p=>`<option value="${escape(p.key)}" ${p.key===person.key?'selected':''}>${escape(p.name)}</option>`).join('')}</select></label>`:''}${editable&&canManage()&&person.uid!==bridge.context().identity.uid?'<p class="mo-proxy">대리 처리 · 실제 처리자도 함께 기록됩니다.</p>':''}${person.checkedOut?'<p class="mo-help">퇴근으로 자리가 비워졌습니다. 연장 근무를 하려면 본인이 자리를 다시 선택해 주세요.</p>':''}<label>오늘의 자리<select name="seat" ${!editable||!isToday?'disabled':''}><option value="">미배치</option>${seats.map(([id,label])=>{const occupied=people().find(p=>p.seat===id&&p.key!==person.key);return `<option value="${id}" ${id===(preferredSeat||person.seat)?'selected':''} ${occupied?'disabled':''}>${label}${occupied?' · '+escape(occupied.name):''}</option>`;}).join('')}</select></label><label data-classroom-field>강의실 번호·이름<input name="classroom" maxlength="30" placeholder="예: 301호" value="${escape(person.classroom||'')}" ${!editable||!isToday?'disabled':''}></label>${editable&&isToday?'<button type="button" data-action="seat">자리 저장</button>':''}<section class="mo-status-editor"><label>현재 상태<input name="presence" maxlength="60" placeholder="예: 커피 픽업하러 가는 중" value="${escape(person.presence||'')}" ${!editable||!isToday?'readonly':''}></label><div><span class="mo-status-preview"></span>${editable&&isToday?'<button type="button" data-action="presence">상태 저장</button>':''}</div><small>동료에게만 표시됩니다. 비워서 저장하면 상태를 지웁니다.</small></section><hr><div class="mo-task-list" aria-label="진행 업무 목록">${tasks.map(t=>`<button type="button" data-task="${escape(t.id)}" aria-pressed="${t.id===person.task?.id}"><span>${escape(t.text)}</span><small>${Number(t.progress)||0}%${t.id===selectedId?' · 말풍선 표시 중':''}</small></button>`).join('')}</div>${editable&&isToday&&tasks.length?'<button type="button" data-new-task>＋ 새로운 업무</button>':''}<label>${person.task?'진행 중인 업무':'새로운 업무'}<textarea name="text" maxlength="500" rows="3" placeholder="지금 하고 있는 업무를 알려주세요" ${!editable||!isToday?'readonly':''}>${escape(person.task?.text||'')}</textarea></label>${person.task?`<p class="mo-task-time">시작 ${escape(person.task.startedAt.slice(0,10))} ${clock(person.task.startedAt)} · ${escape(person.task.startedBy)}</p><p class="mo-help">완료하면 수정한 최종 내용과 시작·완료 시각이 해당 업무일의 일지에 기록됩니다.</p>`:'<p class="mo-help">업무 시작을 누르면 선택한 자리와 업무가 함께 저장되어 동료들에게 공유됩니다.</p>'}<label class="mo-progress-editor">진행률 <output>${Number(person.task?.progress)||0}%</output><input name="progress" type="range" min="0" max="100" step="5" value="${Number(person.task?.progress)||0}" ${!editable||!isToday?'disabled':''}></label><p class="mo-icon-preview" aria-live="polite"></p><p class="mo-form-error" role="alert"></p></div><footer><button type="button" data-open-history>업무 히스토리</button>${editable?person.task?`${isToday?'<button type="button" data-action="select">말풍선에 표시</button><button type="button" data-action="edit">내용·진행률 저장</button>':''}<button type="button" data-action="cancel">업무 취소</button><button type="button" class="mo-primary" data-action="complete">✓ 완료하고 일지 기록</button>`:isToday?'<button type="button" class="mo-primary" data-action="start">업무 시작</button>':'':'<span>업무 내용 보기 · 본인과 업무 관리 권한자만 수정할 수 있습니다.</span>'}</footer></form>`;
  const form=dialog.querySelector('form');
  const field=form.elements.presence,previewStatus=form.querySelector('.mo-status-preview');
  const updatePreview=()=>{const text=field.value.trim();previewStatus.innerHTML=text?activityIcon(text)+'<span>'+escape(text)+'</span>':'';};

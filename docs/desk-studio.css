@@ -1,9 +1,5 @@
 /* Portal shell and workspaces. Inventory remains the reference, with its own scoped rules. */
 :root {
-  --studio-paper:#fff; --studio-bg:#f5f7fb; --studio-ink:#172237; --studio-text:#35465f;
-  --studio-muted:#61708a; --studio-line:#e5eaf1; --studio-control:#dce3ee;
-  --studio-action:#235ee8; --studio-pressed:#194abc; --studio-tint:#edf3ff; --studio-tab:#202c43;
-  --studio-panel-shadow:0 4px 18px #23406f06;
   --studio-pad:clamp(16px,1.8vw,30px);
   --studio-gap:clamp(16px,1.55vw,28px);
 }
@@ -272,7 +268,6 @@ body.desk-daily-journal-mode #moduleExpense .journal-review-column #deskLiveFeed
   background:#eef4ff; border:0; box-shadow:none; border-radius:16px; margin:0;
   color:#243862; padding:18px 20px; font-family:inherit; min-width:0;
 }
-#deskMiniOffice .mo-board-ledge { display:none; }
 #deskMiniOffice .mo-board header { border-color:#d9e5fa; }
 #deskOfficeNoticesTitle { font-size:17px; font-weight:700; letter-spacing:-.03em; color:#183975; }
 #deskMiniOffice .mo-board-count { background:#dfeaff; border-radius:7px; padding:5px 8px; color:#2452af; font-weight:600; }
@@ -297,7 +292,7 @@ body.desk-daily-journal-mode #moduleExpense .journal-review-column #deskLiveFeed
 #deskJournalWorkerTabs .desk-worker-tab:not(.active) { background:white !important; border-color:var(--studio-line) !important; }
 #deskJournalWorkerTabs .desk-worker-tab:not(.active):hover { background:var(--studio-bg) !important; }
 #deskJournalWorkerTabs .desk-worker-tab.active { background:var(--studio-tint) !important; border-color:#7097f2 !important; color:#1548be !important; }
-#deskJournalWorkerTabs .desk-worker-today-label { color:#15725e; font-size:10px; margin-right:auto; }
+#deskJournalWorkerTabs .desk-worker-today-label { color:var(--studio-pressed); font-size:10px; margin-right:auto; }
 #deskJournalWorkerTabs .desk-worker-tab :is(.desk-worker-tab-count,.desk-worker-tab-pending) { padding:2px 4px; min-width:19px; border:0; font-size:11px; border-radius:6px; line-height:1.35; background:#edf1f7; color:#4a5b77; }
 #deskJournalWorkerTabs .desk-worker-tab .desk-worker-tab-pending { background:#ffecef; color:#ba3145; }
 #deskMiniOffice .shift-checks [role=tablist] { background:#f3f5f9; }
@@ -314,6 +309,52 @@ body.desk-daily-journal-mode #moduleExpense .journal-review-column #deskLiveFeed
 #moduleExpense .desk-task-ledger-stat.is-total strong { color:var(--studio-pressed); }
 #moduleExpense .desk-task-ledger-stat.active, #moduleExpense .desk-worker-detail-tab.active { border-color:#c8dcff; color:var(--studio-pressed); background:var(--studio-tint); }
 #moduleExpense .desk-memo-submit-btn { background:var(--studio-action); border-color:var(--studio-action); color:white; border-radius:10px; }
+#moduleExpense .desk-memo-submit-btn:hover:enabled { background:var(--studio-pressed); }
+#moduleExpense :is(.journal-board-tabs,.desk-worker-detail-tabs) { width:fit-content; max-width:100%; margin:0 0 15px; }
+#moduleExpense :is(.desk-journal-composer,.desk-task-queue-card,.desk-journal-timeline-card) {
+  border-radius:15px; border-color:var(--studio-line);
+}
+#moduleExpense :is(#deskJournalDrafts,#deskDailyRecovery) {
+  border:1px solid var(--studio-line); border-radius:12px; color:var(--studio-text); background:var(--studio-paper);
+}
+#moduleExpense :is(#deskJournalDrafts,#deskDailyRecovery) summary { color:var(--studio-text); font-size:13px; font-weight:600; }
+#moduleExpense :is(#deskJournalDrafts,#deskDailyRecovery) summary::marker { color:var(--studio-muted); }
+#moduleExpense :is(#deskJournalDrafts,#deskDailyRecovery) summary :is(span,strong) { color:var(--studio-pressed); }
+#moduleExpense :is(.desk-journal-shift-pill,.desk-type-auto-hint,#deskJournalMemoMeta,.desk-task-queue-count) {
+  display:inline-flex; align-items:center; background:var(--studio-tint); color:var(--studio-pressed);
+  border:0; border-radius:7px; font-size:12px; font-weight:600; padding:4px 8px;
+}
+#moduleExpense .desk-memo-compose-input { background:white; border-color:var(--studio-control); border-radius:12px; color:var(--studio-ink); }
+#moduleExpense .desk-memo-compose-input:focus { border-color:#7fa6f7; box-shadow:0 0 0 3px #235ee817; }
+#moduleExpense #deskMemoTypeChips button { border-radius:9px; font-weight:550; }
+#moduleExpense #deskMemoTypeChips button:not(.active):hover { box-shadow:inset 0 0 0 1px currentColor; }
+#moduleExpense #deskMemoTypeChips button.active {
+  color:white; background:var(--studio-action); border-color:var(--studio-action); outline:0;
+}
+#moduleExpense #deskMemoTypeChips button.active:focus-visible {
+  outline:2px solid var(--studio-action); outline-offset:3px;
+}
+#moduleExpense .desk-task-filter-row {
+  display:flex; flex-wrap:wrap; gap:3px; padding:4px; border-radius:11px; background:var(--studio-bg); border:0;
+}
+#moduleExpense .desk-task-filter-row button { min-height:33px; font-weight:550; padding:6px 11px; border-radius:8px; color:var(--studio-muted); }
+#moduleExpense .desk-task-filter-row button:hover { color:var(--studio-pressed); background:var(--studio-tint); }
+#moduleExpense .desk-task-filter-row button.active {
+  color:var(--studio-pressed); background:white; box-shadow:0 1px 4px #1a356520; font-weight:650;
+}
+#moduleExpense #deskSelfTaskComposer { background:white; border-color:var(--studio-edge); border-radius:11px; }
+#moduleExpense #deskSelfTaskComposer summary { background:#f4f8ff; border-radius:10px; color:var(--studio-pressed); flex-wrap:wrap; gap:4px 9px; }
+#moduleExpense #deskSelfTaskComposer summary:hover { background:var(--studio-tint); }
+#moduleExpense #deskSelfTaskComposer[open] summary { border-radius:10px 10px 0 0; }
+#moduleExpense #deskSelfTaskComposer[open] summary svg { transform:rotate(45deg); }
+#moduleExpense :is(.desk-completed-toggle,.desk-task-more-btn) { color:var(--studio-pressed); border-radius:8px; font-weight:600; }
+#moduleExpense .desk-completed-toggle:hover { background:var(--studio-tint); }
+#moduleExpense .desk-empty { background:#f9faff; color:var(--studio-muted); border-color:var(--studio-control); border-radius:10px; }
+@container journal (max-width:460px) {
+  #moduleExpense :is(.journal-board-tabs,.desk-worker-detail-tabs) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; }
+  #moduleExpense :is(.journal-board-tabs,.desk-worker-detail-tabs) button { font-size:12px; padding-inline:2px; }
+  #moduleExpense .desk-task-filter-row button { font-size:12px; padding-inline:6px; flex:auto; }
+}
 @container journal (max-width:920px) {
   body.desk-daily-journal-mode #moduleExpense .journal-review-column .desk-journal-layout.manager-mode, body #moduleExpense .journal-workspace { grid-template-columns:minmax(0,1fr); }
   #moduleExpense .desk-journal-layout.manager-mode > .desk-journal-main { grid-column:1; grid-row:2; }
@@ -519,6 +560,125 @@ body.desk-daily-journal-mode #moduleExpense .journal-review-column #deskLiveFeed
   #moduleExpense .desk-fixed-worker-nav .desk-fixed-worker-tab { flex:0 0 118px; }
   #moduleExpense :is(.desk-fixed-current-actions,.desk-fixed-current-worker,.desk-fixed-schedule-panel-head) { min-width:0; max-width:100%; flex-wrap:wrap; }
   #moduleExpense .desk-fixed-current-actions button { min-width:0; white-space:normal; }
+}
+
+/* The roster detail and its five views share the same selection language as the board. */
+#moduleExpense .desk-calendar-side {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:18px;
+  background:transparent; border:0; padding:0; box-shadow:none;
+}
+#moduleExpense .desk-calendar-side > .desk-side-card {
+  border:1px solid var(--studio-line); border-radius:16px; padding:clamp(12px,1.65cqi,22px);
+  background:var(--studio-paper); gap:16px; min-width:0; box-shadow:none;
+}
+#moduleExpense .desk-calendar-side > .desk-insights {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; align-content:start;
+}
+#moduleExpense #deskInsightTitle { margin:0; color:var(--studio-ink); font-size:17px; font-weight:700; letter-spacing:-.025em; }
+#moduleExpense :is(.desk-insight-tabs,.journal-board-tabs,.desk-worker-detail-tabs) {
+  display:flex; flex-wrap:wrap; gap:3px; padding:4px; border:0; border-radius:12px;
+  align-items:center; background:var(--studio-bg);
+}
+#moduleExpense :is(.desk-insight-tabs,.journal-board-tabs,.desk-worker-detail-tabs) button {
+  display:inline-flex; justify-content:center; align-items:center; gap:6px; margin:0;
+  padding:8px 13px; min-height:36px; border:0; border-radius:9px; background:transparent; color:var(--studio-text);
+  box-shadow:none; cursor:pointer; font:inherit; font-size:13px; font-weight:600; line-height:1.3;
+  transition:background .15s,color .15s;
+}
+#moduleExpense :is(.desk-insight-tabs,.journal-board-tabs,.desk-worker-detail-tabs) button:hover {
+  color:var(--studio-pressed); background:#e5edfd;
+}
+#moduleExpense :is(.desk-insight-tabs,.journal-board-tabs,.desk-worker-detail-tabs) button:is([aria-selected=true],[aria-pressed=true]) {
+  color:white; background:var(--studio-tab); box-shadow:0 1px 3px #1722371a;
+}
+#moduleExpense :is(.desk-insight-tabs,.desk-insight-worker-btn,.journal-board-tabs,.desk-worker-detail-tabs) svg {
+  width:16px; height:16px; flex:none; color:inherit;
+}
+#moduleExpense .desk-insight-list {
+  grid-column:1/-1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px; align-items:start; min-width:0;
+}
+#moduleExpense .desk-insight-item {
+  grid-template-columns:34px minmax(0,1fr); gap:12px; padding:15px;
+  background:#f8faff; border-radius:13px; border:1px solid var(--studio-line); min-width:0;
+}
+#moduleExpense .desk-insight-item:only-child { grid-column:1/-1; }
+#moduleExpense .desk-insight-item-top { margin:0; min-height:21px; }
+#moduleExpense .desk-insight-item strong { color:var(--studio-ink); font-size:14px; font-weight:700; }
+#moduleExpense .desk-insight-item p {
+  margin:5px 0 0; color:#53647f; line-height:1.65; font-size:13px; font-weight:450;
+  word-break:keep-all; overflow-wrap:anywhere;
+}
+#moduleExpense .desk-insight-icon {
+  width:34px; height:34px; border-radius:11px; border:0; background:#e5eeff; color:var(--studio-action);
+}
+#moduleExpense .desk-insight-icon svg { width:18px; height:18px; }
+#moduleExpense .desk-insight-item:nth-child(3n+2) .desk-insight-icon { color:#6744bc; background:#eeeaff; }
+#moduleExpense .desk-insight-item:nth-child(3n) .desk-insight-icon { color:#096995; background:#e0f3ff; }
+#moduleExpense .desk-insight-rank-list { margin-top:13px; gap:7px; }
+#moduleExpense .desk-insight-rank-list li {
+  padding:9px 12px; border:1px solid var(--studio-line); gap:10px; background:white;
+  font-variant-numeric:tabular-nums;
+}
+#moduleExpense .desk-insight-rank-num {
+  width:24px; height:24px; border-radius:8px; color:var(--studio-pressed); background:var(--studio-tint); font-size:12px; font-weight:700;
+}
+#moduleExpense .desk-insight-rank-list li:first-child .desk-insight-rank-num { color:white; background:var(--studio-action); }
+#moduleExpense .desk-insight-rank-main strong { font-size:13px; }
+#moduleExpense .desk-insight-rank-main small { color:var(--studio-muted); font-size:12px; font-weight:500; }
+#moduleExpense .desk-insight-rank-value { color:var(--studio-ink); font-size:14px; font-weight:700; }
+#moduleExpense .desk-insight-worker-btn {
+  min-height:34px; padding:6px 11px; border-radius:9px; background:white; border:1px solid var(--studio-control);
+  font-size:13px; font-weight:650; color:var(--studio-text); box-shadow:0 1px 3px #17223708;
+}
+#moduleExpense .desk-insight-worker-btn:is(:hover,[aria-expanded=true]) {
+  border-color:#9bbaff; background:var(--studio-tint); color:var(--studio-pressed);
+}
+#moduleExpense .desk-insight-worker-btn[aria-expanded=true] svg { transform:rotate(180deg); }
+#moduleExpense .desk-mini-calendar {
+  border-color:var(--studio-line); border-radius:12px; background:white; padding:12px;
+  font-variant-numeric:tabular-nums;
+}
+#moduleExpense .desk-mini-calendar-weekdays span { font-size:11px; font-weight:600; color:var(--studio-muted); }
+#moduleExpense .desk-mini-calendar-cell:not(.blank) { border-radius:7px; background:var(--studio-bg); color:var(--studio-muted); font-size:12px; font-weight:550; }
+#moduleExpense .desk-mini-calendar-cell.worked { color:white; background:var(--studio-action); box-shadow:none; font-weight:700; }
+#moduleExpense :is(.desk-day-report-kicker,.desk-day-report-stat-icon,.desk-day-phone-count,.desk-day-calendar-slot-icon,.desk-analytics-report-badge) {
+  border-color:var(--studio-edge); background:var(--studio-tint); color:var(--studio-pressed);
+}
+#moduleExpense :is(.desk-day-calendar-slot,.desk-day-shift-table-wrap,.desk-day-calendar-status:not(.loading,.error),.desk-day-calendar-refresh-btn,.desk-calendar-side .desk-icon-btn,.desk-notice) {
+  background:var(--studio-paper); border-color:var(--studio-line); color:var(--studio-text); border-radius:10px;
+}
+#moduleExpense :is(.desk-day-calendar-refresh-btn,.desk-calendar-side .desk-icon-btn):hover { color:var(--studio-pressed); background:var(--studio-tint); }
+#moduleExpense .desk-day-shift-table-wrap th { color:var(--studio-muted); background:var(--studio-bg); }
+#moduleExpense .desk-insight-column { min-width:0; display:grid; gap:12px; align-content:start; }
+#moduleExpense .desk-insight-worker-btn { flex-wrap:wrap; justify-content:center; gap:6px; }
+#moduleExpense .desk-insight-worker-btn span { color:var(--studio-pressed); font-weight:550; font-size:12px; }
+#moduleExpense :is(.desk-day-report-head,.desk-day-phone-head,.desk-day-calendar-placeholder-head) { border-color:var(--studio-line); }
+#moduleExpense :is(.desk-day-phone-schedule,.desk-day-calendar-placeholder,.desk-day-copy-frame) {
+  box-shadow:none; border:1px solid var(--studio-line); border-radius:13px;
+}
+#moduleExpense .desk-day-report-actions { background:#e9eef7; border:0; border-radius:11px; padding:4px; gap:4px; }
+#moduleExpense .desk-day-report-date-btn { border-radius:8px; font-size:13px; font-weight:600; color:var(--studio-text); }
+#moduleExpense .desk-day-report-date-btn:hover { background:var(--studio-tint); color:var(--studio-pressed); }
+#moduleExpense .desk-day-report-date-btn.active { background:white; box-shadow:0 1px 4px #1a35651a; color:var(--studio-pressed); }
+#moduleExpense .desk-day-report-title { color:var(--studio-ink); font-size:21px; letter-spacing:-.025em; font-weight:750; }
+#moduleExpense .desk-day-report-sub { font-weight:500; color:var(--studio-muted); }
+#moduleExpense .desk-day-report-kicker { background:none; font-weight:600; }
+#moduleExpense .desk-day-report-worker-card:not(.is-unavailable) .desk-day-report-duration { background:var(--studio-bg); color:var(--studio-text); }
+@container planning (max-width:750px) {
+  #moduleExpense .desk-calendar-side > .desk-insights, #moduleExpense .desk-insight-list { grid-template-columns:minmax(0,1fr); gap:12px; }
+  #moduleExpense .desk-insight-tabs button { padding-inline:5px; flex:1 1 auto; }
+}
+@container planning (max-width:520px) {
+  #moduleExpense .desk-insight-tabs { display:grid; grid-template-columns:1fr 1.4fr 1fr 1fr .85fr; gap:2px; }
+  #moduleExpense .desk-insight-tabs button { flex-direction:column; padding:7px 0; gap:5px; font-size:12px; }
+  #moduleExpense .desk-insight-item { grid-template-columns:minmax(0,1fr); gap:8px; padding:12px; position:relative; }
+  #moduleExpense .desk-insight-item-top { min-height:30px; padding-left:38px; }
+  #moduleExpense .desk-insight-icon { position:absolute; top:12px; left:12px; width:30px; height:30px; border-radius:9px; }
+  #moduleExpense .desk-insight-rank-list li { padding:9px; gap:6px; }
+  #moduleExpense .desk-insight-rank-value { font-size:13px; }
+  #moduleExpense .desk-mini-calendar { padding:8px; }
+  #moduleExpense :is(.desk-mini-calendar-weekdays,.desk-mini-calendar-grid) { gap:3px; }
 }
 
 /* Calendar: selected day and navigation are separate from category colours. */
@@ -863,3 +1023,9 @@ body .desk-picker .dp-grid button[aria-current=date] { box-shadow:inset 0 0 0 1p
 body .desk-picker .dp-grid button[aria-pressed=true] { background:var(--studio-action); color:white; }
 body .desk-picker footer [data-today] { color:var(--studio-pressed); }
 body .desk-picker :is(button,input):focus-visible { outline-color:var(--studio-action); }
+
+/* Small labels on coloured surfaces */
+#moduleExpense .desk-day-version-btn :is(.version-main,.version-account) { color:var(--studio-muted); font-size:11px; }
+#moduleTuition .tuition-priority-rank {
+  color:var(--studio-ink); background:var(--st-bg,var(--studio-bg)); font-weight:700; border-radius:8px; box-shadow:none;
+}

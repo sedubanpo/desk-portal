@@ -12,7 +12,7 @@ body #moduleTuition .tuition-month-browser-label {display:none;}
 body #moduleTuition .tuition-year-nav {grid-column:1;grid-row:1;gap:8px;}
 body #moduleTuition .tuition-month-grid {grid-column:2;grid-row:1;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;margin:0;}
 body #moduleTuition .tuition-month-grid button {padding:8px 1px;min-width:0;font-size:11px;border-radius:5px;min-height:34px;}
-body #moduleTuition .tuition-month-grid button.active {background:var(--tr-green);color:white;border-color:var(--tr-green);}
+body #moduleTuition .tuition-month-grid button.active {background:var(--studio-action);color:white;border-color:var(--studio-action);}
 body #moduleTuition .tuition-month-search {grid-column:3;grid-row:1;min-width:0;height:36px;border:1px solid var(--tr-line);border-radius:6px;}
 body #moduleTuition .tuition-month-search input {font-size:12px;}
 body #moduleTuition .tuition-month-create-btn {grid-column:4;grid-row:2;width:auto;justify-self:end;}
@@ -22,26 +22,26 @@ body #moduleTuition .tuition-topbar>.field label {white-space:nowrap;margin:0;fo
 body #moduleTuition .tuition-topbar>.field select {min-height:34px;}
 body #moduleTuition .tuition-topbar-actions {display:flex;gap:8px;flex:none;}
 body #moduleTuition button,body #moduleTuition select {font:inherit;}
-body #moduleTuition .tuition-topbar-actions button {min-height:35px;padding:8px 12px;border:1px solid var(--tr-green);border-radius:6px;box-shadow:none;background:var(--tr-white);color:var(--tr-green);font-size:12px;}
-body #moduleTuition #tuitionRefreshBtn {background:var(--tr-green);color:white;}
+body #moduleTuition .tuition-topbar-actions button {min-height:35px;padding:8px 12px;border:1px solid var(--studio-action);border-radius:6px;box-shadow:none;background:var(--tr-white);color:var(--studio-action);font-size:12px;}
+body #moduleTuition #tuitionRefreshBtn {background:var(--studio-action);color:white;}
 body #moduleTuition .tuition-ops-status {order:20;margin:0;background:transparent;border:0;padding:5px 12px;}
 body #moduleTuition .tuition-cards {display:grid;grid-template-columns:repeat(4,minmax(100px,1fr)) repeat(2,minmax(158px,1.35fr)) 90px;gap:8px;padding:16px;background:var(--tr-white);border:1px solid var(--tr-line);border-radius:var(--tr-radius);}
 body #moduleTuition .tuition-metric-card {display:flex;align-items:center;gap:10px;border:1px solid var(--tr-line);border-radius:8px;padding:15px 10px;min-height:86px;box-shadow:none;}
 body #moduleTuition .tuition-metric-card .label {font-size:11px;color:var(--tr-ink);font-weight:650;}
 body #moduleTuition .tuition-metric-card .value {font-size:21px;color:var(--tr-ink);font-weight:750;letter-spacing:-.5px;font-variant-numeric:tabular-nums;white-space:nowrap;}
 body #moduleTuition .tuition-metric-card .meta {font-size:10px;color:var(--tr-muted);margin-top:3px;}
-body #moduleTuition .tuition-metric-icon {width:36px;height:36px;flex:0 0 36px;border:0;border-radius:50%;background:#e7faf1;color:var(--tr-green);}
+body #moduleTuition .tuition-metric-icon {width:36px;height:36px;flex:0 0 36px;border:0;border-radius:50%;background:var(--studio-bg);color:var(--tr-green);}
 body #moduleTuition .tuition-metric-icon.blue {background:#eef4ff;color:#386edc;}
 body #moduleTuition .tuition-metric-icon.warn {background:#fff3e8;color:#e27329;}
 body #moduleTuition .tuition-money-row {display:block;}
 body #moduleTuition .tuition-outstanding-side {font-size:10px;border:0;background:none;padding:0;color:var(--tr-muted);margin-top:4px;}
-body #moduleTuition .tuition-unpaid-btn {padding:0;min-height:0;border:0;background:none;font-size:10px;color:var(--tr-green);text-decoration:underline;}
+body #moduleTuition .tuition-unpaid-btn {padding:0;min-height:0;border:0;background:none;font-size:10px;color:var(--studio-action);text-decoration:underline;}
 .tr-rate {width:76px;height:76px;border-radius:50%;background:conic-gradient(var(--tr-green) var(--rate,0%),#e4eced 0);align-self:center;justify-self:center;padding:8px;box-sizing:border-box;}
 .tr-rate>div {border-radius:50%;background:white;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;}
 .tr-rate small {font-size:9px;color:var(--tr-muted);}.tr-rate strong {font-size:13px;}
 body #moduleTuition .tuition-action-frame {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:4px;border:1px solid var(--tr-line);border-radius:9px;background:white;}
 body #moduleTuition .tuition-action-btn {display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;border-radius:6px;border:0;color:var(--tr-ink);background:white;font-size:12px;box-shadow:none;}
-body #moduleTuition .tuition-action-btn.primary {background:var(--tr-green);color:white;}
+body #moduleTuition .tuition-action-btn.primary {background:var(--studio-action);color:white;}
 body #moduleTuition .tuition-action-btn svg {width:17px;height:17px;}
 body #moduleTuition .table-panel {border:1px solid var(--tr-line);border-radius:var(--tr-radius);box-shadow:var(--tr-shadow);background:white;padding:16px;min-height:0!important;overflow:visible;}
 body #moduleTuition .table-head {border:0;padding:0 0 12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;}
@@ -73,12 +73,12 @@ body #moduleTuition .tuition-amount-copy .k {display:none;}
 body #moduleTuition .tuition-amount-cell .v {font-size:12px;font-weight:550;color:var(--tr-ink);font-variant-numeric:tabular-nums;}
 body #moduleTuition .tuition-amount-cell.outstanding .v {color:var(--tr-danger);}
 body #moduleTuition .tuition-amount-cell svg {display:none;}
-body #moduleTuition .tuition-table .act-btn {border:1px solid var(--tr-line);border-radius:5px;background:white;color:var(--tr-green);box-shadow:none;font-size:11px;padding:6px 9px;min-height:30px;white-space:nowrap;}
-body #moduleTuition .tuition-table [data-pay-student] {color:white;background:var(--tr-green);border-color:var(--tr-green);}
+body #moduleTuition .tuition-table .act-btn {border:1px solid var(--tr-line);border-radius:5px;background:white;color:var(--studio-action);box-shadow:none;font-size:11px;padding:6px 9px;min-height:30px;white-space:nowrap;}
+body #moduleTuition .tuition-table [data-pay-student] {color:white;background:var(--studio-action);border-color:var(--studio-action);}
 body #moduleTuition .tuition-table [data-pay-student] svg {width:13px;height:13px;}
 .tr-student-pagination {display:flex;align-items:center;justify-content:center;gap:6px;padding-top:14px;font-size:11px;}
 .tr-student-pagination button {border:1px solid var(--tr-line);border-radius:5px;min-width:30px;min-height:30px;background:white;color:var(--tr-ink);cursor:pointer;}
-.tr-student-pagination button[aria-current] {background:var(--tr-green);color:white;border-color:var(--tr-green);}
+.tr-student-pagination button[aria-current] {background:var(--studio-action);color:white;border-color:var(--studio-action);}
 .tr-student-pagination button:disabled {opacity:.4;cursor:default;}.tr-student-pagination>span {color:var(--tr-muted);margin-left:8px;}
 .tr-support {padding:12px;border:1px solid var(--tr-line);border-radius:8px;background:white;}.tr-support summary {cursor:pointer;color:var(--tr-muted);font-size:12px;}.tr-support .tuition-layout {margin-top:12px;}
 body #moduleTuition .tr-inline-report {position:static;inset:auto;background:none;padding:0;z-index:auto;align-items:stretch;justify-content:stretch;width:100%;height:auto;}
@@ -88,19 +88,19 @@ body #moduleTuition .tr-hide-school .tr-student-school,.tr-hide-count .tuition-c
 .tr-filter-anchor {position:relative;grid-column:4;grid-row:1;}
 .tr-popover {position:absolute;right:0;top:44px;z-index:50;width:300px;max-width:calc(100vw - 48px);padding:18px;border:1px solid var(--tr-line);border-radius:10px;background:white;box-shadow:0 12px 40px #193c2926;}
 .tr-popover-title {display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;}
-.tr-popover-title button {border:0;background:none;color:var(--tr-green);font-size:11px;}
+.tr-popover-title button {border:0;background:none;color:var(--studio-action);font-size:11px;}
 .tr-filter-grid {display:grid;grid-template-columns:1fr 1fr;gap:14px;}.tr-filter-grid label {display:flex;flex-direction:column;gap:7px;font-size:12px;}.tr-filter-grid select,.tr-filter-grid input {box-sizing:border-box;width:100%;min-width:0;border:1px solid var(--tr-line);border-radius:6px;padding:8px;background:white;color:var(--tr-ink);font-size:12px;}.tr-filter-grid select:disabled {background:var(--tr-soft);color:var(--tr-muted);cursor:not-allowed;}.tr-filter-grid small {color:var(--tr-muted);font-size:10px;}.tr-span {grid-column:1/-1;}
-.tr-popover footer {display:flex;justify-content:flex-end;gap:8px;margin-top:18px;}.tr-popover footer button,.tr-section-heading button,.tr-receipts button {border:1px solid var(--tr-line);border-radius:6px;padding:7px 12px;background:white;color:var(--tr-green);cursor:pointer;}.tr-popover footer .tr-primary {background:var(--tr-green);color:white;}.tr-filter-error {font-size:12px;color:var(--tr-danger);}
+.tr-popover footer {display:flex;justify-content:flex-end;gap:8px;margin-top:18px;}.tr-popover footer button,.tr-section-heading button,.tr-receipts button {border:1px solid var(--tr-line);border-radius:6px;padding:7px 12px;background:white;color:var(--studio-action);cursor:pointer;}.tr-popover footer .tr-primary {background:var(--studio-action);color:white;}.tr-filter-error {font-size:12px;color:var(--tr-danger);}
 body .tr-drawer {padding:0;justify-content:flex-end;background:rgba(13,32,47,.22);}
-body .tr-drawer>.tuition-wide-modal {width:490px;max-width:min(490px,100vw)!important;height:100dvh;max-height:100dvh;border-radius:12px 0 0 12px;padding:24px;box-sizing:border-box;background:white;box-shadow:-12px 0 40px #18302415;overflow:auto;color:var(--tr-ink);}
+body .tr-drawer>.tuition-wide-modal {width:490px;max-width:min(490px,100vw)!important;height:100dvh;max-height:100dvh;border-radius:12px 0 0 12px;padding:24px;box-sizing:border-box;background:white;box-shadow:-12px 0 40px #235ee815;overflow:auto;color:var(--tr-ink);}
 .tr-drawer .tuition-wide-title {font-size:19px;}.tr-drawer .tuition-wide-title .student-identity {display:flex;align-items:center;gap:12px;}.tr-drawer .tuition-wide-title img {width:40px;height:40px;}
 .tr-drawer .tuition-history-tabs {display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--tr-line);padding:0;margin:18px 0;}
-.tr-drawer .tuition-history-tab {font-size:12px;padding:10px 8px;border:0;border-radius:0;background:white;color:var(--tr-muted);box-shadow:none;}.tr-drawer .tuition-history-tab.active {color:var(--tr-green);border-bottom:2px solid var(--tr-green);background:white;}.tr-drawer .tuition-history-tab:disabled {font-size:10px;opacity:.65;}
+.tr-drawer .tuition-history-tab {font-size:12px;padding:10px 8px;border:0;border-radius:0;background:white;color:var(--tr-muted);box-shadow:none;}.tr-drawer .tuition-history-tab.active {color:var(--studio-action);border-bottom:2px solid var(--studio-action);background:white;}.tr-drawer .tuition-history-tab:disabled {font-size:10px;opacity:.65;}
 .tr-drawer-kpis {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}.tr-drawer-kpis>div {padding:15px 10px;border:1px solid var(--tr-line);background:var(--tr-soft);border-radius:7px;}.tr-drawer-kpis small {display:block;color:var(--tr-muted);font-size:11px;}.tr-drawer-kpis strong {display:block;font-size:16px;margin-top:8px;font-variant-numeric:tabular-nums;}
 .tr-section-heading {display:flex;justify-content:space-between;align-items:center;margin:22px 0 10px;font-size:13px;}.tr-section-heading button {font-size:12px;}
 .tr-receipts article {display:flex;gap:12px;align-items:center;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--tr-line);}.tr-receipts strong {font-size:14px;}.tr-receipts small {display:block;color:var(--tr-muted);margin-top:5px;font-size:11px;}
 .tr-empty {text-align:center;color:var(--tr-muted);padding:30px 8px;font-size:13px;}.tr-muted {color:var(--tr-muted);font-size:12px;}
-.tr-contact-entry {display:grid;grid-template-columns:1fr auto;gap:8px;padding:16px 0;border-bottom:1px solid var(--tr-line);}.tr-contact-entry time {font-size:11px;color:var(--tr-muted);}.tr-contact-entry p {grid-column:1/-1;margin:0;font-size:13px;white-space:pre-wrap;}.tr-contact-entry small {grid-column:1/-1;color:var(--tr-muted);font-size:11px;}.tr-channel {color:var(--tr-green);background:var(--tr-paid);border-radius:5px;padding:3px 7px;font-size:11px;}.tr-actor {display:inline-flex;align-items:center;justify-content:center;width:23px;height:23px;border-radius:50%;background:var(--tr-soft);margin-right:6px;}
+.tr-contact-entry {display:grid;grid-template-columns:1fr auto;gap:8px;padding:16px 0;border-bottom:1px solid var(--tr-line);}.tr-contact-entry time {font-size:11px;color:var(--tr-muted);}.tr-contact-entry p {grid-column:1/-1;margin:0;font-size:13px;white-space:pre-wrap;}.tr-contact-entry small {grid-column:1/-1;color:var(--tr-muted);font-size:11px;}.tr-channel {color:var(--studio-action);background:var(--tr-paid);border-radius:5px;padding:3px 7px;font-size:11px;}.tr-actor {display:inline-flex;align-items:center;justify-content:center;width:23px;height:23px;border-radius:50%;background:var(--tr-soft);margin-right:6px;}
 .tr-drawer .tuition-history-kpis {grid-template-columns:repeat(2,minmax(0,1fr));}.tr-drawer .tuition-history-item {display:block;}.tr-drawer .tuition-history-item .right {display:none;}
 body #tuitionPaymentModal>.modal-box,body #tuitionContactModal>.modal-box {max-width:600px!important;border-radius:12px;padding:24px;box-shadow:0 12px 50px #142b4926;}
 body #tuitionPaymentModal .modal-head,body #tuitionContactModal .modal-head {padding:0 0 16px;margin-bottom:16px;border-bottom:1px solid var(--tr-line);}
@@ -108,22 +108,22 @@ body #tuitionPaymentModal .tuition-modal-grid,body #tuitionContactModal .tuition
 body #tuitionPaymentModal .field label,body #tuitionContactModal .field label {font-size:12px;color:var(--tr-ink);}
 body #tuitionPaymentModal .tuition-choice-btn,body #tuitionContactModal .tuition-choice-btn {padding:8px;min-height:36px;box-shadow:none;font-size:12px;}
 body #tuitionPaymentModal .tuition-choice-btn svg,body #tuitionContactModal .tuition-choice-btn svg {width:16px;height:16px;}
-body #tuitionPaymentModal .modal-action.primary,body #tuitionContactModal .modal-action.primary {background:var(--tr-green);color:white;border-color:var(--tr-green);box-shadow:none;}
+body #tuitionPaymentModal .modal-action.primary,body #tuitionContactModal .modal-action.primary {background:var(--studio-action);color:white;border-color:var(--studio-action);box-shadow:none;}
 .tr-assistant-details {margin-top:16px;color:var(--tr-muted);font-size:12px;}.tr-assistant-details summary {cursor:pointer;}.tr-assistant-details .tuition-assistant {margin-top:12px;}
-#moduleTuition :focus-visible,.tr-drawer :focus-visible,#tuitionContactModal :focus-visible,#tuitionPaymentModal :focus-visible {outline:2px solid var(--tr-green);outline-offset:3px;}
+#moduleTuition :focus-visible,.tr-drawer :focus-visible,#tuitionContactModal :focus-visible,#tuitionPaymentModal :focus-visible {outline:2px solid var(--studio-action);outline-offset:3px;}
 @media(max-width:1400px){body #moduleTuition .tuition-cards {grid-template-columns:repeat(4,minmax(110px,1fr));}body #moduleTuition .tuition-metric-card:nth-child(5),body #moduleTuition .tuition-metric-card:nth-child(6){grid-column:span 1;}body #moduleTuition .tr-rate {grid-column:span 2;}body #moduleTuition .tuition-month-browser {grid-template-columns:130px minmax(300px,1fr) auto;}body #moduleTuition .tuition-month-search {grid-column:1/3;grid-row:2;}body #moduleTuition .tr-filter-anchor {grid-column:3;grid-row:2;}body #moduleTuition .tuition-month-create-btn{grid-column:3;grid-row:1;}}
 @media(max-width:760px){body #moduleTuition .tuition-page-head{padding:16px;display:block;}body #moduleTuition .tuition-sync-note{margin-top:10px;flex-wrap:wrap;}body #moduleTuition .tuition-topbar{padding:10px 16px;gap:10px;}body #moduleTuition .tuition-month-browser{grid-template-columns:1fr auto;}body #moduleTuition .tuition-year-nav{grid-column:1;grid-row:1;}body #moduleTuition .tuition-month-grid{grid-column:1/-1;grid-row:2;grid-template-columns:repeat(6,1fr);}body #moduleTuition .tuition-month-create-btn{grid-column:2;grid-row:1;}body #moduleTuition .tuition-month-search{grid-column:1;grid-row:3;}body #moduleTuition .tr-filter-anchor{grid-column:2;grid-row:3;}body #moduleTuition .tuition-topbar>.field{margin-left:0;flex:1 1 100%;}body #moduleTuition .tuition-topbar-actions{flex-wrap:wrap;width:100%;}body #moduleTuition .tuition-topbar-actions button{flex:1;font-size:11px;}body #moduleTuition .tuition-cards{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px;}body #moduleTuition .tuition-metric-card{padding:12px 8px;gap:7px;}body #moduleTuition .tuition-metric-card .value{font-size:17px;}body #moduleTuition .tuition-metric-icon{width:28px;height:28px;flex-basis:28px;}body #moduleTuition .tuition-action-frame{display:flex;overflow:auto;}body #moduleTuition .tuition-action-btn{flex:0 0 auto;padding:10px;}body #moduleTuition .table-panel{padding:10px;}body #moduleTuition .tr-table-tools{flex-wrap:wrap;}body #moduleTuition .meta-bar{margin-left:0;}body #moduleTuition .tr-list-summary{gap:8px;}body #moduleTuition .tr-list-summary span:last-child{margin-left:0;}body .tr-drawer>.tuition-wide-modal{border-radius:0;padding:18px;}body #tuitionPaymentModal>.modal-box,body #tuitionContactModal>.modal-box{padding:18px;} .tr-drawer-kpis strong{font-size:14px;}}
-.payment-link-dialog {--ds-primary:var(--tr-green);--ds-fg:var(--tr-ink);width:min(1060px,calc(100vw - 32px));border-color:var(--tr-line);box-shadow:0 20px 70px #10263926;}
+.payment-link-dialog {--ds-primary:var(--studio-action);--ds-fg:var(--tr-ink);width:min(1060px,calc(100vw - 32px));border-color:var(--tr-line);box-shadow:0 20px 70px #10263926;}
 .payment-link-dialog header {padding:22px 24px;}.payment-link-dialog header h2 {font-size:20px;}
 .payment-link-file {position:relative;display:flex;flex-direction:column;justify-content:center;gap:8px;text-align:center;background:var(--tr-soft);border:1px dashed #bacdd3;min-height:140px;padding:20px;}
-.payment-link-file strong {font-size:16px;color:var(--tr-ink);}.payment-link-file>span:not(.payment-link-upload-icon),.payment-link-file small {color:var(--tr-muted);font-weight:400;font-size:12px;}.payment-link-upload-icon {font-size:30px;line-height:1;color:var(--tr-green);}
-.payment-link-file input {font-size:12px;}.payment-link-file input::file-selector-button {border:1px solid var(--tr-line);background:white;border-radius:5px;padding:6px 10px;color:var(--tr-green);cursor:pointer;}
+.payment-link-file strong {font-size:16px;color:var(--tr-ink);}.payment-link-file>span:not(.payment-link-upload-icon),.payment-link-file small {color:var(--tr-muted);font-weight:400;font-size:12px;}.payment-link-upload-icon {font-size:30px;line-height:1;color:var(--studio-action);}
+.payment-link-file input {font-size:12px;}.payment-link-file input::file-selector-button {border:1px solid var(--tr-line);background:white;border-radius:5px;padding:6px 10px;color:var(--studio-action);cursor:pointer;}
 .payment-link-summary {display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 10px;}.payment-link-summary:empty {display:none;}.payment-link-summary>span {border:1px solid var(--tr-line);border-radius:6px;padding:9px 12px;color:var(--tr-muted);font-size:12px;}.payment-link-summary strong {margin-left:6px;color:var(--tr-ink);}
 .payment-link-result-filter {display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 0;font-size:12px;}.payment-link-result-filter>span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--tr-muted);max-width:60%;}
 .payment-link-dialog:has([data-preview]:empty) .payment-link-result-filter {display:none;}
 .payment-link-table {max-height:36vh;}.payment-link-table td {font-size:12px;}.payment-link-table tr[data-result=review] td {background:var(--tr-check);}.payment-link-table tr[data-result=duplicate] td {color:var(--tr-muted);}.payment-link-table tr[data-result=ready] td {background:var(--tr-paid);}
 .payment-link-dialog button:disabled {opacity:1;color:#8696a6;background:#f3f6f7;border-color:#e4ebee;cursor:not-allowed;}.payment-link-dialog select:disabled {color:#708092;opacity:1;background:#f4f7f8;}
-.payment-link-dialog footer {position:sticky;bottom:0;background:white;padding-bottom:8px;}.payment-link-dialog [data-stop] {margin-right:auto;}.payment-link-dialog [data-save]:disabled {background:#e5ece8;color:#728779;border-color:#e5ece8;}
+.payment-link-dialog footer {position:sticky;bottom:0;background:white;padding-bottom:8px;}.payment-link-dialog [data-stop] {margin-right:auto;}.payment-link-dialog [data-save]:disabled {background:var(--studio-tint);color:var(--studio-muted);border-color:var(--studio-line);}
 @media(min-width:1101px) and (max-width:1400px){body #moduleTuition .tuition-cards{grid-template-columns:repeat(4,minmax(90px,1fr)) repeat(2,minmax(140px,1.35fr)) 76px;}body #moduleTuition .tuition-cards .tr-rate{grid-column:auto;}body #moduleTuition .tuition-metric-card{gap:7px;padding:12px 8px;}body #moduleTuition .tuition-metric-card .value{font-size:18px;}body #moduleTuition .tuition-metric-icon{width:30px;height:30px;flex-basis:30px;}}
 body #moduleTuition .tuition-month-browser {padding:0;border:0;}
 body #moduleTuition .tuition-topbar>.field {flex-direction:row;}
@@ -131,12 +131,12 @@ body #moduleTuition .tuition-topbar>.field select {height:35px;min-height:35px;p
 body #moduleTuition .tuition-table .tuition-amount-cell {min-height:28px;}
 body #moduleTuition .tuition-student-cell {padding:0;display:inline-flex;vertical-align:middle;}
 body #moduleTuition .tuition-table td:first-child {white-space:nowrap;}
-#moduleTuition [data-tr-select],#tuitionSelectPage {accent-color:var(--tr-green);vertical-align:middle;margin-right:8px;}
+#moduleTuition [data-tr-select],#tuitionSelectPage {accent-color:var(--studio-action);vertical-align:middle;margin-right:8px;}
 .tr-selected-control {font-size:11px;display:flex;align-items:center;gap:4px;color:var(--tr-muted);}
 body #moduleTuition .tuition-table-wrap {max-height:560px;}
 body #moduleTuition .tuition-table th {position:sticky;top:0;z-index:2;}
 .tr-toasts {position:fixed;right:24px;bottom:24px;z-index:11000;display:grid;gap:8px;max-width:calc(100vw - 48px);}
-.tr-toast {display:flex;gap:18px;align-items:center;justify-content:space-between;border:1px solid #b8e4d0;border-radius:8px;background:#f0fff8;color:#086344;padding:14px 18px;box-shadow:0 6px 24px #163f2420;font-size:13px;max-width:440px;}
+.tr-toast {display:flex;gap:18px;align-items:center;justify-content:space-between;border:1px solid #b8e4d0;border-radius:8px;background:var(--studio-bg);color:#086344;padding:14px 18px;box-shadow:0 6px 24px #163f2420;font-size:13px;max-width:440px;}
 .tr-toast.is-error {background:#fff2f3;border-color:#f1c5cb;color:#aa283b;}.tr-toast button {border:0;background:none;color:inherit;font-size:20px;cursor:pointer;}
 #tuitionPaymentModal [hidden],#tuitionContactModal [hidden],#tuitionAmountAdjustModal [hidden] {display:none!important;}
 /* Authoritative detail adjustments: account-management identity and reporting. */
@@ -162,7 +162,7 @@ body #moduleTuition .tr-rate {border:0;cursor:pointer;color:var(--tr-ink);paddin
 .tr-collection-report {box-sizing:border-box;width:min(820px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:32px;border:1px solid var(--tr-line);border-radius:18px;background:white;color:var(--tr-ink);box-shadow:0 24px 80px #152c4933;font-family:inherit;font-weight:700;}
 .tr-collection-report::backdrop {background:#10243b66;}
 .tr-collection-report header {display:flex;justify-content:space-between;gap:16px;padding-bottom:24px;border-bottom:1px solid var(--tr-line);}
-.tr-collection-report header p {margin:0 0 8px;color:var(--tr-green);font-size:13px;}
+.tr-collection-report header p {margin:0 0 8px;color:var(--studio-action);font-size:13px;}
 .tr-collection-report h2 {margin:0 0 10px;font-size:27px;letter-spacing:-.7px;}
 .tr-collection-report header small {color:var(--tr-muted);font-size:12px;}
 .tr-collection-report [data-close-report] {align-self:flex-start;width:32px;height:32px;border:1px solid var(--tr-line);border-radius:50%;background:white;color:var(--tr-muted);font-size:22px;cursor:pointer;}
@@ -172,7 +172,7 @@ body #moduleTuition .tr-rate {border:0;cursor:pointer;color:var(--tr-ink);paddin
 .tr-report-ring span {font-size:12px;color:var(--tr-muted);}.tr-report-ring strong {font-size:48px;letter-spacing:-2px;font-variant-numeric:tabular-nums;}.tr-report-ring strong small {font-size:22px;margin-left:3px;}
 .tr-report-numbers section {padding:18px 0;border-bottom:1px solid var(--tr-line);}.tr-report-numbers span {display:block;font-size:13px;margin-bottom:8px;}.tr-report-numbers strong {display:block;font-size:25px;font-variant-numeric:tabular-nums;letter-spacing:-.5px;}
 .tr-collection-report footer {padding:20px;background:var(--tr-soft);border-radius:10px;}.tr-collection-report footer div {display:flex;flex-wrap:wrap;gap:20px;font-size:13px;margin-bottom:14px;}.tr-collection-report footer p {font-size:11px;line-height:1.7;color:var(--tr-muted);margin:3px 0;}
-.tr-collection-report :focus-visible {outline:2px solid var(--tr-green);outline-offset:3px;}
+.tr-collection-report :focus-visible {outline:2px solid var(--studio-action);outline-offset:3px;}
 @media(max-width:760px){body #moduleTuition .tuition-month-browser {grid-template-columns:1fr auto;gap:10px;}body #moduleTuition .tuition-month-create-btn {grid-column:2;grid-row:1;}body #moduleTuition .tuition-month-grid {grid-column:1/-1;grid-row:2;}body #moduleTuition .tr-search-row .tuition-month-search{max-width:none;} .tr-collection-report{padding:20px;}.tr-report-body{grid-template-columns:1fr;gap:12px;padding:24px 0;}.tr-report-ring{justify-self:center;width:240px;height:240px;}.tr-report-numbers strong{font-size:23px;}.tr-collection-report h2{font-size:22px;}}
 body #moduleTuition .tuition-amount-cell .v {font-weight:700;}
 body #moduleTuition .tuition-shell {font-weight:700;}
@@ -204,7 +204,7 @@ body #moduleTuition .tr-recent-panel .tuition-log-pagination {margin-top:7px;}
 body #moduleTuition .tuition-ops-status {font-size:10px;padding:0 8px;}
 .tr-identity-dialog {width:min(960px,calc(100vw - 32px));max-height:85dvh;padding:24px;border:1px solid var(--tr-line);border-radius:12px;color:var(--tr-ink);font:700 13px inherit;box-sizing:border-box;}
 .tr-identity-dialog::backdrop {background:#10243b66;}.tr-identity-dialog header {display:flex;justify-content:space-between;gap:20px;}.tr-identity-dialog h2{margin:0;font-size:20px;}.tr-identity-dialog p,.tr-identity-dialog small{color:var(--tr-muted);font-size:12px;}.tr-identity-dialog input {display:block;width:100%;box-sizing:border-box;padding:10px;margin-top:8px;border:1px solid var(--tr-line);border-radius:6px;}
-.tr-identity-list {max-height:55dvh;overflow:auto;}.tr-identity-list article {display:grid;grid-template-columns:180px minmax(180px,1fr) 60px;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--tr-line);}.tr-identity-list small{display:block;margin-top:4px;}.tr-identity-list select{min-width:0;width:100%;padding:8px;border:1px solid var(--tr-line);border-radius:6px;}.tr-identity-dialog button{padding:8px;border:1px solid var(--tr-line);border-radius:6px;background:white;color:var(--tr-green);cursor:pointer;}.tr-identity-dialog [hidden]{display:none!important;}.tr-identity-dialog :focus-visible{outline:2px solid var(--tr-green);outline-offset:2px;}
+.tr-identity-list {max-height:55dvh;overflow:auto;}.tr-identity-list article {display:grid;grid-template-columns:180px minmax(180px,1fr) 60px;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--tr-line);}.tr-identity-list small{display:block;margin-top:4px;}.tr-identity-list select{min-width:0;width:100%;padding:8px;border:1px solid var(--tr-line);border-radius:6px;}.tr-identity-dialog button{padding:8px;border:1px solid var(--tr-line);border-radius:6px;background:white;color:var(--studio-action);cursor:pointer;}.tr-identity-dialog [hidden]{display:none!important;}.tr-identity-dialog :focus-visible{outline:2px solid var(--studio-action);outline-offset:2px;}
 @media(max-width:1250px){body #moduleTuition .tr-overview {grid-template-columns:1fr;}body #moduleTuition .tr-overview .tuition-metric-card:nth-child(6){grid-column:3;padding:10px;}body #moduleTuition .tr-search-row .tuition-topbar-actions{margin-left:0;}}
 @media(max-width:760px){body #moduleTuition .tr-overview .tuition-cards {grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto;}body #moduleTuition .tr-overview .tuition-metric-card:nth-child(5),body #moduleTuition .tr-overview .tuition-metric-card:nth-child(6){grid-column:span 2;}body #moduleTuition .tr-overview .tr-rate{grid-column:span 2;grid-row:auto;}body #moduleTuition .tr-search-row>.field{flex:1;}body #moduleTuition .tr-search-row .tuition-topbar-actions{width:100%;}.tr-identity-list article{grid-template-columns:1fr 60px;}.tr-identity-list article>div{grid-column:1/-1;}}
 body #moduleTuition .tr-recent-panel {min-height:0;}
@@ -218,15 +218,15 @@ body #moduleTuition .tr-recent-panel {min-height:0;}
 #tuitionDetailBody .tuition-amount-cell,.tuition-detail-table .tuition-amount-cell,.tuition-amount-cell .value{font-size:15px!important;font-weight:800!important;line-height:1.45}
 .tr-detail-icon{width:18px;height:18px;flex:none;vertical-align:middle}
 .tr-method-logo{width:24px;height:24px;object-fit:contain;border-radius:6px;vertical-align:middle}
-.tuition-previous-method{width:30px!important;height:30px!important;border-radius:9px!important;background:#fff!important;border:1px solid #dce7e4!important;color:#346157!important;box-shadow:0 1px 2px #163d2510}
+.tuition-previous-method{width:30px!important;height:30px!important;border-radius:9px!important;background:#fff!important;border:1px solid var(--studio-line)!important;color:#346157!important;box-shadow:0 1px 2px #163d2510}
 .tuition-payment-actions{gap:5px!important}.tuition-payment-actions button{width:30px!important;height:30px!important;padding:6px!important;border:1px solid #e0e7ec!important;border-radius:8px!important;background:#fff!important;color:#446273!important;display:inline-flex;align-items:center;justify-content:center}
-.tuition-payment-actions button:hover{background:#edf6f3!important;border-color:#79b4a1!important;color:#08775a!important}.tuition-payment-actions .tuition-payment-delete-btn:hover{background:#fff0f3!important;color:#c7294a!important;border-color:#f2b8c4!important}
+.tuition-payment-actions button:hover{background:var(--studio-bg)!important;border-color:#79b4a1!important;color:#08775a!important}.tuition-payment-actions .tuition-payment-delete-btn:hover{background:#fff0f3!important;color:#c7294a!important;border-color:#f2b8c4!important}
 .status-chip{display:inline-flex;align-items:center;gap:5px}.status-chip .tr-detail-icon,.status-edit-wrap>.tr-detail-icon{width:15px;height:15px}.status-edit-wrap{gap:5px!important;align-items:center}.status-edit-wrap>.tr-detail-icon{color:#55776b}
 .tuition-cal-detail-chip{display:inline-flex;align-items:center;gap:6px}.tuition-cal-detail-chip .tr-method-logo{width:22px;height:22px}
 #tuitionUnpaidList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:4px}
-.tuition-unpaid-item{background:#fff!important;border:1px solid #dce7e4!important;border-radius:12px!important;padding:16px!important;box-shadow:0 2px 5px #173c2410;gap:12px;align-items:center!important}
+.tuition-unpaid-item{background:#fff!important;border:1px solid var(--studio-line)!important;border-radius:12px!important;padding:16px!important;box-shadow:0 2px 5px #173c2410;gap:12px;align-items:center!important}
 .tuition-unpaid-item .nm{font-size:15px!important;color:#183549!important}.tuition-unpaid-item .meta{color:#617582!important;font-size:12px!important;margin-top:7px}.tuition-unpaid-item .amt{color:#245be8!important;font-size:17px!important;font-weight:800!important;white-space:nowrap}.tuition-unpaid-item .amt small{display:block;font-size:10px;color:#728491;text-align:right;margin-bottom:4px}.tr-unpaid-breakdown{display:block;margin-top:8px;font-size:12px}
-.tr-collection-report{width:min(920px,calc(100vw - 32px))!important;max-height:92dvh;overflow:auto}.tr-report-body{padding-bottom:18px!important}.tr-status-report{border-top:1px solid #e1e9e7;padding:22px 0}.tr-status-report header h3{margin:0;font-size:18px}.tr-status-report header p{color:#6b7e88;font-size:12px;margin:5px 0 18px}.tr-status-report-body{display:grid;grid-template-columns:240px 1fr;gap:32px;align-items:center}.tr-status-ring{width:220px;height:220px;border-radius:50%;display:grid;place-items:center}.tr-status-ring>div{width:160px;height:160px;border-radius:50%;background:white;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px}.tr-status-ring span{font-size:13px;color:#617582}.tr-status-ring strong{font-size:38px;line-height:1}.tr-status-ring small{font-size:15px;margin-left:4px}.tr-status-report ul{list-style:none;padding:0;margin:0}.tr-status-report li{display:grid;grid-template-columns:9px 1fr 55px 65px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #eef2f4;font-size:13px}.tr-status-dot{width:8px;height:8px;border-radius:50%}.tr-status-report li>span:nth-child(2){display:flex;align-items:center;gap:7px}.tr-status-report li strong,.tr-status-report li b{text-align:right;font-variant-numeric:tabular-nums}
+.tr-collection-report{width:min(920px,calc(100vw - 32px))!important;max-height:92dvh;overflow:auto}.tr-report-body{padding-bottom:18px!important}.tr-status-report{border-top:1px solid var(--studio-line);padding:22px 0}.tr-status-report header h3{margin:0;font-size:18px}.tr-status-report header p{color:#6b7e88;font-size:12px;margin:5px 0 18px}.tr-status-report-body{display:grid;grid-template-columns:240px 1fr;gap:32px;align-items:center}.tr-status-ring{width:220px;height:220px;border-radius:50%;display:grid;place-items:center}.tr-status-ring>div{width:160px;height:160px;border-radius:50%;background:white;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px}.tr-status-ring span{font-size:13px;color:#617582}.tr-status-ring strong{font-size:38px;line-height:1}.tr-status-ring small{font-size:15px;margin-left:4px}.tr-status-report ul{list-style:none;padding:0;margin:0}.tr-status-report li{display:grid;grid-template-columns:9px 1fr 55px 65px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #eef2f4;font-size:13px}.tr-status-dot{width:8px;height:8px;border-radius:50%}.tr-status-report li>span:nth-child(2){display:flex;align-items:center;gap:7px}.tr-status-report li strong,.tr-status-report li b{text-align:right;font-variant-numeric:tabular-nums}
 @media(max-width:760px){#tuitionUnpaidList{grid-template-columns:1fr}.tr-status-report-body{grid-template-columns:1fr;gap:20px}.tr-status-ring{margin:auto}.tuition-unpaid-item{flex-wrap:wrap}}
 
 #tuitionDetailBody .tuition-amount-cell .v,.tuition-amount-cell .v{font-size:15px!important;font-weight:800!important}
@@ -234,7 +234,7 @@ body #moduleTuition .tr-recent-panel {min-height:0;}
 @media(min-width:761px){.tr-collection-report{padding:24px}.tr-collection-report>header{padding-bottom:14px}.tr-report-body{grid-template-columns:240px 1fr;padding:20px 0!important;gap:24px}.tr-report-ring{width:220px;height:220px;padding:18px}.tr-report-ring strong{font-size:40px}.tr-status-report{padding:16px 0}.tr-status-report header{display:block;border:0;padding:0}.tr-status-report header p{margin:5px 0 10px}.tr-status-report li{padding:6px 0}.tr-collection-report footer{padding:12px 16px}.tr-collection-report footer div{margin-bottom:7px}}
 .tuition-cal-day-line .tr-method-logo,.tuition-cal-day-line .tr-detail-icon{width:16px;height:16px;margin-right:3px}
 
-/* Shared soft-lime actions; financial amount colors retain their meaning. */
+/* Shared blue actions. Financial amount colors retain their meaning. */
 body #moduleTuition :is(.tuition-month-grid button.active,.tuition-action-btn.primary,.tuition-log-page-btn.active,#tuitionRefreshBtn,.tuition-table [data-pay-student]),
 body :is(#tuitionPaymentModal,#tuitionContactModal) .modal-action.primary,
 .tr-popover footer .tr-primary { background:var(--portal-action-bg); color:var(--portal-action-ink); border-color:var(--portal-action-border); box-shadow:none; font-weight:700; }
@@ -257,18 +257,18 @@ body #moduleTuition .tr-recent-panel td:last-child {grid-column:1/-1;}
 body #moduleTuition .tr-recent-panel .tuition-payment-actions {justify-content:flex-end;}
 body #moduleTuition .tr-recent-panel .tuition-log-pagination {flex-wrap:wrap;gap:4px;}
 .tr-recent-tabs {display:flex;gap:3px;border-bottom:1px solid var(--tr-line);}
-body #moduleTuition .tr-recent-tabs button {flex:1;min-width:0;min-height:36px;margin-bottom:-1px;padding:6px 3px;border:1px solid var(--tr-line);border-radius:9px 9px 0 0;background:#edf2ed;color:#4c6059;font:inherit;font-size:12px;font-weight:650;cursor:pointer;}
-body #moduleTuition .tr-recent-tabs button:hover {background:#e6eedb;}
-body #moduleTuition .tr-recent-tabs button[aria-selected="true"] {background:white;border-bottom-color:white;color:#334e1d;}
-body #moduleTuition .tr-recent-tabs button:focus-visible {position:relative;outline:2px solid var(--tr-green);outline-offset:-3px;}
+body #moduleTuition .tr-recent-tabs button {flex:1;min-width:0;min-height:36px;margin-bottom:-1px;padding:6px 3px;border:1px solid var(--tr-line);border-radius:9px 9px 0 0;background:var(--studio-bg);color:var(--studio-text);font:inherit;font-size:12px;font-weight:650;cursor:pointer;}
+body #moduleTuition .tr-recent-tabs button:hover {background:var(--studio-tint);}
+body #moduleTuition .tr-recent-tabs button[aria-selected="true"] {background:white;border-bottom-color:white;color:var(--studio-pressed);}
+body #moduleTuition .tr-recent-tabs button:focus-visible {position:relative;outline:2px solid var(--studio-action);outline-offset:-3px;}
 .tr-recent-panel [role="tabpanel"] {min-height:0;flex:1;display:flex;flex-direction:column;}
 .tr-recent-panel [hidden] {display:none!important;}
 .tr-recent-sub {display:block;margin:0;padding:10px 2px 8px;color:var(--tr-muted);font-size:11px;line-height:1.5;}
 .tr-payment-business {margin-top:4px;}
 .tr-payment-business span {display:inline-flex;align-items:center;gap:3px;max-width:100%;padding:2px 6px;border-radius:5px;background:#edf0f1;color:#4b5761;font-size:10px;font-weight:650;line-height:1.45;overflow-wrap:anywhere;}
 .tr-payment-business svg {width:12px;height:12px;flex:none;}
-.tr-payment-business [data-business="반포"] {background:#e8f2de;color:#365124;}
-.tr-payment-business [data-business="세곡"] {background:#e2f2ef;color:#20594e;}
+.tr-payment-business [data-business="반포"] {background:var(--studio-tint);color:var(--studio-pressed);}
+.tr-payment-business [data-business="세곡"] {background:var(--studio-tint);color:#20594e;}
 .tr-payment-business [data-business="압구정"] {background:#e9edf9;color:#3c4f85;}
 .tr-payment-business [data-business="대치"] {background:#f8eddf;color:#784a1e;}
 .tr-recent-guides {display:grid;align-content:start;gap:8px;margin:0;padding:0;list-style:none;overflow:auto;min-height:0;flex:1;}
@@ -326,66 +326,66 @@ body #moduleTuition .tuition-table td,body #moduleTuition .tuition-table th {pad
 body #moduleTuition .tr-overview .tuition-metric-card:nth-child(5),
 body #moduleTuition .tr-overview .tuition-metric-card:nth-child(6),
 body #moduleTuition .tr-overview .tuition-metric-card:nth-child(7) {grid-column:span 1;min-width:0;}
-body #moduleTuition .tuition-previous-card {text-align:left;background:#f8faef;cursor:pointer;font:inherit;color:var(--tr-ink);}
-body #moduleTuition .tuition-previous-card:hover {background:#eff4dc;border-color:#8b9f50;}
-body #moduleTuition .tuition-previous-card:focus-visible {outline:2px solid #536b22;outline-offset:3px;}
+body #moduleTuition .tuition-previous-card {text-align:left;background:var(--studio-bg);cursor:pointer;font:inherit;color:var(--tr-ink);}
+body #moduleTuition .tuition-previous-card:hover {background:var(--studio-tint);border-color:var(--studio-action);}
+body #moduleTuition .tuition-previous-card:focus-visible {outline:2px solid var(--studio-action);outline-offset:3px;}
 .tuition-previous-copy {display:block;min-width:0;width:100%;}
 .tuition-previous-copy>.label,.tuition-previous-copy>.meta {display:block;}
 .tuition-previous-names {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;font-weight:650;line-height:1.6;margin:5px 0;overflow-wrap:anywhere;}
-.tuition-previous-dialog {box-sizing:border-box;width:min(780px,calc(100vw - 32px));max-height:85dvh;overflow:auto;padding:24px;border:1px solid #d9e2da;border-radius:16px;background:#fff;color:#23364d;font-family:inherit;}
+.tuition-previous-dialog {box-sizing:border-box;width:min(780px,calc(100vw - 32px));max-height:85dvh;overflow:auto;padding:24px;border:1px solid var(--studio-control);border-radius:16px;background:#fff;color:#23364d;font-family:inherit;}
 .tuition-previous-dialog::backdrop {background:#17243566;}
 .tuition-previous-dialog header {display:flex;align-items:flex-start;justify-content:space-between;gap:16px;}
 .tuition-previous-dialog h2 {margin:0;font-size:22px;}
 .tuition-previous-dialog p {margin:8px 0;color:#526476;font-size:13px;line-height:1.6;}
-.tuition-previous-dialog .tuition-previous-note {padding:12px 0 20px;border-bottom:1px solid #e1e7df;}
-.tuition-previous-student {display:flex;justify-content:space-between;gap:24px;padding:18px 0;border-bottom:1px solid #e7ece6;}
+.tuition-previous-dialog .tuition-previous-note {padding:12px 0 20px;border-bottom:1px solid var(--studio-line);}
+.tuition-previous-student {display:flex;justify-content:space-between;gap:24px;padding:18px 0;border-bottom:1px solid var(--studio-line);}
 .tuition-previous-student:last-child {border-bottom:0;}
 .tuition-previous-student dl {display:grid;grid-template-columns:repeat(3,minmax(90px,1fr));gap:18px;margin:0;align-items:center;text-align:right;}
 .tuition-previous-student dt {font-size:12px;color:#526476;margin-bottom:6px;}
 .tuition-previous-student dd {margin:0;font-size:14px;font-weight:650;font-variant-numeric:tabular-nums;}
 .tuition-previous-balance {color:#315cc1;}
 @media(max-width:760px){body #moduleTuition .tr-overview .tuition-cards .tr-rate{grid-column:auto;grid-row:auto;} .tuition-previous-dialog{padding:18px;}.tuition-previous-student{flex-direction:column;gap:14px;}.tuition-previous-student dl{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:left;}}
-.tuition-previous-dialog header>button {min-height:40px;padding:8px 14px;border:1px solid #cad5c3;border-radius:8px;background:white;color:#344d23;font:inherit;cursor:pointer;}
+.tuition-previous-dialog header>button {min-height:40px;padding:8px 14px;border:1px solid var(--studio-edge);border-radius:8px;background:white;color:var(--studio-pressed);font:inherit;cursor:pointer;}
 .tuition-previous-dialog .tuition-name-link {display:inline-flex;align-items:center;gap:6px;padding:0;border:0;background:none;color:#23364d;font:inherit;font-weight:700;text-align:left;cursor:pointer;}
-.tuition-previous-dialog button:focus-visible {outline:2px solid #536b22;outline-offset:3px;}
+.tuition-previous-dialog button:focus-visible {outline:2px solid var(--studio-action);outline-offset:3px;}
 body #moduleTuition .tr-overview .tuition-metric-card:has(#tuitionExpectedAmount) .tuition-metric-icon {color:#386edc;}
 @media(max-width:760px){body #moduleTuition .tr-overview .tuition-metric-card .value{font-size:15px;white-space:normal;overflow-wrap:anywhere;}body #moduleTuition .tr-overview .tuition-metric-card:has(#tuitionExpectedAmount) .tuition-metric-icon,body #moduleTuition .tr-overview .tuition-money-card>.tuition-metric-icon{display:none;}}
 
 .tr-blacklist-icon {
   display:inline-grid; place-items:center; box-sizing:border-box;
   width:26px; height:26px; padding:3px; margin-inline-end:3px;
-  vertical-align:middle; border:1px solid #adb6b0; border-radius:7px;
-  background:#eff2ef; color:#33463b; cursor:pointer;
+  vertical-align:middle; border:1px solid var(--studio-edge); border-radius:7px;
+  background:#eff2ef; color:var(--studio-text); cursor:pointer;
 }
-.tr-blacklist-icon:hover { background:#dfe8df; border-color:#748677; }
+.tr-blacklist-icon:hover { background:var(--studio-tint); border-color:var(--studio-action); }
 .tr-blacklist-icon svg { width:19px; height:19px; }
 .tr-amount-sort {
   padding:3px 0; border:0; font:inherit; color:inherit; background:transparent; cursor:pointer;
 }
-.tr-amount-sort::after { content:'↕'; margin-inline-start:4px; color:#607268; }
+.tr-amount-sort::after { content:'↕'; margin-inline-start:4px; color:var(--studio-muted); }
 th[aria-sort="ascending"] .tr-amount-sort::after { content:'↑'; color:currentColor; }
 th[aria-sort="descending"] .tr-amount-sort::after { content:'↓'; color:currentColor; }
 .tr-blacklist-dialog {
   box-sizing:border-box; width:min(390px,calc(100vw - 32px)); max-height:80vh; overflow:auto;
-  padding:22px; border:1px solid #cfd8cf; border-radius:14px;
-  background:white; color:#23362b; font-family:inherit; box-shadow:0 18px 54px #18342138;
+  padding:22px; border:1px solid var(--studio-control); border-radius:14px;
+  background:white; color:var(--studio-ink); font-family:inherit; box-shadow:0 18px 54px #235ee838;
 }
-.tr-blacklist-dialog::backdrop { background:#182d2359; }
+.tr-blacklist-dialog::backdrop { background:#235ee859; }
 .tr-blacklist-dialog header,.tr-stable-label,.tr-blacklist-dialog li {
   display:flex; align-items:center; justify-content:space-between; gap:12px;
 }
 .tr-blacklist-dialog h2 { margin:0; font-size:18px; }
 .tr-blacklist-dialog header button {
-  border:1px solid #cad4ca; border-radius:7px; padding:6px 10px; color:inherit;
-  font:inherit; font-size:13px; background:#f5f7f2; cursor:pointer;
+  border:1px solid var(--studio-control); border-radius:7px; padding:6px 10px; color:inherit;
+  font:inherit; font-size:13px; background:var(--studio-bg); cursor:pointer;
 }
-.tr-blacklist-dialog p { font-size:13px; color:#506155; line-height:1.5; }
+.tr-blacklist-dialog p { font-size:13px; color:var(--studio-text); line-height:1.5; }
 .tr-stable-label { margin-top:20px; font-size:14px; }
-.tr-blacklist-dialog progress { width:100%; height:10px; accent-color:#587344; }
+.tr-blacklist-dialog progress { width:100%; height:10px; accent-color:var(--studio-action); }
 .tr-blacklist-dialog ul { margin:15px 0 0; padding:0; list-style:none; }
-.tr-blacklist-dialog li { padding:8px 0; border-top:1px solid #dfe6df; font-size:13px; }
+.tr-blacklist-dialog li { padding:8px 0; border-top:1px solid var(--studio-line); font-size:13px; }
 .tr-blacklist-dialog :focus-visible,.tr-blacklist-icon:focus-visible,.tr-amount-sort:focus-visible {
-  outline:2px solid #486d40; outline-offset:2px;
+  outline:2px solid var(--studio-action); outline-offset:2px;
 }
 #tuitionDetailFilter { max-height:min(75vh,610px); overflow:auto; }
 
@@ -395,7 +395,7 @@ th[aria-sort="descending"] .tr-amount-sort::after { content:'↓'; color:current
 }
 #moduleTuition .tr-applied-filters[hidden] { display:none; }
 #moduleTuition .tr-applied-filters button {
-  border:0; padding:5px 0; background:transparent; color:var(--tr-green);
+  border:0; padding:5px 0; background:transparent; color:var(--studio-action);
   font:inherit; font-weight:650; text-decoration:underline; text-underline-offset:3px; cursor:pointer;
 }
 @media (max-width:760px) {
@@ -420,8 +420,8 @@ th[aria-sort="descending"] .tr-amount-sort::after { content:'↓'; color:current
 .tr-ledger-filters .tg-list-tabs {min-width:0;max-width:100%;margin:0;align-items:center;}
 .tr-ledger-filters .tg-list-tabs:first-child {flex-basis:100%;}
 .tr-ledger-filters .tg-list-tabs button {min-height:40px;white-space:nowrap;}
-.tr-difference-count:not(:empty) {margin-inline-start:5px;display:inline-block;padding:1px 5px;background:#edf1ec;color:#3c503f;border-radius:4px;font-size:11px;font-variant-numeric:tabular-nums;}
-[aria-pressed="true"] .tr-difference-count {background:#d4e2b2;}
+.tr-difference-count:not(:empty) {margin-inline-start:5px;display:inline-block;padding:1px 5px;background:var(--studio-bg);color:var(--studio-text);border-radius:4px;font-size:11px;font-variant-numeric:tabular-nums;}
+[aria-pressed="true"] .tr-difference-count {background:var(--studio-edge);}
 .tr-list-summary:empty,.tr-student-pagination:empty {display:none;}
 body #moduleTuition #tuitionStudentListPanel .tuition-table th[data-money-column] {color:var(--tr-ink);padding-block:3px;}
 .tr-amount-sort {min-height:40px;white-space:nowrap;}
@@ -433,10 +433,10 @@ body #moduleTuition #tuitionStudentListPanel .tuition-table th[data-money-column
 #tuitionStudentBody [data-ledger-status="납부예정"] {--row-fill:#f2edfc;}
 #tuitionStudentBody [data-ledger-status="연락두절"] {--row-fill:#fde9ee;}
 #tuitionStudentBody [data-ledger-status="이월금"] {--row-fill:#e2f5f3;}
-#tuitionStudentBody [data-ledger-status="납부완료"] {--row-fill:#e9f5e6;}
+#tuitionStudentBody [data-ledger-status="납부완료"] {--row-fill:var(--studio-tint);}
 body #moduleTuition #tuitionStudentBody tr[data-ledger-status],
 body #moduleTuition #tuitionStudentBody tr[data-ledger-status] > td {background-color:var(--row-fill,#fff);}
-#tuitionStudentBody .tr-hidden-label {color:#475650;font-weight:650;}
+#tuitionStudentBody .tr-hidden-label {color:var(--studio-text);font-weight:650;}
 body #moduleTuition #tuitionStudentBody tr:hover td {box-shadow:inset 0 0 0 999px rgba(46,76,60,.035);}
 body #moduleTuition #tuitionStudentBody td {padding-block:5px;}
 .tr-compare {display:grid;align-content:center;justify-items:stretch;gap:2px;text-align:right;font-variant-numeric:tabular-nums;line-height:1.35;}
@@ -467,7 +467,7 @@ body #moduleTuition #tuitionStudentListPanel .tuition-amount-cell.is-editable:is
 body #moduleTuition #tuitionStudentListPanel .tuition-amount-cell.is-editable:is(:hover,:focus-visible) .v {color:var(--tr-amount-ink,#285742);text-decoration:underline;text-underline-offset:3px;}
 body #moduleTuition #tuitionStudentListPanel td[data-ledger-label="순수납액"] {text-align:right;}
 #tuitionStudentListPanel :is(.tr-basis summary,.tg-list-tabs button,.tr-amount-sort):focus-visible,
-body #moduleTuition #tuitionStudentListPanel .tuition-amount-cell.is-editable:focus-visible {outline:2px solid #46663d;outline-offset:2px;}
+body #moduleTuition #tuitionStudentListPanel .tuition-amount-cell.is-editable:focus-visible {outline:2px solid var(--studio-action);outline-offset:2px;}
 #tuitionDrawerReceipts .tr-drawer-kpis {grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr));}
 #tuitionDrawerReceipts .tr-drawer-kpis>div {text-align:right;}
 #tuitionDrawerReceipts .tr-drawer-amount-title {margin-bottom:8px;font-weight:650;}
@@ -519,7 +519,7 @@ body #moduleTuition #tuitionStudentListPanel .tuition-amount-cell.is-editable:fo
 #tuitionContactModal .tr-guide-mode legend {font-size:13px;font-weight:700;margin-bottom:6px;}
 #tuitionContactModal .tr-guide-mode label {display:inline-flex;align-items:center;gap:5px;cursor:pointer;}
 #tuitionContactModal .tr-guide-mode input {margin:0;accent-color:#27654f;}
-#tuitionContactModal .tr-guide-preview {display:block;background:#f0f6f2;color:#214e38;padding:7px 10px;border-radius:6px;font-variant-numeric:tabular-nums;}
+#tuitionContactModal .tr-guide-preview {display:block;background:var(--studio-bg);color:#214e38;padding:7px 10px;border-radius:6px;font-variant-numeric:tabular-nums;}
 .tr-contact-amount {font-variant-numeric:tabular-nums;}
 
 
@@ -546,17 +546,17 @@ body #moduleTuition #tuitionStudentListPanel :is(.tuition-name-link .student-ide
 #tuitionStudentListPanel .tr-student-school .identity-fallback svg {width:14px;height:14px;}
 #tuitionStudentListPanel .tr-student-school .school-identity>span:last-child {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
 #tuitionStudentListPanel.tr-hide-school .tr-student-school {display:none;}
-#tuitionStudentHistoryModal .tr-student-visibility {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 12px;font-size:12px;color:#405b51;}
+#tuitionStudentHistoryModal .tr-student-visibility {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 12px;font-size:12px;color:var(--studio-text);}
 #tuitionStudentHistoryModal .tr-student-visibility[hidden],#tuitionStudentHistoryModal .tr-student-visibility [hidden] {display:none;}
-#tuitionStudentHistoryModal .tr-student-visibility button {min-height:36px;padding:4px 9px;border:1px solid #cbdad1;border-radius:6px;background:white;color:#355447;font:inherit;font-weight:600;cursor:pointer;}
-#tuitionStudentHistoryModal .tr-student-visibility button:focus-visible {outline:2px solid #46663d;outline-offset:2px;}
+#tuitionStudentHistoryModal .tr-student-visibility button {min-height:36px;padding:4px 9px;border:1px solid var(--studio-control);border-radius:6px;background:white;color:#355447;font:inherit;font-weight:600;cursor:pointer;}
+#tuitionStudentHistoryModal .tr-student-visibility button:focus-visible {outline:2px solid var(--studio-action);outline-offset:2px;}
 #tuitionStudentHistoryModal .tr-student-visibility button:disabled {opacity:.65;cursor:wait;}
 .tr-accrual-note[data-phase="loading"] {display:inline-flex;align-items:center;gap:7px;color:#385748;}
-.tr-accrual-note[data-phase="loading"]::before {content:"";flex:none;width:14px;height:14px;box-sizing:border-box;border:2px solid #cbd9cf;border-top-color:#365e41;border-radius:50%;animation:tr-accrual-spin .85s linear infinite;}
+.tr-accrual-note[data-phase="loading"]::before {content:"";flex:none;width:14px;height:14px;box-sizing:border-box;border:2px solid var(--studio-control);border-top-color:#365e41;border-radius:50%;animation:tr-accrual-spin .85s linear infinite;}
 @keyframes tr-accrual-spin {to {transform:rotate(360deg);}}
 @media(prefers-reduced-motion:reduce){.tr-accrual-note[data-phase="loading"]::before{animation:none;}}
-.tr-opening-breakdown {display:grid;gap:1px;margin-top:3px;padding-top:3px;border-top:1px solid #dce4df;color:#485e63;font-size:11px;font-weight:500;line-height:1.4;word-break:keep-all;}
-.tr-last-contact {padding:12px 14px;border:1px solid #ccdcd5;border-radius:7px;background:#f7faf8;color:#263e35;}
+.tr-opening-breakdown {display:grid;gap:1px;margin-top:3px;padding-top:3px;border-top:1px solid var(--studio-control);color:#485e63;font-size:11px;font-weight:500;line-height:1.4;word-break:keep-all;}
+.tr-last-contact {padding:12px 14px;border:1px solid var(--studio-control);border-radius:7px;background:var(--studio-bg);color:var(--studio-ink);}
 .tr-last-contact h3 {margin:0 0 8px;font-size:14px;}
 .tr-last-contact div {display:flex;align-items:center;flex-wrap:wrap;gap:7px;font-size:13px;}
 .tr-last-contact p {margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;}
@@ -571,9 +571,9 @@ body #moduleTuition #tuitionStudentListPanel :is(.tuition-name-link .student-ide
 #tuitionStudentListPanel .tr-source-trigger {width:100%;}
 #tuitionStudentListPanel .tr-shared-label {color:#52646a;font-size:11px;font-weight:500;white-space:nowrap;}
 #tuitionStudentListPanel :is(.tr-source-trigger .tr-compare-source,.tr-shared-label) {
-  text-decoration:underline dotted #8a9d96;text-underline-offset:3px;
+  text-decoration:underline dotted var(--studio-muted);text-underline-offset:3px;
 }
-#tuitionStudentListPanel [data-ledger-detail]:is(:hover,:focus-visible) {background-color:#dae5de;}
+#tuitionStudentListPanel [data-ledger-detail]:is(:hover,:focus-visible) {background-color:var(--studio-tint);}
 #tuitionStudentListPanel [data-ledger-detail]:focus-visible {outline:2px solid #426c54;outline-offset:2px;}
 #tuitionStudentListPanel .tr-compare-line {align-items:center;min-height:23px;}
 #tuitionStudentListPanel .tr-source-trigger .tr-compare-source {text-align:end;}
@@ -589,7 +589,7 @@ body #moduleTuition #tuitionStudentListPanel :is(.tuition-name-link .student-ide
 .tr-ledger-tooltip dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 16px;margin:6px 0 0;}
 .tr-ledger-tooltip dt {margin:0;color:#cbd8df;}
 .tr-ledger-tooltip dd {margin:0;color:#fff;text-align:end;}
-.tr-ledger-tooltip p {margin:7px 0 0;padding-top:6px;border-top:1px solid #53636d;color:#e4eddd;}
+.tr-ledger-tooltip p {margin:7px 0 0;padding-top:6px;border-top:1px solid #53636d;color:var(--studio-tint);}
 @media (max-width:700px) {
   #tuitionStudentListPanel .tr-compare-line {justify-content:flex-start;gap:0 5px;}
   #tuitionStudentListPanel .tr-source-trigger .tr-compare-source {text-align:start;}
@@ -602,30 +602,30 @@ body #moduleTuition #tuitionStudentListPanel :is(.tuition-name-link .student-ide
 /* Keep only the saved status in the table. The editor is outside its scroll area. */
 #tuitionStudentListPanel .tr-status-trigger {
   display:inline-flex;align-items:center;justify-content:flex-start;gap:5px;min-height:36px;padding:2px 5px;
-  border:1px solid transparent;border-radius:6px;background:transparent;color:#475a52;white-space:nowrap;cursor:pointer;
+  border:1px solid transparent;border-radius:6px;background:transparent;color:var(--studio-text);white-space:nowrap;cursor:pointer;
 }
 #tuitionStudentListPanel .tr-status-trigger>.tr-detail-icon {width:13px;height:13px;}
-#tuitionStudentListPanel .tr-status-trigger:is(:hover,[aria-expanded=true]) {border-color:#aebfb4;background:#ffffffb8;}
+#tuitionStudentListPanel .tr-status-trigger:is(:hover,[aria-expanded=true]) {border-color:var(--studio-edge);background:#ffffffb8;}
 #tuitionStudentListPanel .tr-status-trigger:focus-visible,.tr-status-editor :is(input,button):focus-visible {outline:2px solid #216340;outline-offset:2px;}
 .tr-status-editor {
   position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(264px,calc(100vw - 16px));max-height:calc(100dvh - 16px);
-  overflow:auto;padding:16px;border:1px solid #b8c7bd;border-radius:10px;background:#fff;color:#20362c;
-  box-shadow:0 8px 28px #20392f32;font:inherit;text-align:start;
+  overflow:auto;padding:16px;border:1px solid var(--studio-edge);border-radius:10px;background:#fff;color:var(--studio-ink);
+  box-shadow:0 8px 28px #235ee832;font:inherit;text-align:start;
 }
 .tr-status-editor::backdrop {background:rgba(22,42,32,.10);}
 .tr-status-editor form,.tr-status-editor header,.tr-status-editor h3,.tr-status-editor p {margin:0;}
-.tr-status-editor h3 {font-size:15px;color:#22372c;}
-.tr-status-editor header p {margin:3px 0 12px;color:#56665e;font-size:12px;}
+.tr-status-editor h3 {font-size:15px;color:var(--studio-ink);}
+.tr-status-editor header p {margin:3px 0 12px;color:var(--studio-muted);font-size:12px;}
 .tr-status-editor fieldset {display:grid;grid-template-columns:1fr 1fr;gap:5px;border:0;margin:0;padding:0;min-width:0;}
 .tr-status-editor label {
-  display:flex;align-items:center;gap:7px;min-height:38px;padding:0 9px;border:1px solid #dce3de;
+  display:flex;align-items:center;gap:7px;min-height:38px;padding:0 9px;border:1px solid var(--studio-control);
   border-radius:6px;font-size:13px;cursor:pointer;
 }
-.tr-status-editor input[type=radio] {width:15px;height:15px;margin:0;accent-color:#176944;}
-.tr-status-editor label:has(:checked) {border-color:#7ca890;background:#eaf4ed;font-weight:650;color:#15482c;}
+.tr-status-editor input[type=radio] {width:15px;height:15px;margin:0;accent-color:var(--studio-action);}
+.tr-status-editor label:has(:checked) {border-color:#7ca890;background:var(--studio-bg);font-weight:650;color:#15482c;}
 .tr-status-editor footer {display:flex;justify-content:flex-end;gap:6px;padding-top:12px;}
-.tr-status-editor footer button {min-height:36px;padding:0 14px;border:1px solid #cad6cd;border-radius:6px;background:#fff;color:#2d4436;font:inherit;font-size:13px;cursor:pointer;}
-.tr-status-editor footer button[type=submit] {background:#176944;border-color:#176944;color:#fff;font-weight:650;}
+.tr-status-editor footer button {min-height:36px;padding:0 14px;border:1px solid var(--studio-control);border-radius:6px;background:#fff;color:var(--studio-text);font:inherit;font-size:13px;cursor:pointer;}
+.tr-status-editor footer button[type=submit] {background:var(--studio-pressed);border-color:var(--studio-action);color:#fff;font-weight:650;}
 .tr-status-editor footer button:disabled {opacity:.5;cursor:default;}
 .tr-status-editor footer button:active:enabled {transform:translateY(1px);}
 .tr-status-editor .tr-status-message:not(:empty) {margin-top:9px;font-size:12px;line-height:1.45;}
@@ -656,7 +656,7 @@ body #moduleTuition #tuitionStudentListPanel :is(.tuition-name-link .student-ide
   background:white;color:#42556a;font:inherit;font-size:13px;font-weight:750;white-space:nowrap;
   transition:background-color .14s,border-color .14s,transform .14s;
 }
-:is(#tuitionPaymentModal,.payment-link-dialog) .tuition-business-buttons button[aria-pressed=false]:hover:enabled {border-color:#197052;background:#eff9f4}
+:is(#tuitionPaymentModal,.payment-link-dialog) .tuition-business-buttons button[aria-pressed=false]:hover:enabled {border-color:#197052;background:var(--studio-bg)}
 :is(#tuitionPaymentModal,.payment-link-dialog) .tuition-business-buttons button[aria-pressed=true] {
   background:#0b6c50;color:white;border-color:#0b6c50;box-shadow:0 2px 4px #12543a1c;
 }

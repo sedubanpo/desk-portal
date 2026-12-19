@@ -7,8 +7,8 @@
 }
 .desk-stock-scope label, .desk-stock-picker { font-size: 13px; font-weight: 700; }
 .desk-stock-scope select { width: auto; }
-#deskStockOverview { margin: 0; color: #46594b; font-size: 13px; font-variant-numeric: tabular-nums; }
-#deskStockResultCount { padding: 10px 12px; font-size: 12px; font-weight: 700; color: #46594b; }
+#deskStockOverview { margin: 0; color: var(--studio-text); font-size: 13px; font-variant-numeric: tabular-nums; }
+#deskStockResultCount { padding: 10px 12px; font-size: 12px; font-weight: 700; color: var(--studio-text); }
 .desk-supply-matrix-table .desk-stock-state { display: inline-block; font-size: 12px; font-weight: 700; }
 .desk-stock-state.ok { color: #356143; }
 .desk-stock-state.low { color: #875500; }

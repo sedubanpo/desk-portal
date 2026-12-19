@@ -68,28 +68,28 @@ const TuitionSalesReport = (() => {
     const canvas=document.createElement('canvas');
     canvas.width=720; canvas.height=1080;
     const ctx=canvas.getContext('2d');
-    function text(value,x,y,size,weight=500,color='#233a31',align='left') {
+    function text(value,x,y,size,weight=500,color='#172237',align='left') {
       ctx.font=weight+' '+size+'px system-ui, sans-serif';
       ctx.fillStyle=color; ctx.textAlign=align; ctx.fillText(value,x,y,620);
     }
     const [year,m]=selectedMonth.split('-').map(Number);
-    ctx.fillStyle='#f6f8f2'; ctx.fillRect(0,0,720,1080);
-    ctx.fillStyle='#253e32'; ctx.fillRect(0,0,720,265);
-    text('반포관  /  수강료 정산',44,56,24,600,'#dceacc');
+    ctx.fillStyle='#f5f7fb'; ctx.fillRect(0,0,720,1080);
+    ctx.fillStyle='#202c43'; ctx.fillRect(0,0,720,265);
+    text('반포관  /  수강료 정산',44,56,24,600,'#d2e1ff');
     text((2000+year)+'년 '+m+'월 결제일 결산',44,113,39,700,'white');
-    text('환불 차감 후 순수납액',44,169,22,500,'#dceacc');
+    text('환불 차감 후 순수납액',44,169,22,500,'#d2e1ff');
     text(won(report.total.net),44,226,48,750,'white');
     const groups=[...Object.entries(methods).filter(([k])=>k!=='unknown'||report.methods[k]?.count),['total','전체']];
     groups.forEach(([key,label],i)=>{
       const row=key==='total'?report.total:report.methods[key]||zero;
       const y=310+i*176;
-      text(label,44,y,30,700); text(row.count+'건',676,y,23,550,'#4c6054','right');
+      text(label,44,y,30,700); text(row.count+'건',676,y,23,550,'#53647f','right');
       ['수납액',refundNames[key]||'환불 합계','순수납액'].forEach((s,j)=>{
-        text(s,48,y+35+j*34,24);text(won([row.receipts,row.refunds,row.net][j]),676,y+35+j*34,26,j===2?700:500,'#233a31','right');
+        text(s,48,y+35+j*34,24);text(won([row.receipts,row.refunds,row.net][j]),676,y+35+j*34,26,j===2?700:500,'#172237','right');
       });
-      ctx.fillStyle='#d7e0d4';ctx.fillRect(44,y+152,632,2);
+      ctx.fillStyle='#dce3ee';ctx.fillRect(44,y+152,632,2);
     });
-    text('실제 결제일 기준 · 수강료 정정 전표 제외',44,1033,22,500,'#526758');
+    text('실제 결제일 기준 · 수강료 정정 전표 제외',44,1033,22,500,'#53647f');
     return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('PNG 생성 실패')),'image/png'));
   }
   async function copyClosing(body, report, selectedMonth) {

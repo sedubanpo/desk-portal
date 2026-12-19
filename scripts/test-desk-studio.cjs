@@ -16,13 +16,17 @@ function fixtures() {
     status:['done','doing','waiting','waiting'][i], active:true, grade:'SABC'[i], weekdays:[0,3,4]
   }));
   const routine = {success:true,canManage:true,templates,staff,schedule:shifts,day:{items:Object.fromEntries(templates.map(t=>[t.id,t]))}};
-  window.runServer = window.runDeskCloudApi_ = async method => /Routine/.test(method) ? routine : {success:true,items:[],rows:[],data:{},workers:staff};
+  window.officeSaves=[];
+  window.runServer = window.runDeskCloudApi_ = async (method,payload)=>{
+    if (method==='saveDeskOffice') window.officeSaves.push(payload);
+    return /Routine/.test(method) ? routine : {success:true,items:[],rows:[],data:{},workers:staff};
+  };
   window.initializeDeskFirebaseAuth_ = async () => null;
   window.fetch = async input => {
     const url = new URL(input,location.href);
     if (url.pathname.endsWith('/office/stream')) {
       const data = {success:true,dateKey:url.searchParams.get('dateKey'),serverTime:new Date().toISOString(),previousPending:[],
-        people:staff.map((p,i)=>({...p,key:p.uid,shifts:[shifts[i]]})),workers:{qa0:{seat:'main-1'},qa1:{seat:'annex-4f'}}};
+        people:staff.map((p,i)=>({...p,key:p.uid,shifts:[shifts[i]]})),workers:{qa0:{seat:'main-1',task:{id:'task1',text:'수납 내역 확인',progress:55,startedAt:'2026-12-20T01:00:00.000Z',startedBy:staff[0].name}},qa1:{seat:'annex-4f'}}};
       return new Response(new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('data: '+JSON.stringify(data)+'\n\n'));}}));
     }
     const items=['겨울 특강 신청 기간','월말 수납 확인','교재 입고','방학 일정 조사'].map((title,i)=>({title, id:String(i+1).repeat(32),
@@ -46,6 +50,9 @@ function fixtures() {
     d.daily.tasks = ['겨울 특강 교재 입고 수량을 확인해 주세요.', '이번 주 시간표 안내', '분실물 보관 장소 변경'].map((title,i)=>({
       id:'notice'+i,dateKey:date,worker:DESK_SHARED_WORKER_NAME,title,note:'상세 공지 '+i,createdByName:staff[0].name
     }));
+    // Background polls during pointer tests should see the same journal as the initial fixture.
+    const mockNotices=structuredClone(d.daily.tasks);
+    window.fetchDeskDailyJournalDataRemote_=async key=>({success:true,tasks:key===date?mockNotices:[],memos:[]});
     d.messageTemplates.tags=[{id:'t',label:'일정 안내',target:'학부모',icon:'calendar'}].map(normalizeDeskMessageTag_);
     d.messageTemplates.templates=[{id:'m',tagId:'t',target:'학부모',message:'{학생명} 학생의 수업 일정입니다.',title:'시간표 안내'}].map(normalizeDeskMessageTemplate_);
     d.supplies.data = normalizeDeskSuppliesSnapshot_({consumables:[]});
@@ -139,6 +146,80 @@ async function run(){
     const selectTab=async name=>{
       await click(nav(name));
       await $(nav(name)).and($('[aria-current=page]')).waitFor({state:'attached'});
+    };
+    const office=async()=>{
+      await selectTab('dailyJournal');
+      await shown('.mo-seat.working');
+      assert.equal(await $('.mo-seat').count(),7);
+      assert.equal(await $('.mo-room').count(),3);
+      assert.equal(await $('.mo-station .mo-workstation').count(),7);
+      await p.waitForFunction(()=>[...document.querySelectorAll('.mo-workstation use')].every(i=>i.getBBox().width>0));
+      assert.equal(await $('.mo-progress[role=progressbar]').getAttribute('aria-valuenow'),'55');
+      assert.equal(await $('.mo-main .mo-wall small').innerText(),'1 / 5석 사용');
+      await click('.mo-seat .mo-progress-control');
+      await click('.mo-dialog[open] [data-percent="75"]');
+      assert.equal(await $('.mo-dialog[open] output').innerText(),'75%');
+      await p.keyboard.press('Escape');
+      const openDesk='.mo-seat[data-seat-id=main-2]';
+      const desk=$(openDesk+' .mo-furniture');
+      await desk.scrollIntoViewIfNeeded();
+      const rect=await desk.boundingBox();
+      await p.mouse.click(rect.x+rect.width/2,rect.y+rect.height/2);
+      await shown('.mo-dialog[open] select[name=seat]');
+      assert.equal(await $('.mo-dialog[open] select[name=seat]').inputValue(),'main-2');
+      await $('.mo-dialog[open] select[name=seat]').selectOption('main-classroom');
+      await shown('.mo-dialog[open] [name=classroom]');
+      await click('.mo-dialog[open] [data-close]');
+      await click('[data-my]');
+      await shown('.mo-dialog[open] [name=presence]');
+      assert.equal(await $('.mo-dialog[open] [name=text]').inputValue(),'수납 내역 확인');
+      await $('.mo-dialog[open] [name=presence]').fill('서류 전달 중');
+      assert.match(await $('.mo-status-preview').innerText(),/서류 전달 중/);
+      await click('.mo-dialog[open] [data-new-task]');
+      assert.equal(await $('.mo-dialog[open] [name=text]').inputValue(),'');
+      await p.keyboard.press('Escape');
+      await p.setViewportSize({width:320,height:770});
+      for(const id of ['annex-4f','annex-2','main']){
+        await click('[data-room-tab="'+id+'"]');
+        assert.equal(await $('.mo-room:visible').count(),1);
+        await shown('.mo-room[data-room="'+id+'"]');
+        assert.equal(await $('[data-room-tab="'+id+'"]').getAttribute('aria-pressed'),'true');
+      }
+      await p.setViewportSize({width:1440,height:950});
+      await click('[data-desk-journal-worker="김하늘"]');
+      await shown('#deskSelfTaskComposer');
+      await click('#deskSelfTaskComposer summary');
+      await shown('#deskSelfTaskForm input[name=title]');
+      await click('#deskSelfTaskComposer summary');
+      await click('#journalNoticesTab');
+      await shown('#journalNoticesPanel');
+      await click('#journalTasksTab');
+      await shown('#journalTasksPanel');
+      await click('[data-desk-task-filter="진행 중"]');
+      await shown('[data-desk-task-filter="진행 중"].active');
+      await click('[data-desk-task-filter="전체"]');
+      await p.waitForFunction(()=>getComputedStyle(document.querySelector('#journalTasksTab')).backgroundColor==='rgb(32, 44, 67)');
+      assert.equal(await $('#deskMemoTypeChips button.active').evaluate(b=>getComputedStyle(b).backgroundColor),'rgb(35, 94, 232)');
+      const src=$('.mo-drag-character[data-drag-worker="qa0"]');
+      await src.scrollIntoViewIfNeeded();
+      const [from,to]=await Promise.all([src.boundingBox(),desk.boundingBox()]);
+      const pos=[from.x+from.width/2,from.y+from.height/2];
+      await p.mouse.move(...pos);
+      await p.mouse.down();
+      await p.mouse.move(to.x+to.width/2,to.y+to.height/2,{steps:6});
+      await shown(openDesk+'.mo-drop-target');
+      await p.mouse.move(...pos,{steps:3});
+      await p.mouse.up();
+      await shown('.mo-drop-target',false);
+      assert.equal(await $('.mo-seat[data-seat-id=main-1] [data-drag-worker=qa0]').count(),1);
+      assert.equal(await p.evaluate(()=>window.officeSaves.length),0);
+      await p.mouse.down();
+      await p.mouse.move(to.x+to.width/2,to.y+to.height/2,{steps:5});
+      await p.mouse.up();
+      await p.waitForFunction(()=>window.officeSaves.length===1);
+      const [move]=await p.evaluate(()=>window.officeSaves);
+      assert.deepEqual([move.action,move.dateKey,move.workerKey,move.seat],['move',day,'qa0','main-2']);
+      console.log('PASS pixel office, room switcher, seat and task dialogs, progress, cancelled drag, move request and journal controls');
     };
     const toolbar=async()=>{
       await selectTab('dailyJournal');
@@ -241,6 +322,30 @@ async function run(){
           if(width!==970)await shot(view+width);
         }
       }
+      const unchangedReport=await $('#deskSelectedDateCard .desk-day-copy-frame').elementHandle();
+      for(const key of ['variance','weekly','exceptions','hours','overview']){
+        const sel='[data-desk-insight-tab="'+key+'"]';
+        await click(sel);
+        await shown(sel+'[aria-pressed=true] svg');
+        assert.equal(await $('.desk-insight-tab[aria-pressed=true]').count(),1);
+        assert.equal(await $(sel).evaluate(b=>getComputedStyle(b).backgroundColor),'rgb(32, 44, 67)');
+        await shown('#deskInsightsList article');
+        if(key==='hours'){
+          await click('.desk-insight-worker-btn');
+          await shown('.desk-insight-worker-btn[aria-expanded=true]');
+          const worked=await $('.desk-mini-calendar-cell.worked').allInnerTexts();
+          assert.deepEqual(worked,Array.from({length:14},(_,i)=>String(11+i)));
+          for(const width of [320,390,768,1440]){
+            await p.setViewportSize({width,height:900});
+            assert(await $('.desk-insights').evaluate(e=>e.scrollWidth<=e.clientWidth+1),'운영 포인트 너비 '+width);
+          }
+          await click('.desk-insight-worker-btn[aria-expanded=true]');
+          await shown('.desk-mini-calendar',false);
+        }
+      }
+      assert.equal(await $('.desk-insight-item:first-child .desk-insight-rank-list li').count(),3);
+      assert(await unchangedReport.evaluate(el=>el.isConnected),'탭 전환 시 선택한 날짜의 보고서 유지');
+      console.log('PASS monthly insights, worker calendar, responsive layout and toggles');
       await selectTab('supplies');
       await click('#supply-tab-purchase');
       await shown('#supply-panel-purchase');
@@ -301,6 +406,7 @@ async function run(){
       console.log('PASS receipts, payment dialog, teacher picker and restricted staff access');
     };
     if(!process.argv[3] || process.argv[3]==='smoke') {
+      await office();
       await toolbar();
       await workflows();
     }

@@ -64,7 +64,7 @@
 .payment-link-dialog {width:min(1180px,94vw);max-width:94vw;}
 .payment-link-dialog [data-reset] {margin-right:auto;}
 .payment-link-table tr[data-result=excluded] {opacity:.55;background:var(--ds-bg-subtle);}
-.payment-link-table input[type=checkbox] {width:18px;height:18px;accent-color:#72963d;}
+.payment-link-table input[type=checkbox] {width:18px;height:18px;accent-color:var(--studio-action);}
 .payment-link-kind {font-size:11px;}
 .payment-link-table .payment-student-trigger {min-width:140px;width:100%;text-align:left;}
 .payment-student-picker {width:min(420px,90vw);max-height:70vh;border:1px solid var(--ds-border);border-radius:16px;padding:20px;color:var(--ds-fg);background:var(--ds-bg-panel);}
