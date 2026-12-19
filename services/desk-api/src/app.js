@@ -1,3 +1,4 @@
+import { createShiftChecks } from './desk/shift-checks.js';
 import {officeStream} from './desk/office-stream.js';
 import { createCalendarRouter } from './s-calendar/router.js';
 import { createFollowupRouter } from './followup/router.js';
@@ -38,7 +39,7 @@ function canonicalJson(value) {
 const SUPPORTED_METHODS = new Set([...DESK_METHODS, ...TUITION_METHODS, ...PAYROLL_METHODS]);
 const WRITE_METHODS = new Set([...DESK_WRITE_METHODS, ...TUITION_WRITE_METHODS, ...PAYROLL_WRITE_METHODS]);
 
-export function createApp({ config, verifyIdToken, loadAccount, deskHandlers = {}, runIdempotent = async (_context, operation) => operation(), payrollAccess, training, inquiries, followup, office, sCalendar }) {
+export function createApp({ config, verifyIdToken, loadAccount, deskHandlers = {}, runIdempotent = async (_context, operation) => operation(), payrollAccess, training, inquiries, followup, office, sCalendar, shiftChecks }) {
   const app = express();
   const requireStaff = createRequireStaff({ verifyIdToken, loadAccount });
   const payrollGate = payrollAccess || createPayrollAccess({
@@ -76,6 +77,7 @@ export function createApp({ config, verifyIdToken, loadAccount, deskHandlers = {
     });
   });
 
+  if (shiftChecks) app.use('/v1/shift-checks', requireStaff, createShiftChecks(shiftChecks));
   if (office) app.get('/v1/office/stream', requireStaff, officeStream(office));
 
   app.get('/v1/me', requireStaff, (req, res) => {

@@ -44,6 +44,7 @@ export function createFirebaseDependencies({ projectId, checkRevokedTokens, lega
   const tuitionStore=createTuitionStore(firestore);
   const office=createOffice({store:createDeskStore(legacyDatabase),loadStaffDirectory:()=>loadStaffDirectory(firestore,['ADMIN','STAFF','DESK'])});
   return {
+    shiftChecks: firestore,
     office: { ...office, watchBreaks: (date, changed, failed) => watchOfficeBreaks(firestore, date, changed, failed) },
     sCalendar: {
       firestore, token: notionInquiryToken,
