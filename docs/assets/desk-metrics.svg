@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <!-- Local, two-tone artwork for the scheduling and recruiting summaries. -->
+  <symbol id="calendar" viewBox="0 0 96 88">
+    <ellipse cx="49" cy="74" rx="39" ry="8" fill="currentColor" opacity=".13"/>
+    <g transform="translate(9 14) rotate(-9 39 30)">
+      <rect x="6" y="6" width="70" height="56" rx="8" fill="currentColor" opacity=".48"/>
+      <rect x="4" y="1" width="70" height="56" rx="8" fill="white"/>
+      <path fill="currentColor" d="M4 19V9q0-8 8-8h54q8 0 8 8v10z"/>
+      <path d="M20 -5V8M58 -5V8" fill="none" stroke="#415377" stroke-width="6" stroke-linecap="round"/>
+      <path d="M15 30h8m7 0h8m7 0h8m-38 13h8m7 0h8" stroke="currentColor" stroke-opacity=".31" stroke-width="6"/>
+      <circle cx="61" cy="48" r="15" fill="currentColor"/>
+      <path d="m54 48 5 5 9-11" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    </g>
+  </symbol>
+  <symbol id="clock" viewBox="0 0 96 88">
+    <ellipse cx="49" cy="76" rx="36" ry="6" fill="currentColor" opacity=".16"/>
+    <circle cx="52" cy="44" r="34" fill="currentColor" opacity=".48"/>
+    <circle cx="44" cy="42" r="31" fill="white" stroke="currentColor" stroke-width="6"/>
+    <path stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M44 19v3m23 20h-3M44 65v-3M21 42h3"/>
+    <path stroke="#304464" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M44 28v14l12 8" fill="none"/>
+    <circle cx="44" cy="42" r="4" fill="currentColor"/>
+    <path fill="#f8bd48" d="m78 3 3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/>
+  </symbol>
+  <symbol id="chart" viewBox="0 0 96 88">
+    <path d="M2 66 67 45l27 13-65 24Z" fill="currentColor" opacity=".14"/>
+    <path d="M11 65V49l12 5v17zm24-7V29l12 5v31zm24-7V11l12 5v41z" fill="currentColor"/>
+    <path d="M23 71V54l12-5v17zm24-6V34l12-5v31zm24-8V16l12-5v41z" fill="currentColor" opacity=".65"/>
+    <path d="m11 49 12-5 12 5-12 5zm24-20 12-5 12 5-12 5zm24-18 12-5 12 5-12 5z" fill="#fff"/>
+  </symbol>
+  <symbol id="staff" viewBox="0 0 96 88">
+    <ellipse cx="48" cy="73" rx="42" ry="7" fill="currentColor" opacity=".18"/>
+    <g transform="rotate(8 48 44)">
+      <rect x="9" y="14" width="78" height="58" rx="8" fill="currentColor" opacity=".46"/>
+      <rect x="7" y="10" width="78" height="58" rx="8" fill="white"/>
+      <rect x="36" y="5" width="20" height="11" rx="4" fill="currentColor"/>
+      <circle cx="30" cy="32" r="9" fill="currentColor"/>
+      <path d="M15 56q1-13 15-13t15 13" fill="currentColor"/>
+      <path stroke="currentColor" stroke-opacity=".4" stroke-width="5" stroke-linecap="round" d="M53 32h19M53 44h12"/>
+    </g>
+  </symbol>
+  <symbol id="night" viewBox="0 0 96 88">
+    <path fill="currentColor" d="M48 9a33 33 0 1 0 33 42A31 31 0 0 1 48 9"/>
+    <path fill="#fff" opacity=".48" d="M48 9a33 33 0 0 0-15 4 34 34 0 0 0 43 47l5-9A31 31 0 0 1 48 9Z"/>
+    <path fill="#ffbc48" d="m69 10 4 11 11 4-11 4-4 11-4-11-11-4 11-4zM18 2l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>
+    <path fill="white" d="M47 74a10 10 0 1 1 0-20 14 14 0 0 1 27 3 9 9 0 1 1 4 17Z"/>
+  </symbol>
+  <symbol id="folder" viewBox="0 0 96 88">
+    <ellipse cx="50" cy="74" rx="38" ry="6" fill="currentColor" opacity=".16"/>
+    <g transform="rotate(-9 48 43)">
+      <path d="M10 65V19q0-5 6-5h19l9 9h31q6 0 6 6v36z" fill="currentColor"/>
+      <rect x="22" y="11" width="50" height="50" rx="5" fill="white" transform="rotate(16 47 36)"/>
+      <path d="m34 19 31 9m-33-1 21 6" stroke="currentColor" opacity=".43" stroke-width="4"/>
+      <path d="M10 69q-4 0-4-6V38h77v25q0 6-6 6z" fill="white"/>
+      <path d="M10 69q-4 0-4-6V38h77v25q0 6-6 6z" fill="currentColor" opacity=".72"/>
+      <path d="M15 49h22" stroke="white" stroke-width="5" stroke-linecap="round"/>
+    </g>
+  </symbol>
+  <symbol id="chat" viewBox="0 0 96 88">
+    <path d="M40 33H76q12 0 12 12v13q0 9-10 11v11L62 69H40q-11 0-11-11V44q0-11 11-11" fill="currentColor" opacity=".45"/>
+    <path d="M36 49H76M50 59H70" stroke="white" stroke-width="4" stroke-linecap="round"/>
+    <path d="M8 22Q8 8 23 8h33q14 0 14 14v16q0 14-14 14H33L16 64V51Q8 49 8 39Z" fill="currentColor"/>
+    <path d="M24 30h.5m14 0h.5m14 0h.5" stroke="white" stroke-width="8" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="mail" viewBox="0 0 96 88">
+    <ellipse cx="49" cy="76" rx="36" ry="6" fill="currentColor" opacity=".18"/>
+    <g transform="rotate(-9 48 40)">
+      <path d="M10 34 48 8l38 26v36H10Z" fill="currentColor"/>
+      <rect x="21" y="10" width="54" height="55" rx="5" fill="white"/>
+      <path d="M32 23h32m-32 9h24" stroke="currentColor" stroke-opacity=".54" stroke-width="4" stroke-linecap="round"/>
+      <path d="M10 34 48 55l38-21v36H10Z" fill="currentColor"/>
+      <path d="M10 70 48 47l38 23Z" fill="white" opacity=".32"/>
+    </g>
+  </symbol>
+</svg>

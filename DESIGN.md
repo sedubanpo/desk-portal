@@ -1,5 +1,13 @@
 # Desk Portal Design System
 
+## Portal navigation and workspaces — 2026-12-20
+
+The inventory workspace in `docs/supplies-workspace.css` is the visual reference. `docs/desk-studio.css` loads last and sets the portal palette, spacing and shared controls over the base rules in `docs/workspace.css`. Use blue for actions, navy for the active view and pastels for compact summaries. Preserve the status colours of shifts, calendar events, payments and refunds. Let controls wrap to the space left by the sidebar and live feed.
+
+Keep the existing navigation elements and permission checks when changing the sidebar. The shared notice dialog reads the ticker's data and leaves acknowledgement to the journal. Filter resets keep the selected month and template name inputs intact.
+
+Run `node scripts/test-desk-studio.cjs` at the repository root with Chrome and Playwright installed. Set `LUCIDE_PATH` and `CHART_PATH` to local copies of the Lucide and Chart.js browser bundles loaded by the portal. Set `PORTAL_QA_DIR` to an existing directory for optional screenshots. The test intercepts network requests and uses synthetic staff, shifts and receipts.
+
 ## Tuition addition — 2026-09-13
 
 `docs/workspace.css` remains the current lime/neutral token authority; `docs/tuition-import.css` reuses its `--ds-*` tokens for the tuition delta. Student tiles reuse shared gender assets, with an explicit neutral person fallback; schools reuse `sharedIconAssets` school keys and a school-building fallback. Do not infer gender. Recent receipts span the briefing grid and display receipt/refund labels with tabular amounts; white table rows and existing status text replace whole-row yellow/green fills. Import dialog has a 1120px maximum width, 16px minimum side clearance, a bounded independently scrolling preview table, and two named menu states. Actor initials are decorative avatars beside authenticated actor names. No new animation or brand color is introduced.

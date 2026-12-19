@@ -1,0 +1,865 @@
+/* Portal shell and workspaces. Inventory remains the reference, with its own scoped rules. */
+:root {
+  --studio-paper:#fff; --studio-bg:#f5f7fb; --studio-ink:#172237; --studio-text:#35465f;
+  --studio-muted:#61708a; --studio-line:#e5eaf1; --studio-control:#dce3ee;
+  --studio-action:#235ee8; --studio-pressed:#194abc; --studio-tint:#edf3ff; --studio-tab:#202c43;
+  --studio-panel-shadow:0 4px 18px #23406f06;
+  --studio-pad:clamp(16px,1.8vw,30px);
+  --studio-gap:clamp(16px,1.55vw,28px);
+}
+body, body .app-shell { background:var(--studio-bg); color:var(--studio-ink); }
+.app-shell {
+  --ds-bg-app:var(--studio-bg); --ds-bg-subtle:#f5f7fb; --ds-border:var(--studio-line);
+  --ds-primary:var(--studio-action); --ds-primary-strong:var(--studio-pressed);
+  --ds-fg:var(--studio-ink); --ds-fg-soft:var(--studio-text); --ds-muted:var(--studio-muted);
+  --ds-ring:#235ee828; --accent:var(--studio-action);
+  -webkit-font-smoothing:antialiased; font-variant-numeric:tabular-nums;
+}
+body .app-shell { grid-template-columns:216px minmax(0,1fr); }
+body .app-shell #mainShell {
+  margin:0; min-width:0; padding:0 var(--studio-gap) 32px; gap:var(--studio-gap); background:var(--studio-bg);
+}
+body .app-shell :is(button,summary,input,textarea,select,a):focus-visible, body .modal-overlay :focus-visible {
+  outline:2px solid #386df1; outline-offset:2px;
+}
+.app-shell :is(h1,h2,h3) { text-wrap:balance; word-break:keep-all; }
+.app-shell p { text-wrap:pretty; }
+.app-shell button { font-family:inherit; }
+.app-shell :where(button:not(:disabled),summary) { cursor:pointer; }
+@media (prefers-reduced-motion:no-preference) {
+  .app-shell :is(.workspace-nav button,.desk-global-tool,.desk-nav-btn,.desk-ghost-btn,.desk-primary-btn,.studio-reset,.desk-view-tab,.sidebar-action,#deskSidebarToggle) {
+    transition:background-color .15s,color .15s,border-color .15s,scale .12s;
+  }
+  .app-shell :is(.workspace-nav button,.desk-global-tool,.desk-nav-btn,.desk-ghost-btn,.desk-primary-btn,.studio-reset,.desk-view-tab,.sidebar-action,#deskSidebarToggle):not(:disabled):active { scale:.96; }
+}
+
+/* Keep the schedule close at hand without competing with the menu. */
+body .app-shell .sidebar {
+  background:var(--studio-paper); border-right:1px solid var(--studio-line); padding:0 14px 14px;
+  gap:16px; scrollbar-width:thin; scrollbar-color:#ced7e6 transparent; overscroll-behavior:contain;
+}
+.app-shell .sidebar > * { flex:none; min-width:0; }
+.app-shell .sidebar .brand { padding:0 8px; display:flex; align-items:center; min-height:66px; }
+.app-shell .sidebar .brand-kicker { gap:10px; color:var(--studio-ink); font-size:17px; font-weight:750; letter-spacing:-.045em; }
+.app-shell .sidebar .brand-logo { background:none; border:0; border-radius:10px; width:34px; height:34px; filter:none; }
+.app-shell .workspace-nav, .app-shell .sidebar .desk-subtabs { gap:3px; }
+.app-shell .workspace-nav-label { margin:14px 12px 5px; color:#6b7a92; letter-spacing:0; font-weight:600; font-size:12px; }
+.app-shell .workspace-nav-label:first-child { margin-top:0; }
+body .app-shell .sidebar .workspace-nav button {
+  min-height:42px; padding:10px 12px; font-size:14px; line-height:1.35; font-weight:550;
+  letter-spacing:-.018em; gap:12px; color:#516079; background:none; border:0; border-radius:11px;
+  box-shadow:none; text-decoration:none; white-space:nowrap;
+}
+body .app-shell .sidebar .workspace-nav button svg { width:18px; height:18px; stroke-width:1.85; flex:none; color:inherit; }
+body .app-shell .sidebar .workspace-nav button:hover { color:var(--studio-ink); background:var(--studio-bg); }
+body .app-shell .sidebar .workspace-nav button[aria-current=page] { color:#184fcf; background:#e9f0ff; font-weight:700; }
+body .app-shell .sidebar .workspace-nav button[aria-current=page] svg { stroke-width:2.15; }
+#sidebarDeskSection .sidebar-card {
+  margin:0; padding:12px; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:0;
+  border-radius:15px; border:1px solid #eef1f7; background:#f7f9fc; box-shadow:none;
+}
+#sidebarDeskSection .sidebar-card h3 { color:var(--studio-ink); font-size:13px; margin:0; }
+#sidebarDeskSection #deskWorkerDateLabel { position:static; margin:0; color:var(--studio-muted); font-size:11px; background:none; padding:0; }
+#sidebarDeskSection :is(.worker-list,#deskTodayWorkerMeta) { grid-column:1/-1; }
+#sidebarDeskSection #deskTodayWorkerList { margin:5px 0 0; gap:0; }
+#sidebarDeskSection #deskTodayWorkerList .worker-item { background:none; border-color:#e2e8f2; border-radius:0; padding:10px 0; }
+#sidebarDeskSection .worker-item .worker-item-inner { display:grid; gap:5px; grid-template-columns:minmax(0,1fr) auto; }
+#sidebarDeskSection .worker-item-inner > * { grid-column:1/-1; margin:0; }
+#sidebarDeskSection .worker-item-inner .worker-shift-top { justify-content:space-between; gap:4px; }
+#sidebarDeskSection .worker-shift-name-row .worker-name { font-size:14px; color:#24324a; }
+#sidebarDeskSection .worker-shift-name-row .worker-initial { --desk-avatar-size:24px; }
+#sidebarDeskSection .worker-item-inner .worker-shift-time-row { grid-column:1; }
+#sidebarDeskSection .worker-item-inner .worker-shift-note { grid-column:2; text-align:right; color:#5a6d87; font-size:11px; overflow-wrap:anywhere; max-width:68px; }
+#sidebarDeskSection .worker-item-inner .worker-shift-time { color:#435775; white-space:nowrap; font-size:12px; font-weight:600; }
+#sidebarDeskSection .roster-hours { gap:3px; }
+#sidebarDeskSection .roster-hours-track { height:4px; background:#e3e9f4; }
+#sidebarDeskSection .roster-hours-track span { background:#739af4; }
+#sidebarDeskSection .roster-hours small, #sidebarDeskSection #deskTodayWorkerMeta { color:var(--studio-muted); font-weight:500; }
+#sidebarDeskSection #deskTodayWorkerMeta { margin:0; padding:6px 0 0; font-size:11px; }
+.app-shell .sidebar-account-actions { flex-direction:column; gap:0; border-color:var(--studio-line); padding-top:8px; }
+.app-shell .sidebar-account-actions button.sidebar-action {
+  min-height:40px; padding:6px 12px; border:0; border-radius:10px; color:#52617b; background:none; font-size:13px; gap:10px; justify-content:start;
+}
+.app-shell .sidebar-account-actions button.sidebar-action:hover { background:var(--studio-bg); }
+.app-shell .sidebar-action svg { width:17px; height:17px; }
+@media (min-width:961px) {
+  body .app-shell.studio-compact { grid-template-columns:74px minmax(0,1fr); }
+  .studio-compact #sidebarDeskSection, .studio-compact .workspace-nav-label, .studio-compact .brand-kicker > span { display:none; }
+  .studio-compact .workspace-nav .desk-subtabs { margin-bottom:9px; padding-bottom:12px; border-bottom:1px solid var(--studio-line); }
+  body .app-shell.studio-compact .sidebar :is(.workspace-nav button,button.sidebar-action,.brand) { justify-content:center; padding-inline:0; }
+  .studio-compact .sidebar button > span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+}
+
+/* App-level tools. The notice can be read in full even in the narrow toolbar. */
+body .app-shell #mainShell > .module-tabs {
+  margin:0 calc(-1 * var(--studio-gap)); padding:0 var(--studio-gap); min-height:66px; flex-wrap:nowrap;
+  gap:18px; background:#fff; border-bottom:1px solid var(--studio-line); overflow:visible;
+}
+.app-shell .workspace-heading { color:var(--studio-muted); gap:9px; font-size:13px; font-weight:500; }
+.workspace-heading > svg { width:14px; height:14px; color:#96a4ba; }
+#workspaceCurrentPage { font-weight:650; color:#253550; }
+body #deskSidebarToggle, body #mainShell .desk-global-tool, #deskNoticeList header button {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; min-width:40px; height:40px;
+  border:0; border-radius:10px; color:#50617d; background:none; font-size:13px; font-weight:550; padding:0 10px;
+}
+body #deskSidebarToggle { margin-left:-9px; }
+#deskSidebarToggle svg,#deskNoticeList header button svg { width:19px; height:19px; }
+#deskSidebarToggle[aria-expanded=false] svg { transform:scaleX(-1); }
+body #deskSidebarToggle:hover, body #mainShell .desk-global-tool:hover, #deskNoticeList header button:hover { background:var(--studio-bg); color:var(--studio-action); }
+body #mainShell #deskLogoutBtn:hover { background:#fff0f1; color:#af273d; }
+#mainShell .desk-global-tools { flex:1; display:flex; gap:8px; overflow:visible; align-items:center; min-width:0; }
+#mainShell .desk-global-tools .desk-global-tool { flex:none; white-space:nowrap; }
+#mainShell .desk-global-tool svg { height:17px; width:17px; }
+#deskGlobalNotice {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; min-width:0; padding:0 12px; text-align:left; margin-right:auto;
+  height:40px; max-width:560px; border:0; border-radius:12px; color:#344e7e; background:#f0f5ff;
+}
+#deskGlobalNotice:hover { background:#e7efff; }
+#deskGlobalNotice > svg { width:16px; height:16px; color:#396add; }
+#deskGlobalNotice > svg:last-child { width:14px; grid-column:4; }
+#deskGlobalNoticeCopy { font-size:13px; font-weight:550; }
+#deskGlobalNoticeAuthor { color:#53698a; font-weight:500; }
+#deskGlobalClock { font-size:12px; font-weight:500; color:var(--studio-muted); padding:0 8px; }
+#deskGlobalUser { border-left:1px solid var(--studio-line); padding-inline:14px 4px; color:#263854; font-size:13px; }
+#deskGlobalUser .desk-staff-avatar { --desk-avatar-size:27px; border-radius:9px; }
+#deskGlobalUser .desk-staff-identity-name { font-weight:600; }
+#deskNoticeList {
+  padding:0; margin:auto; width:min(540px,92vw); border:0; border-radius:20px; box-shadow:0 20px 64px #0f224a30; color:var(--studio-ink);
+}
+#deskNoticeList::backdrop { background:#10234563; }
+#deskNoticeList header { display:flex; align-items:center; justify-content:space-between; padding:16px 18px 12px 24px; border-bottom:1px solid var(--studio-line); }
+#deskNoticeList h2 { margin:0; font-size:19px; }
+.studio-notices { max-height:65dvh; overflow:auto; padding:0 24px; font-size:14px; line-height:1.65; overflow-wrap:anywhere; white-space:pre-line; }
+.studio-notices article { padding-block:18px; }
+.studio-notices article + article { border-top:1px solid var(--studio-line); }
+.studio-notices p { margin:6px 0; color:var(--studio-text); }
+.studio-notices > p { padding-block:20px; }
+.studio-notices small { display:block; color:var(--studio-muted); margin-top:8px; }
+@media(max-width:1240px) {
+  body #mainShell .desk-global-tool { gap:0; font-size:0; }
+  #deskGlobalClock { display:none; }
+}
+@media(max-width:960px) {
+  body .app-shell { grid-template-columns:minmax(0,1fr); grid-template-rows:auto 1fr; }
+  body .app-shell .sidebar { height:auto; position:static; width:100%; padding:0 var(--studio-gap); overflow:visible; gap:0; border:0; }
+  .app-shell .sidebar .brand { min-height:60px; padding:0; }
+  .app-shell .sidebar .brand-kicker { width:100%; font-size:16px; }
+  body #deskSidebarToggle, #workspaceMenu:not(.expanded) { display:none; }
+  #workspaceMenuToggle { margin-left:auto; display:inline-flex; justify-content:center; align-items:center; min-height:40px; gap:7px; font-size:13px; border:1px solid var(--studio-control); border-radius:10px; color:#284063; background:white; padding:6px 12px; }
+  #workspaceMenuToggle svg { width:17px; height:17px; }
+  #workspaceMenuToggle[aria-expanded=true] { background:var(--studio-tint); color:var(--studio-pressed); }
+  #workspaceMenu.expanded { display:grid; gap:12px; padding:8px 0 16px; }
+  #workspaceMenu .workspace-nav, #workspaceMenu .desk-subtabs { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #workspaceMenu .workspace-nav-label, #workspaceMenu .desk-subtabs { grid-column:1/-1; }
+  #workspaceMenu .sidebar-account-actions { flex-direction:row; flex-wrap:wrap; }
+  #workspaceMenu .sidebar-account-actions button { justify-content:center; }
+  #workspaceMenu .workspace-nav button { font-size:13px; gap:7px; padding:8px; min-height:44px; }
+  body .app-shell #mainShell > .module-tabs { min-height:54px; border-top:1px solid #f0f3f7; gap:12px; }
+  #deskGlobalUser { max-width:135px; }
+}
+@media(max-width:660px) {
+  :root { --studio-gap:10px; --studio-pad:14px; }
+  #mainShell .desk-global-tools { gap:4px; min-height:0; flex-wrap:nowrap; }
+  #deskGlobalNotice { width:40px; min-width:40px; max-width:40px; display:flex; justify-content:center; margin:0; flex:none; }
+  #deskGlobalNotice > :not(:first-child) { display:none; }
+  #deskGlobalUser { max-width:min(25vw,108px); min-width:0; padding:0; border:0; }
+  #deskGlobalUserName .desk-staff-avatar, .workspace-heading :is(.studio-campus,svg) { display:none; }
+  .app-shell .workspace-heading { gap:0; }
+  #workspaceCurrentPage { font-size:14px; }
+  #mainShell .desk-global-tools .desk-global-tool { padding:0; }
+}
+@media(max-width:359px) {
+  #deskGlobalUser { display:none; }
+}
+
+/* Desk panel geometry, type, controls and segmented views. */
+body #moduleExpense .desk-panel:not([data-desk-panel="supplies"]) {
+  min-width:0; padding:var(--studio-pad); gap:18px; border-radius:20px; background:#fff;
+  border:1px solid var(--studio-line); box-shadow:var(--studio-panel-shadow); color:var(--studio-ink); letter-spacing:-.015em;
+}
+#moduleExpense .desk-panel > .desk-panel-head { align-items:center; margin:0; padding:0; border:0; gap:12px; }
+#moduleExpense :is(.desk-panel-title,.desk-template-title,.desk-response-title,.rd > header h2,.sc-head h1),
+body #moduleTeacher .payroll-page-title, body #moduleTuition .tuition-page-title {
+  font-size:25px; line-height:1.35; font-weight:750; letter-spacing:-.045em; color:var(--studio-ink); margin:0;
+}
+#moduleExpense :is(.desk-panel-sub,.desk-template-sub,.desk-response-sub,.rd > header p), body #moduleTuition .tuition-page-sub {
+  font-size:13px; font-weight:450; line-height:1.55; color:var(--studio-muted); margin:5px 0 0;
+}
+#moduleExpense :is(.desk-ghost-btn,.desk-nav-btn,.desk-primary-btn,.desk-attendance-btn,.studio-reset,.mo-head-tools button,[id=deskNewShiftBtn]) {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; font-size:13px; font-weight:600; line-height:1.35; min-height:40px;
+  padding:8px 13px; margin:0; border:1px solid var(--studio-control); border-radius:10px;
+  background:white; color:var(--studio-text); box-shadow:0 1px 2px #15254608; white-space:nowrap;
+}
+#moduleExpense :is(.desk-ghost-btn,.desk-nav-btn,.desk-primary-btn,.desk-attendance-btn,.studio-reset,[id=deskNewShiftBtn],.mo-head-tools button) svg { width:17px; height:17px; flex:none; }
+#moduleExpense :is(.desk-ghost-btn,.desk-nav-btn,.desk-attendance-btn,.studio-reset,.mo-head-tools button):hover:not(:disabled) { color:#164abc; border-color:#aac1f7; background:var(--studio-tint); }
+#moduleExpense :is(.desk-nav-btn.accent,.mo-head-tools [data-routine-dashboard]) { color:var(--studio-pressed); background:var(--studio-tint); border-color:transparent; }
+#moduleExpense :is(.desk-primary-btn,#deskNewShiftBtn,#deskClockInBtn:not(:disabled),.mo-head-tools [data-my],.rd .rd-primary,#deskResponseFindBtn,#deskTemplateAddMessageBtn,#deskTemplateCopyBtn,#deskTemplateSaveBtn),
+body #moduleTeacher :is(#refreshBtn,#payrollFinalizeBtn), body #moduleTuition #tuitionRefreshBtn {
+  background:var(--studio-action); color:white; border-color:var(--studio-action); border-radius:10px; box-shadow:0 2px 4px #1e4fc31a; font-weight:600;
+}
+#moduleExpense :is(.desk-primary-btn,#deskNewShiftBtn,#deskClockInBtn,.mo-head-tools [data-my],.rd .rd-primary,#deskResponseFindBtn,#deskTemplateAddMessageBtn,#deskTemplateCopyBtn,#deskTemplateSaveBtn):hover:not(:disabled),
+body #moduleTeacher :is(#refreshBtn,#payrollFinalizeBtn):hover:not(:disabled), body #moduleTuition #tuitionRefreshBtn:hover:not(:disabled) { background:var(--studio-pressed); color:white; }
+#moduleExpense :is(.desk-status-chip,.desk-response-count-pill) { background:#e9f8f2; color:#147356; border:0; padding:6px 10px; border-radius:8px; font-weight:600; font-size:12px; }
+#moduleExpense :is(.desk-month-nav,.desk-hr-month-nav,.desk-journal-date-nav) { display:grid; align-items:center; grid-template-columns:40px minmax(0,153px) 40px auto; gap:6px; width:fit-content; max-width:100%; min-width:0; }
+#moduleExpense :is(.desk-nav-btn:not(.accent),.studio-reset) { width:40px; min-width:40px; padding:0; }
+#moduleExpense .desk-nav-btn:not(.accent) span { display:none; }
+#moduleExpense :is(.desk-month-input,.desk-hr-filters > :is(select,input),.desk-filter-field > :is(select,input)) {
+  min-width:0; font-size:13px; font-weight:500; border:1px solid var(--studio-control); border-radius:10px; color:var(--studio-text); background-color:#fff; margin:0; height:40px; min-height:40px; box-shadow:none;
+}
+#moduleExpense .desk-month-input { width:100%; padding:0 10px; font-weight:650; }
+#moduleExpense :is(.desk-view-tabs,.tr-hr-nav,.rd-tabs,.sc-views,.desk-template-filter-group), #moduleTuition .tuition-action-frame {
+  display:flex; flex-wrap:wrap; width:fit-content; max-width:100%; gap:4px; border:0; padding:4px;
+  margin:0; border-radius:14px; background:#f3f5f9; box-shadow:none;
+}
+#moduleExpense :is(.desk-view-tabs,.tr-hr-nav,.rd-tabs,.sc-views,.desk-template-filter-group) > button,
+#moduleTuition .tuition-action-frame > button {
+  font-size:13px; font-weight:550; min-height:38px; line-height:1.35; border-radius:11px; border:1px solid transparent;
+  color:#516079; background:transparent; padding:8px 13px; transition:background-color .14s,color .14s; box-shadow:none;
+}
+#moduleExpense :is(.desk-view-tabs,.tr-hr-nav,.rd-tabs,.sc-views,.desk-template-filter-group) > button:hover,
+#moduleTuition .tuition-action-frame > button:hover { background:#fff; color:var(--studio-pressed); }
+#moduleExpense :is(.desk-view-tabs,.tr-hr-nav,.rd-tabs,.sc-views,.desk-template-filter-group) > button:is(.active,[aria-pressed=true]),
+#moduleTuition .tuition-action-frame > button.primary {
+  color:white; background:var(--studio-tab); font-weight:650; box-shadow:0 2px 5px #0a21411a;
+}
+@media(max-width:660px) {
+  body #moduleExpense .desk-panel:not([data-desk-panel="supplies"]) { gap:14px; border-radius:16px; }
+  #moduleExpense :is(.desk-panel-title,.desk-template-title,.desk-response-title,.rd > header h2,.sc-head h1),
+  body #moduleTeacher .payroll-page-title,body #moduleTuition .tuition-page-title { font-size:21px; }
+  #moduleExpense :is(.desk-hr-month-nav,.desk-month-nav,.desk-journal-date-nav) { grid-template-columns:40px minmax(0,1fr) 40px auto; width:100%; gap:4px; }
+  #moduleExpense :is(.desk-hr-month-nav,.desk-month-nav,.desk-journal-date-nav) .desk-month-input { flex:1; min-width:0; padding:0 6px; }
+  #moduleExpense .desk-nav-btn.accent { padding-inline:9px; }
+  #moduleExpense .desk-nav-btn.accent svg { display:none; }
+  #moduleExpense :is(.desk-view-tabs,.tr-hr-nav,.rd-tabs,.sc-views,.desk-template-filter-group) > button { padding:7px 9px; font-size:12px; }
+}
+
+#moduleExpense :is(.desk-ghost-btn,.desk-primary-btn,.desk-attendance-btn,#deskNewShiftBtn,.mo-head-tools button)[hidden] { display:none; }
+#moduleExpense .desk-nav-btn.accent { width:auto; min-width:0; }
+
+/* Daily workbench. The feed owns only the space beside this panel, never the header. */
+body #sidebarDeskSection .sidebar-card { padding:12px; border:1px solid #edf1f7; background:#f7f9fc; }
+#moduleExpense [data-desk-panel=dailyJournal] { container:journal / inline-size; }
+@media (min-width:1101px) {
+  body.desk-daily-journal-mode #mainShell.expense-live-mode #moduleExpense { margin-right:286px; }
+  body.desk-daily-journal-mode #mainShell.expense-live-mode.expense-live-collapsed #moduleExpense { margin-right:62px; }
+  body.desk-daily-journal-mode .journal-review-column #deskLiveFeed {
+    inset:calc(66px + var(--studio-gap)) var(--studio-gap) var(--studio-gap) auto; width:268px; padding:17px 14px 14px;
+  }
+  body.desk-daily-journal-mode .journal-review-column #deskLiveFeed.collapsed { width:50px; padding:10px 4px; }
+}
+body.desk-daily-journal-mode #moduleExpense .journal-review-column #deskLiveFeed {
+  border:1px solid var(--studio-line); background:white; border-radius:18px; color:var(--studio-text); box-shadow:var(--studio-panel-shadow);
+}
+#moduleExpense #deskLiveFeed::before { display:none; }
+#moduleExpense #deskLiveFeed .desk-live-feed-title { font-size:17px; font-weight:700; color:var(--studio-ink); }
+#deskLiveFeed :is(.desk-live-feed-sub,.desk-live-feed-page,.desk-live-feed-empty) { color:var(--studio-muted); line-height:1.6; font-weight:500; }
+#deskLiveFeed .desk-live-feed-empty { background:var(--studio-bg); border:0; border-radius:12px; padding:18px 12px; text-align:center; }
+#deskLiveFeed :is(.desk-live-feed-toggle,.desk-live-feed-more,.desk-live-feed-nav button,.desk-live-feed-pill) { border:1px solid var(--studio-line); color:var(--studio-text); background:#fff; border-radius:9px; }
+#deskLiveFeed .desk-live-feed-toggle { width:40px; height:40px; }
+#deskLiveFeed .desk-live-feed-more { background:var(--studio-tint); color:var(--studio-pressed); border:0; }
+#moduleExpense .journal-header-tools { display:grid; width:100%; grid-template-columns:auto minmax(0,1fr); gap:15px 8px; }
+#moduleExpense .journal-header-tools .desk-panel-title { white-space:nowrap; }
+#moduleExpense .journal-header-tools .mo-head-tools { justify-content:end; gap:6px; }
+#moduleExpense .mo-head-tools button { padding-inline:11px; }
+#moduleExpense .journal-header-tools .desk-attendance-actions { justify-content:end; gap:6px; flex-wrap:wrap; }
+#moduleExpense .desk-attendance-actions .desk-attendance-btn { padding-inline:11px; }
+#moduleExpense .desk-attendance-actions .desk-attendance-btn:disabled { background:#f5f7fb; border-color:#edf0f6; color:#75849b; }
+#moduleExpense .desk-attendance-actions #openDeskAttendanceCorrectionBtn { border-color:transparent; box-shadow:none; color:#516381; }
+#moduleExpense .desk-attendance-error:empty { display:none; }
+#moduleExpense #deskMiniOffice { margin:0; --mo-ink:#273b58; }
+#deskMiniOffice .mo-journal-overview { gap:15px; margin:0; }
+#deskMiniOffice .mo-board {
+  background:#eef4ff; border:0; box-shadow:none; border-radius:16px; margin:0;
+  color:#243862; padding:18px 20px; font-family:inherit; min-width:0;
+}
+#deskMiniOffice .mo-board-ledge { display:none; }
+#deskMiniOffice .mo-board header { border-color:#d9e5fa; }
+#deskOfficeNoticesTitle { font-size:17px; font-weight:700; letter-spacing:-.03em; color:#183975; }
+#deskMiniOffice .mo-board-count { background:#dfeaff; border-radius:7px; padding:5px 8px; color:#2452af; font-weight:600; }
+#deskMiniOffice .mo-board-notices { min-height:0; scrollbar-color:#c0d1ec transparent; }
+#deskMiniOffice .mo-board :is(.mo-read-count,.mo-board-expand,.mo-board-empty,.mo-board-detail small,.mo-signature-empty,.mo-signatures > span) { color:#4a628d; }
+#deskMiniOffice .mo-board :is(details,.mo-signatures) { border-color:#d4e1f7; }
+#deskMiniOffice .mo-board summary { min-height:48px; }
+#deskMiniOffice .mo-board summary strong { color:#203861; font-size:14px; }
+#deskMiniOffice .mo-board details[open] summary strong, #deskMiniOffice .mo-board summary:hover strong { color:#1a55cf; }
+#deskMiniOffice .mo-board-detail p { color:#374f75; }
+#deskMiniOffice .mo-signature { color:#2453ae; }
+#deskMiniOffice .mo-signatures button { color:#2048a2; background:white; border:1px solid #ccdcfd; border-radius:9px; padding:6px 9px; }
+#deskMiniOffice .mo-signatures button[aria-pressed=true] { color:#115542; background:#daf5e8; border-color:#b9e3d1; }
+#deskMiniOffice .mo-board-empty { text-align:center; align-self:center; padding-block:24px; }
+#deskMiniOffice .mo-board-empty::before { content:""; display:block; width:88px; height:74px; margin:0 auto 10px; background:center / contain no-repeat url('./assets/desk-notice.svg'); }
+#deskMiniOffice .journal-worker-picker, #deskMiniOffice .shift-checks { --line:var(--studio-line); --ink:var(--studio-ink); border:1px solid var(--studio-line); border-radius:15px; box-shadow:none; padding:13px 15px; }
+#deskMiniOffice .journal-worker-picker h3 { color:var(--studio-ink); font-weight:700; font-size:15px; }
+#deskMiniOffice .journal-worker-picker > p { color:var(--studio-muted); font-weight:450; margin:3px 0 10px; }
+#deskJournalWorkerTabs .desk-worker-tab {
+  color:var(--studio-text); padding:7px; gap:4px; min-height:40px; font-weight:600; box-shadow:none; border-radius:9px;
+}
+#deskJournalWorkerTabs .desk-worker-tab:not(.active) { background:white !important; border-color:var(--studio-line) !important; }
+#deskJournalWorkerTabs .desk-worker-tab:not(.active):hover { background:var(--studio-bg) !important; }
+#deskJournalWorkerTabs .desk-worker-tab.active { background:var(--studio-tint) !important; border-color:#7097f2 !important; color:#1548be !important; }
+#deskJournalWorkerTabs .desk-worker-today-label { color:#15725e; font-size:10px; margin-right:auto; }
+#deskJournalWorkerTabs .desk-worker-tab :is(.desk-worker-tab-count,.desk-worker-tab-pending) { padding:2px 4px; min-width:19px; border:0; font-size:11px; border-radius:6px; line-height:1.35; background:#edf1f7; color:#4a5b77; }
+#deskJournalWorkerTabs .desk-worker-tab .desk-worker-tab-pending { background:#ffecef; color:#ba3145; }
+#deskMiniOffice .shift-checks [role=tablist] { background:#f3f5f9; }
+#deskMiniOffice .shift-checks [role=tab] { color:var(--studio-muted); font-weight:600; }
+#deskMiniOffice .shift-checks [aria-selected=true] { color:var(--studio-ink); box-shadow:0 1px 4px #26375d1a; }
+#deskMiniOffice .mo-roster { border-color:var(--studio-line); border-radius:14px; color:var(--studio-ink); background:#f7f9fd; }
+#deskMiniOffice .mo-roster-person { border-color:var(--studio-control); color:#354765; border-radius:10px; }
+#deskMiniOffice .mo-roster-person:hover { border-color:#8daff5; }
+#moduleExpense :is(.desk-journal-shell,.journal-writing-column,.journal-review-column) { grid-template-columns:minmax(0,1fr); min-width:0; }
+#moduleExpense :is(.desk-journal-layout,.desk-task-ledger,.desk-journal-task-board,.desk-task-queue-card,.desk-journal-composer) { max-width:100%; min-width:0; border-color:var(--studio-line); }
+#moduleExpense .desk-task-ledger { border-radius:15px; }
+#moduleExpense :is(.desk-task-ledger-head,.desk-task-ledger-table th,.desk-ledger-workers,.desk-journal-composer) { background:#f7f9fd; border-color:var(--studio-line); color:var(--studio-text); }
+#moduleExpense .desk-task-ledger-title { color:var(--studio-ink); }
+#moduleExpense .desk-task-ledger-stat.is-total strong { color:var(--studio-pressed); }
+#moduleExpense .desk-task-ledger-stat.active, #moduleExpense .desk-worker-detail-tab.active { border-color:#c8dcff; color:var(--studio-pressed); background:var(--studio-tint); }
+#moduleExpense .desk-memo-submit-btn { background:var(--studio-action); border-color:var(--studio-action); color:white; border-radius:10px; }
+@container journal (max-width:920px) {
+  body.desk-daily-journal-mode #moduleExpense .journal-review-column .desk-journal-layout.manager-mode, body #moduleExpense .journal-workspace { grid-template-columns:minmax(0,1fr); }
+  #moduleExpense .desk-journal-layout.manager-mode > .desk-journal-main { grid-column:1; grid-row:2; }
+}
+@container journal (max-width:740px) {
+  #moduleExpense .journal-header-tools { grid-template-columns:minmax(0,1fr); gap:10px; }
+  #moduleExpense .journal-header-tools :is(.mo-head-tools,.desk-attendance-actions) { justify-content:start; }
+  #moduleExpense .desk-journal-date-nav { width:100%; grid-template-columns:40px minmax(0,1fr) 40px auto; }
+  #moduleExpense .desk-journal-date-nav input { flex:1; }
+}
+@container journal (max-width:500px) {
+  #moduleExpense .journal-header-tools .mo-head-tools, #moduleExpense .journal-header-tools .desk-attendance-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; }
+  #moduleExpense .journal-header-tools :is(.mo-head-tools button,.desk-attendance-btn) { padding-inline:4px; width:auto; font-size:12px; }
+  #deskMiniOffice .journal-worker-picker { padding:11px; }
+  #deskJournalWorkerTabs .desk-worker-tab { justify-content:center; }
+  #deskJournalWorkerTabs .desk-worker-today-label { order:1; flex-basis:100%; }
+  #deskJournalWorkerTabs .desk-worker-tab .desk-staff-avatar { display:none; }
+}
+
+/* Panel-width adaptations also apply when the side rail is expanded inside the hub. */
+@container journal (max-width:635px) {
+  #moduleExpense .desk-task-ledger-head { flex-direction:column; align-items:stretch; padding:14px; }
+  #moduleExpense .desk-task-ledger-filters { width:100%; min-width:0; grid-template-columns:minmax(0,1fr) 110px; }
+  #moduleExpense .desk-task-ledger-filters :is(input,select,label) { min-width:0; max-width:100%; }
+}
+@container journal (max-width:370px) {
+  #moduleExpense .desk-task-ledger-filters { grid-template-columns:minmax(0,1fr); }
+}
+
+/* Month planning and recruitment. Keep people, interview and shift status colours intact. */
+#moduleExpense :is(.desk-month-shell,.desk-hr-shell) { min-width:0; gap:16px; container:planning / inline-size; }
+#moduleExpense .desk-toolbar {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"month tools" "filters add";
+  align-items:center; gap:12px; border:none; padding:0; margin:0; background:transparent; box-shadow:none;
+}
+#moduleExpense :is(.desk-toolbar-left,.desk-toolbar-right) { display:contents; }
+#moduleExpense .desk-month-nav { grid-area:month; }
+#moduleExpense .desk-quick-actions { grid-area:tools; justify-content:end; gap:6px; }
+#moduleExpense .desk-filter-bar {
+  grid-area:filters; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) 40px;
+  gap:8px; max-width:680px; width:100%; min-width:0;
+}
+#moduleExpense .desk-filter-field { min-width:0; width:100%; }
+#moduleExpense .desk-action-row { grid-area:add; justify-self:end; }
+#moduleExpense .desk-hr-toolbar { display:flex; gap:12px; flex-wrap:wrap; }
+#moduleExpense .desk-hr-filters {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.55fr) 40px; gap:8px;
+  flex:1 1 630px; max-width:none; min-width:0; width:auto;
+}
+#moduleExpense :is(.desk-hr-filters,.desk-filter-field) > :is(select,input) { padding-inline:11px; width:100%; }
+#moduleExpense #deskHrSyncStatus[data-status=error] { background:#ffebee; color:#b02643; }
+#moduleExpense #deskHrSyncStatus[data-status=pending] { background:#fff4e1; color:#8f560e; }
+#moduleExpense :is(.desk-kpi-card,.desk-hr-kpi,.template-personalization label,.desk-response-frequent button) {
+  --wash:#eaf1ff; --tone:#2256cc; --art:#548afa;
+}
+#moduleExpense :is(.desk-kpi-card,.desk-hr-kpi,.template-personalization label,.desk-response-frequent button):nth-of-type(2) {
+  --wash:#e5f8f1; --tone:#137661; --art:#21b697;
+}
+#moduleExpense :is(.desk-kpi-card,.desk-hr-kpi,.template-personalization label,.desk-response-frequent button):nth-of-type(3) {
+  --wash:#f2edff; --tone:#714aca; --art:#9271e7;
+}
+#moduleExpense :is(.desk-kpi-card,.desk-hr-kpi,.desk-response-frequent button):nth-of-type(4) {
+  --wash:#fff2de; --tone:#9e5112; --art:#f5a145;
+}
+#moduleExpense .desk-kpi-card:nth-of-type(5) { --wash:#ecedff; --tone:#4651ad; --art:#737cde; }
+#moduleExpense :is(.desk-hr-summary,.desk-kpi-grid) { display:grid; gap:12px; grid-template-columns:repeat(4,minmax(0,1fr)); }
+#moduleExpense .desk-kpi-grid { grid-template-columns:repeat(5,minmax(0,1fr)); }
+#moduleExpense :is(.desk-kpi-card,.desk-hr-kpi) {
+  position:relative; isolation:isolate; display:flex; flex-direction:column; align-items:flex-start; justify-content:center;
+  gap:5px; min-width:0; min-height:116px; padding:16px; background:var(--wash); box-shadow:none; border:0;
+  border-radius:16px; text-align:left; overflow:hidden;
+}
+#moduleExpense .desk-kpi-card::before { display:none; }
+#moduleExpense :is(.desk-kpi-card,.desk-hr-kpi) > .studio-art {
+  position:absolute; right:5%; top:50%; transform:translateY(-50%); color:var(--art); width:min(30%,82px); height:auto; z-index:-1; pointer-events:none;
+}
+#moduleExpense :is(.desk-kpi-label,.desk-hr-kpi > span,.desk-kpi-value,.desk-hr-kpi > strong,.desk-kpi-sub,.desk-hr-kpi > small) {
+  margin:0; padding:0; line-height:1.35; font-weight:600; font-size:13px; color:var(--tone); letter-spacing:-.02em;
+}
+#moduleExpense :is(.desk-kpi-value,.desk-hr-kpi > strong) { font-size:clamp(21px,2cqi,29px); font-weight:750; color:#162441; max-width:72%; font-variant-numeric:tabular-nums; }
+#moduleExpense :is(.desk-kpi-sub,.desk-hr-kpi > small) { font-size:12px; font-weight:500; color:#4d5d76; }
+#moduleExpense :is(.desk-calendar-week,.desk-hr-card,.desk-hr-calendar-grid,.desk-hr-day,.desk-calendar-day,.desk-hr-calendar-head) { border-color:var(--studio-line); box-shadow:none; }
+#moduleExpense :is(.desk-calendar-week,.desk-hr-card) { border-radius:15px; }
+#moduleExpense :is(.desk-calendar-week-head,.desk-hr-calendar-head,.desk-day-head,.desk-hr-card thead th) { background:var(--studio-bg); color:var(--studio-text); border-color:var(--studio-line); }
+#moduleExpense .desk-calendar-week-head { padding:11px 14px; gap:10px; }
+#moduleExpense .desk-calendar-week-head-actions button { border-radius:9px; min-height:34px; font-weight:550; }
+#moduleExpense .desk-calendar-week-head-actions svg { width:16px; height:16px; }
+#moduleExpense .desk-calendar-day.selected .desk-day-head { background:var(--studio-action); color:white; }
+#moduleExpense :is(.desk-calendar-day.today:not(.selected) .desk-day-head,.desk-hr-day.today,.desk-hr-day.selected,.desk-hr-day:hover) { background:var(--studio-tint); color:var(--studio-pressed); }
+#moduleExpense .desk-hr-day.selected { box-shadow:inset 0 0 0 2px var(--studio-action); }
+#moduleExpense .desk-hr-card { padding:16px; }
+#moduleExpense .desk-hr-day-count { background:#dceaff; color:#1c4eb8; }
+@container planning (max-width:1040px) {
+  #moduleExpense :is(.desk-kpi-card,.desk-hr-kpi) { padding:12px; border-radius:13px; min-height:105px; }
+  #moduleExpense :is(.desk-kpi-card,.desk-hr-kpi) > .studio-art { width:24%; }
+  #moduleExpense :is(.desk-kpi-label,.desk-hr-kpi > span) { font-size:12px; }
+  #moduleExpense :is(.desk-kpi-grid,.desk-hr-summary) { gap:8px; }
+}
+@container planning (max-width:845px) {
+  #moduleExpense .desk-toolbar { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"month add" "tools tools" "filters filters"; }
+  #moduleExpense .desk-quick-actions { justify-content:start; }
+  #moduleExpense .desk-filter-bar { max-width:none; }
+  #moduleExpense .desk-kpi-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@container planning (max-width:660px) {
+  #moduleExpense :is(.desk-kpi-grid,.desk-hr-summary) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #moduleExpense .desk-kpi-card:last-child { grid-column:1/-1; min-height:68px; flex-flow:row wrap; align-items:center; justify-content:start; gap:8px; }
+  #moduleExpense .desk-kpi-card:last-child .studio-art { width:45px; }
+  #moduleExpense .desk-hr-filters { grid-template-columns:repeat(2,minmax(0,1fr)) 40px; }
+  #moduleExpense #deskResetRecruiting { grid-row:1/3; grid-column:3; align-self:center; }
+  #moduleExpense .desk-quick-actions button { padding:6px; font-size:12px; flex:auto; }
+  #moduleExpense :is(.desk-hr-kpi > small,.desk-kpi-sub) { white-space:normal; font-size:11px; }
+  #moduleExpense .desk-calendar-week-head { flex-wrap:wrap; }
+  #moduleExpense .desk-calendar-week-head-actions { flex-wrap:wrap; justify-content:start; }
+}
+@container planning (max-width:500px) {
+  #moduleExpense .desk-toolbar { grid-template-columns:minmax(0,1fr); grid-template-areas:"month" "filters" "tools" "add"; gap:9px; }
+  #moduleExpense :is(.desk-action-row,#deskNewShiftBtn,.desk-month-nav,.desk-hr-month-nav) { width:100%; }
+  #moduleExpense .desk-filter-bar { grid-template-columns:repeat(2,minmax(0,1fr)) 40px; }
+  #moduleExpense .desk-filter-field:nth-child(2) { grid-column:1/3; grid-row:2; }
+  #moduleExpense .desk-filter-bar .studio-reset { grid-row:1/3; grid-column:3; align-self:center; }
+  #moduleExpense .desk-quick-actions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+  #moduleExpense .desk-quick-actions button { white-space:normal; min-height:52px; word-break:keep-all; }
+  #moduleExpense .desk-quick-actions svg { display:none; }
+  #moduleExpense .desk-kpi-card:last-child { padding-right:66px; }
+  #moduleExpense .desk-calendar-week-head-actions button { padding:7px; }
+}
+
+
+/* Keep all seven dates and shift details reachable on narrow displays. */
+@container planning (max-width:935px) {
+  #moduleExpense .desk-calendar-week-row { grid-template-columns:repeat(7,minmax(132px,1fr)); overflow-x:auto; overscroll-behavior-x:contain; }
+  #moduleExpense .desk-hr-layout { grid-template-columns:minmax(0,1fr); }
+}
+
+#moduleExpense .desk-calendar-layout { grid-template-columns:minmax(0,1fr); }
+#moduleExpense :is(.desk-calendar-board,.desk-calendar-grid,.desk-calendar-week,.desk-calendar-week-row) { min-width:0; max-width:100%; }
+#moduleExpense .desk-calendar-day.selected { border-color:var(--studio-action); box-shadow:inset 0 0 0 2px var(--studio-action); }
+#moduleExpense .desk-calendar-week-row { scroll-snap-type:x proximity; }
+#moduleExpense .desk-calendar-day { scroll-snap-align:start; }
+
+#moduleExpense .desk-hr-card .desk-supply-card-head { padding:0 0 14px; }
+#moduleExpense .desk-hr-card .desk-supply-card-head h3 { font-size:17px; line-height:1.4; margin:0; font-weight:700; }
+#moduleExpense .desk-hr-card .desk-supply-card-head p { font-size:13px; color:var(--studio-muted); margin:4px 0 0; line-height:1.6; }
+#moduleExpense .desk-hr-calendar-head span { border:0; color:var(--studio-muted); background:transparent; font-weight:600; }
+#moduleExpense .desk-hr-calendar-head { border-radius:10px; }
+#moduleExpense .desk-hr-day { min-height:104px; }
+#moduleExpense .desk-hr-card :is(.desk-hr-muted,.desk-hr-empty) { color:var(--studio-muted); }
+#moduleExpense .desk-hr-card .desk-hr-empty { background:var(--studio-bg); border-radius:10px; border-color:var(--studio-line); }
+#moduleExpense .training-app { --tr-ink:var(--studio-ink); --tr-muted:var(--studio-muted); --tr-line:var(--studio-line); --tr-green:var(--studio-pressed); }
+#moduleExpense .training-app .tr-subnav button[aria-pressed=true] { color:var(--studio-pressed); background:var(--studio-tint); border-color:#c9dcff; }
+@container planning (max-width:930px) {
+  #moduleExpense :is(.desk-hr-calendar-head,.desk-hr-calendar-grid) { min-width:0; gap:4px; }
+  #moduleExpense .desk-hr-day { padding:6px; min-width:0; min-height:90px; }
+  #moduleExpense .desk-hr-event { min-width:0; overflow-wrap:anywhere; }
+}
+@container planning (max-width:620px) {
+  #moduleExpense .desk-hr-card { padding:11px; }
+  #moduleExpense .desk-hr-day { min-height:56px; padding:6px 1px; justify-content:start; align-items:center; }
+  #moduleExpense .desk-hr-day-top { flex-direction:column; gap:3px; align-items:center; }
+  #moduleExpense .desk-hr-day-count { padding:1px 3px; font-size:10px; }
+  #moduleExpense .desk-hr-day .desk-hr-event-list { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  #moduleExpense .desk-hr-card .desk-supply-card-head { gap:12px; flex-wrap:wrap; }
+  #moduleExpense .desk-hr-form-grid > *, #moduleExpense .desk-hr-list-tools > *, #moduleExpense .desk-hr-list-search { min-width:0; max-width:100%; }
+  #moduleExpense .desk-day-report-stat { grid-template-columns:minmax(0,1fr); padding:10px; }
+  #moduleExpense .desk-day-report-stat-icon { display:none; }
+}
+
+/* Shift cards show the time range, even when the hours gauge has very little space. */
+#moduleExpense .desk-calendar-day.selected { outline-color:var(--studio-action); }
+#moduleExpense .desk-calendar-day .desk-shift-chip { padding:8px 7px; border-radius:10px; }
+#moduleExpense .desk-calendar-worker-name { font-weight:700; font-size:14px; }
+#moduleExpense .desk-calendar-day .desk-shift-time-row { grid-template-columns:minmax(0,1fr); gap:5px; margin:5px 0; }
+#moduleExpense .desk-calendar-day .desk-shift-time-detail { font-weight:550; line-height:1.45; white-space:normal; word-break:keep-all; }
+#moduleExpense .desk-shift-time-gauge { grid-row:2; height:4px; min-width:0; border:none; }
+#moduleExpense .desk-shift-time-gauge span { background:var(--desk-card-accent,var(--studio-action)); }
+#moduleExpense :is(.desk-editor-card,.desk-table-wrap,.desk-analytics-report-card,.desk-inline-stat-card) { min-width:0; max-width:100%; border-color:var(--studio-line); border-radius:14px; background:white; box-shadow:none; }
+#moduleExpense :is(.desk-inline-stat-card,.desk-schedule-table th,.desk-day-report-summary,.desk-highlight-item) { background:var(--studio-bg); border-color:var(--studio-line); }
+#moduleExpense .desk-schedule-table td { border-color:var(--studio-line); }
+#moduleExpense .desk-side-title { color:var(--studio-ink); font-size:16px; font-weight:700; }
+#moduleExpense .desk-side-sub { color:var(--studio-muted); font-weight:450; }
+#moduleExpense .desk-fixed-worker-tab { background:#fff; border-color:var(--studio-line); border-radius:12px; }
+#moduleExpense :is(.desk-fixed-worker-tab.active,.desk-day-report-date-btn.active,.desk-time-preset-btn:hover,.desk-manager-toggle[aria-pressed=true]) { background:var(--studio-tint); border-color:#c4d8ff; color:var(--studio-pressed); }
+#moduleExpense .desk-month-shell :is(.modal-input,.modal-select,.desk-time-preset-btn,.modal-action) { border-radius:10px; border-color:var(--studio-control); min-width:0; max-width:100%; font-size:13px; }
+#moduleExpense .desk-month-shell :is(.modal-input,.modal-select,.modal-action) { min-height:40px; }
+#moduleExpense .desk-month-shell .modal-action.primary { background:var(--studio-action); color:white; border-color:transparent; }
+#moduleExpense .desk-month-shell #deskDeleteShiftBtn { color:#be293e; border-color:#f8d6da; }
+@container planning (max-width:1020px) {
+  #moduleExpense :is(.desk-analytics-layout,.desk-editor-layout,.desk-attendance-admin) { grid-template-columns:minmax(0,1fr); min-width:0; }
+}
+@container planning (max-width:660px) {
+  #moduleExpense :is(.desk-inline-stat-grid,.desk-analytics-overview-grid,.desk-attendance-summary) { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  #moduleExpense :is(.desk-form-grid,.desk-analytics-report-grid) { grid-template-columns:minmax(0,1fr); }
+  #moduleExpense .desk-form-grid .field { min-width:0; grid-column:1/-1; }
+  #moduleExpense .desk-inline-stat-card { padding:10px; }
+  #moduleExpense .desk-inline-stat-card .value { font-size:18px; white-space:normal; }
+  #moduleExpense #deskShiftForm .desk-form-actions button { flex:1 1 130px; }
+}
+
+@container planning (max-width:720px) {
+  #moduleExpense .desk-fixed-schedule-layout { grid-template-columns:minmax(0,1fr); }
+  #moduleExpense .desk-fixed-worker-nav { display:flex; max-width:100%; min-width:0; overflow-x:auto; padding:2px; }
+  #moduleExpense .desk-fixed-worker-nav .desk-fixed-worker-tab { flex:0 0 118px; }
+  #moduleExpense :is(.desk-fixed-current-actions,.desk-fixed-current-worker,.desk-fixed-schedule-panel-head) { min-width:0; max-width:100%; flex-wrap:wrap; }
+  #moduleExpense .desk-fixed-current-actions button { min-width:0; white-space:normal; }
+}
+
+/* Calendar: selected day and navigation are separate from category colours. */
+#moduleExpense .sc {
+  --sc-line:var(--studio-line); --sc-muted:var(--studio-muted); --sc-active:var(--studio-tint);
+  color:var(--studio-text); caret-color:var(--studio-action);
+}
+#moduleExpense .sc :is(.sc-inline,.sc-nav,.sc-tools,.sc-agenda-head) :is(button,select,input,a) { border-radius:10px; font-size:13px; }
+#moduleExpense .sc :is(.sc-tools,.sc-nav) :is(select,input,button) { border-color:var(--studio-control); }
+#moduleExpense .sc .sc-search input { background:var(--studio-bg); border-color:var(--studio-line); }
+#moduleExpense .sc input::placeholder { color:var(--studio-muted); }
+#moduleExpense .sc :is(.sc-tools,.sc-nav,.sc-inline,.sc-news) button:not(.sc-primary):is(:hover,[aria-pressed=true]) { background:#edf3ff; border-color:#cfdefc; color:var(--studio-pressed); }
+#moduleExpense .sc .sc-notice { background:var(--studio-tint); border-radius:15px; box-shadow:none; }
+#moduleExpense .sc .sc-notice-title { background:#dbe8ff; color:#193f90; }
+#moduleExpense .sc .sc-notice-title svg { color:#2865ec; }
+#moduleExpense .sc .sc-notice-title small, #moduleExpense .sc .sc-news > :is(span,b) { color:#446298; }
+#moduleExpense .sc .sc-news button { border:1px solid #e3ebfe; border-radius:10px; color:var(--studio-ink); box-shadow:0 2px 5px #3f5ca308; }
+#moduleExpense .sc .sc-news button > span:not([class]) { color:var(--studio-muted); }
+#moduleExpense .sc :is(.sc-weekday,.sc-other,.sc-agenda-head) { background:var(--studio-bg); }
+#moduleExpense .sc .sc-day[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--studio-action); background:#f0f5ff; }
+#moduleExpense .sc .sc-day:not([aria-pressed=true]):hover { background:#f5f9ff; }
+#moduleExpense .sc .sc-grid { border-radius:15px; }
+#moduleExpense .sc .sc-agenda-head { padding:10px 12px; border-radius:13px; }
+#moduleExpense .sc .sc-open:hover { background:var(--studio-bg); }
+
+/* Daily assignment, board and library. */
+#moduleExpense .rd {
+  --rd-ink:var(--studio-ink); --rd-muted:var(--studio-muted); --rd-line:var(--studio-line); --rd-paper:white;
+  --rd-soft:var(--studio-bg); --rd-accent:var(--studio-tint); padding:0; color:var(--studio-text);
+  accent-color:var(--studio-action); caret-color:var(--studio-ink);
+}
+#moduleExpense .rd :is(button,input,select) { border-radius:10px; font-size:13px; }
+#moduleExpense .rd .rd-tabs { margin-right:auto; }
+#moduleExpense .rd .rd-searchbar label { white-space:nowrap; font-size:13px; }
+#moduleExpense .rd .rd-searchbar input { flex:1; max-width:700px; background:var(--studio-bg); }
+#moduleExpense .rd .rd-summary { background:var(--studio-tint); color:#19366f; border-radius:15px; margin:16px 0; }
+#moduleExpense .rd .rd-summary strong { color:var(--studio-pressed); font-size:28px; }
+#moduleExpense .rd .rd-summary > button { border-color:#d9e4ff; color:#23478f; }
+#moduleExpense .rd .rd-completion progress { background:#d7e3ff; }
+#moduleExpense .rd .rd-completion progress::-webkit-progress-bar { background:#d7e3ff; }
+#moduleExpense .rd .rd-completion progress::-webkit-progress-value { background:var(--studio-action); }
+#moduleExpense .rd .rd-completion progress::-moz-progress-bar { background:var(--studio-action); }
+#moduleExpense .rd .rd-bulk { padding:10px 14px; gap:6px 10px; border-radius:13px; font-size:13px; border-color:var(--studio-line); }
+#moduleExpense .rd .rd-filters { margin:14px 0; }
+#moduleExpense .rd .rd-filters button[aria-pressed=true] { border-color:#c8dcff; background:var(--studio-tint); color:var(--studio-pressed); }
+#moduleExpense .rd .rd-list-heading { background:var(--studio-bg); border-radius:12px 12px 0 0; font-weight:600; }
+#moduleExpense .rd .rd-task { padding-block:14px; }
+#moduleExpense .rd .rd-task:hover { background:#f9fbff; }
+#moduleExpense .rd .rd-change { color:var(--studio-pressed); }
+#moduleExpense .rd .rd-columns section { background:var(--studio-bg); border-radius:15px; }
+#moduleExpense .rd .rd-columns article { border-radius:12px; border-color:var(--studio-line); }
+@media(max-width:660px) {
+  #moduleExpense .rd .rd-tabs { display:grid; width:100%; grid-template-columns:repeat(3,1fr); }
+  #moduleExpense .rd .rd-tabs button { padding-inline:2px; font-size:12px; }
+  #moduleExpense .rd .rd-bulk { position:static; }
+  #moduleExpense .rd .rd-summary { padding:14px; }
+}
+
+/* Response centre. The scenario shortcuts work with or without a search. */
+#moduleExpense .desk-response-shell { gap:20px; container:response / inline-size; }
+#moduleExpense .desk-response-hero { background:#edf3ff; border:0; border-radius:18px; padding:clamp(16px,2.25cqi,32px); gap:18px; }
+#moduleExpense .desk-helper-card strong { color:#203e76; font-size:21px; font-weight:700; letter-spacing:-.035em; }
+#moduleExpense .desk-helper-card span, #moduleExpense #deskResponseBubbleHint { color:#52688a; font-weight:500; }
+#moduleExpense .desk-response-bubble { border-radius:15px; border:1px solid #d7e3fc; background:#fff; box-shadow:0 3px 12px #244b9d08; }
+#moduleExpense .desk-response-bubble:focus-within { border-color:#83a6f5; box-shadow:0 0 0 3px #316df715; }
+#moduleExpense .desk-response-input-label { color:#314869; font-size:13px; font-weight:650; }
+#moduleExpense #deskResponseSituationInput { color:var(--studio-ink); font-size:16px; line-height:1.65; }
+#moduleExpense #deskResponseSituationInput::placeholder { color:#74829a; }
+#moduleExpense .desk-response-actions { border-color:var(--studio-line); }
+#moduleExpense .desk-response-admin-btn { border-radius:10px; color:var(--studio-text); border-color:var(--studio-control); background:white; box-shadow:none; }
+#moduleExpense .desk-response-count-pill { color:var(--studio-pressed); background:var(--studio-tint); box-shadow:none; }
+#moduleExpense .desk-response-frequent { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; padding:0; margin:0; }
+#moduleExpense .desk-response-frequent-title { grid-column:1/-1; font-size:15px; font-weight:650; letter-spacing:-.025em; color:var(--studio-ink); }
+#moduleExpense .desk-response-frequent button {
+  border:0; background:var(--wash); color:var(--studio-ink); font-size:14px; min-width:0; min-height:74px; height:100%;
+  justify-content:start; padding:14px; border-radius:15px; text-align:left; word-break:keep-all; font-weight:600; white-space:normal; gap:10px; line-height:1.45;
+}
+#moduleExpense .desk-response-frequent button svg { flex:none; color:var(--tone); width:16px; height:16px; }
+#moduleExpense .desk-response-frequent button svg:first-child { padding:9px; background:#ffffffeb; border-radius:12px; width:38px; height:38px; box-sizing:border-box; }
+#moduleExpense .desk-response-frequent button svg:last-child { margin-left:auto; }
+#moduleExpense .desk-response-frequent button:hover { color:var(--tone); box-shadow:inset 0 0 0 1px var(--art); }
+#moduleExpense :is(.desk-response-summary,.desk-response-message-grid > article) { border-radius:16px; border-color:var(--studio-line); box-shadow:none; }
+#moduleExpense .desk-response-summary { background:var(--studio-bg); }
+#moduleExpense .desk-response-summary-icon { color:var(--studio-pressed); background:#dfeaff; }
+@container response (max-width:975px) {
+  #moduleExpense .desk-response-frequent { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+}
+@container response (max-width:560px) {
+  #moduleExpense .desk-response-hero { grid-template-columns:minmax(0,1fr); gap:12px; padding:12px; }
+  #moduleExpense .desk-response-hero .desk-helper-zone { display:flex; flex-direction:row; align-items:center; justify-content:start; gap:10px; padding:0; text-align:left; }
+  #moduleExpense .desk-helper-card strong { font-size:17px; }
+  #moduleExpense .desk-helper-card span { font-size:12px; }
+  #moduleExpense .desk-helper-zone .desk-mascot { width:64px; height:66px; flex-shrink:0; }
+  #moduleExpense .desk-response-bubble { padding:14px; }
+  #moduleExpense .desk-response-frequent button { padding:10px; gap:6px; font-size:13px; }
+  #moduleExpense .desk-response-frequent button svg:last-child { display:none; }
+}
+
+@container response (max-width:560px) {
+  #moduleExpense .desk-helper-zone .desk-mascot { margin:0; }
+  #moduleExpense .desk-helper-zone .desk-mascot-img { width:76px; height:76px; }
+}
+
+body #deskResponseAdminDashboard { background:var(--studio-bg); border-radius:18px; border-color:var(--studio-line); }
+body #deskResponseAdminDashboard .desk-response-admin-head h3 { color:var(--studio-ink); font-size:21px; }
+
+/* Message library, replacement fields and copy preview. */
+#moduleExpense .desk-template-shell {
+  --template-ink:var(--studio-ink); --template-muted:var(--studio-muted); --template-accent:#dce9ff;
+  container:library / inline-size; padding:0; min-width:0;
+}
+#moduleExpense .desk-template-badges { color:var(--studio-muted); font-size:12px; gap:10px; }
+#moduleExpense .desk-template-badges > span { background:var(--studio-bg); border-radius:9px; padding:7px 9px; color:var(--studio-text); font-weight:550; }
+#moduleExpense .desk-template-toolbar { margin:8px 0 12px; }
+#moduleExpense .desk-template-search { border-radius:12px; background:#f7f9fc; border-color:var(--studio-line); }
+#moduleExpense .desk-template-search:focus-within, #moduleExpense .template-personalization label:focus-within { box-shadow:inset 0 0 0 2px #608ef3; }
+#moduleExpense :is(.desk-template-search,.template-personalization) input:focus { outline:0; box-shadow:none; }
+#moduleExpense .template-personalization label { background:var(--wash); border:none; border-radius:14px; }
+#moduleExpense .template-personalization span { color:var(--tone); }
+#moduleExpense .template-personalization svg { color:var(--art); opacity:.65; width:56px; height:56px; bottom:10px; }
+#moduleExpense .template-personalization input { font-size:15px; width:calc(100% - 56px); }
+#moduleExpense .template-personalization input::placeholder { color:#56667f; font-weight:500; }
+#moduleExpense .template-names-hint { line-height:1.6; color:var(--studio-muted); }
+#moduleExpense .template-library-tools { align-items:center; }
+#moduleExpense #deskTemplateTargetFilter { margin-right:auto; }
+#moduleExpense .desk-template-shell :is(.desk-template-select,.desk-template-primary-btn,.desk-template-secondary-btn) { border-color:var(--studio-control); border-radius:10px; min-height:40px; font-size:13px; }
+#moduleExpense .desk-template-layout { grid-template-columns:minmax(170px,.53fr) minmax(0,1fr) minmax(0,1.04fr); gap:20px; }
+#moduleExpense .desk-template-card { min-width:0; }
+#moduleExpense .desk-template-card-head { border-color:var(--studio-line); }
+#moduleExpense .desk-template-tag-item.active { background:var(--studio-tint) !important; color:var(--studio-pressed) !important; }
+#moduleExpense .desk-template-tag-item.active svg { color:var(--studio-pressed); }
+#moduleExpense .desk-template-message-item { border-color:var(--studio-line); border-radius:12px; }
+#moduleExpense .desk-template-message-item:hover { background:var(--studio-bg); }
+#moduleExpense .desk-template-message-item.selected { border-color:#a9c4ff; background:#f0f5ff; }
+#moduleExpense .desk-template-dashed-btn { border-color:#b1c9f8; color:var(--studio-pressed); background:white; font-size:13px; border-radius:10px; }
+#moduleExpense .desk-template-selected-info { background:var(--studio-bg); border-radius:12px; }
+#moduleExpense .template-output-panel { background:#f7f9fd; border-radius:16px; border-color:var(--studio-line); }
+#moduleExpense #deskTemplatePreview { color:var(--studio-ink); overflow-wrap:anywhere; }
+#moduleExpense #deskTemplateCopyBtn { min-height:43px; }
+@container library (max-width:865px) {
+  #moduleExpense .desk-template-layout { grid-template-columns:175px minmax(0,1fr); gap:15px; }
+  #moduleExpense .template-output-panel { grid-column:1/-1; position:static; }
+  #moduleExpense .template-personalization svg { width:42px; right:10px; }
+  #moduleExpense .template-personalization input { width:calc(100% - 32px); }
+}
+@container library (max-width:590px) {
+  #moduleExpense .desk-template-layout { grid-template-columns:minmax(0,1fr); }
+  #moduleExpense .desk-template-badges { gap:5px; flex-wrap:wrap; }
+  #moduleExpense .desk-template-badges > span { padding:5px; font-size:11px; }
+  #moduleExpense .template-personalization label { display:flex; align-items:center; gap:14px; padding:9px 12px; }
+  #moduleExpense .template-personalization label span { margin:0; min-width:48px; }
+  #moduleExpense .template-personalization input { width:calc(100% - 100px); min-width:0; }
+  #moduleExpense .template-personalization svg { width:31px; height:31px; bottom:8px; }
+  #moduleExpense #deskTemplateTargetFilter { display:grid; width:100%; grid-template-columns:repeat(5,minmax(0,1fr)); }
+  #moduleExpense #deskTemplateTargetFilter button { padding-inline:2px; min-width:0; width:100%; }
+  #moduleExpense .desk-template-sort { flex:1 1 100%; }
+}
+
+#moduleExpense .desk-template-badges span { min-height:30px; border:none; box-shadow:none; }
+#moduleExpense .desk-template-badges span span { min-height:0; padding:0; background:none; font-size:inherit; font-weight:600; }
+
+@container library (max-width:590px) {
+  #moduleExpense .desk-template-topbar { gap:10px; }
+  #moduleExpense .desk-template-badges > span { font-size:11px; gap:4px; }
+  #moduleExpense .desk-template-badges svg { width:14px; height:14px; }
+  #moduleExpense .desk-template-toolbar { margin:0 0 10px; }
+}
+
+#moduleExpense .studio-library-search { display:grid; grid-template-columns:minmax(0,1fr) 44px; gap:8px; }
+#moduleExpense #deskResetTemplates { width:44px; min-height:44px; }
+#moduleExpense .studio-library-search .desk-template-search { min-width:0; width:100%; }
+#moduleExpense .studio-library-search input { min-width:0; }
+
+/* Settlement: refine navigation, keep the ledger's signed amounts and status colours. */
+body #moduleTuition.tuition-redesigned {
+  --tr-ink:var(--studio-ink); --tr-muted:var(--studio-muted); --tr-line:var(--studio-line);
+  --tr-bg:var(--studio-bg); --tr-soft:var(--studio-bg); --tr-radius:17px; --tr-shadow:var(--studio-panel-shadow);
+}
+body :is(#moduleTuition,#moduleTeacher) {
+  --portal-action-bg:var(--studio-action); --portal-action-border:var(--studio-action);
+  --portal-action-ink:white; --portal-action-hover:var(--studio-pressed);
+}
+body #moduleTuition .tuition-shell { gap:12px; }
+body #moduleTuition .tuition-month-create-btn { flex:none; white-space:nowrap; }
+body #moduleTuition .tuition-page-head { border-radius:20px 20px 0 0; padding:var(--studio-pad) var(--studio-pad) 12px; }
+body #moduleTuition .tuition-topbar { padding:12px var(--studio-pad) 18px; border-radius:0 0 20px 20px; }
+body #moduleTuition .tuition-month-grid button { border-radius:8px; min-height:36px; font-size:12px; }
+body #moduleTuition .tuition-month-grid button.is-selected, body #moduleTuition .tuition-month-grid button:not(:disabled):hover { color:white; background:var(--studio-action); border-color:var(--studio-action); }
+body #moduleTuition :is(.tuition-month-search,.tr-filter-anchor > button,.tuition-month-create-btn,.tuition-year-nav button,.tuition-topbar-actions .tuition-export-btn) {
+  border-radius:10px; border-color:var(--studio-control); color:var(--studio-text); font-weight:550; background:white; min-height:38px;
+}
+body #moduleTuition .tuition-month-search { background:var(--studio-bg); }
+body #moduleTuition .tuition-month-search svg { color:var(--studio-muted); }
+body #moduleTuition :is(#openBusinessReceipts,.tuition-month-create-btn,.tuition-topbar-actions .tuition-export-btn:hover) { background:var(--studio-tint); border-color:transparent; color:var(--studio-pressed); }
+body #moduleTuition #openBusinessReceipts:hover { background:#deeaff; }
+body #moduleTuition #tuitionRefreshBtn { min-height:38px; }
+body #moduleTuition .tr-overview .tuition-cards { border-radius:17px; border-color:var(--studio-line); padding:12px; gap:9px; box-shadow:var(--studio-panel-shadow); }
+body #moduleTuition .tr-overview .tuition-metric-card { border-radius:12px; min-width:0; border-color:var(--studio-line); }
+body #moduleTuition .tr-overview .tuition-metric-card:nth-child(-n+4) { border-color:transparent; }
+body #moduleTuition .tr-overview .tuition-metric-card:nth-child(1) { background:#eaf1ff; }
+body #moduleTuition .tr-overview .tuition-metric-card:nth-child(2) { background:#e5f8f1; }
+body #moduleTuition .tr-overview .tuition-metric-card:nth-child(3) { background:#fff2de; }
+body #moduleTuition .tr-overview .tuition-metric-card:nth-child(4) { background:#ffeded; }
+body #moduleTuition .tr-overview .tuition-metric-card:nth-child(-n+4) .tuition-metric-icon { background:#ffffffdc; border-radius:10px; }
+body #moduleTuition .tr-overview .tuition-metric-card .label { font-size:12px; }
+body #moduleTuition .tr-overview .tuition-metric-card .meta { font-size:11px; }
+body #moduleTuition .tr-rate-track > span { background:var(--studio-action); }
+body #moduleTuition .tuition-shell .tuition-action-frame {
+  --portal-action-bg:var(--studio-tab); --portal-action-border:var(--studio-tab);
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); width:100%; gap:4px;
+  padding:5px; background:#fff; border:1px solid var(--studio-line); border-radius:15px; box-shadow:var(--studio-panel-shadow);
+}
+body #moduleTuition .tuition-action-frame .tuition-action-btn { color:var(--studio-text); padding:8px 6px; font-weight:600; gap:6px; border:0; border-radius:10px; min-height:39px; font-size:13px; }
+body #moduleTuition .tuition-action-frame .tuition-action-btn:hover { background:var(--studio-tint); color:var(--studio-pressed); }
+body #moduleTuition.tuition-redesigned .tuition-shell .tuition-action-frame button.tuition-action-btn.primary { background:var(--studio-tab); color:white; }
+body #moduleTuition .tr-recent-panel { background:white; border-color:var(--studio-line); box-shadow:var(--studio-panel-shadow); border-radius:18px; }
+body #moduleTuition .tr-recent-tabs { background:var(--studio-bg); border:0; border-radius:12px; padding:4px; }
+body #moduleTuition .tr-recent-tabs button { background:transparent; color:var(--studio-muted); border-radius:9px; border:0; font-weight:600; }
+body #moduleTuition .tr-recent-tabs button[aria-selected=true] { background:white; color:var(--studio-ink); box-shadow:0 2px 6px #12295b12; }
+body #moduleTuition .tr-ledger-filters .tg-list-tabs button { border-radius:9px; border-color:var(--studio-line); color:var(--studio-text); }
+body #moduleTuition .tr-ledger-filters .tg-list-tabs button[aria-pressed=true] { background:var(--studio-tint); color:var(--studio-pressed); border-color:#c8dcff; }
+body #moduleTuition .tuition-table .act-btn { border-radius:8px; }
+body #moduleTuition :is(.tr-support,.table-panel) { border-radius:16px; border-color:var(--studio-line); }
+@media(min-width:1530px) {
+  body #moduleTuition .tuition-shell .tuition-action-frame { grid-template-columns:repeat(6,minmax(0,1fr)); }
+}
+@media(max-width:760px), (min-width:1101px) and (max-width:1190px) {
+  body #moduleTuition .tuition-shell .tuition-action-frame { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  body #moduleTuition .tuition-action-frame .tuition-action-btn { white-space:normal; word-break:keep-all; font-size:12px; }
+}
+@media(max-width:430px) {
+  body #moduleTuition .tuition-action-frame .tuition-action-btn svg { display:none; }
+}
+
+@media(min-width:1101px) and (max-width:1310px) {
+  body #moduleTuition .tuition-shell { padding-right:0; }
+  body #moduleTuition .tuition-shell .tr-recent-panel { position:static; width:100%; }
+  body #moduleTuition .tr-recent-panel .tuition-recent-table-wrap { max-height:380px; }
+  body #moduleTuition .tr-recent-panel tbody { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }
+}
+@media(max-width:760px) {
+  body #moduleTuition .tuition-month-create-btn { width:auto; }
+  body #moduleTuition .tuition-topbar-actions #tuitionRefreshBtn span { display:inline; font-size:12px; }
+}
+
+body #moduleTuition :is(.tuition-layout,.tuition-chart-wrap,.tuition-panel-soft,#tuitionStatusChart) { min-width:0; max-width:100%; }
+body #moduleTuition .tuition-topbar-actions #tuitionRefreshBtn svg { width:16px; height:16px; }
+body :is(#tuitionPaymentModal,.payment-link-dialog) .tuition-business-buttons button[aria-pressed=true],
+body #tuitionPaymentModal .tuition-choice-btn[aria-checked=true] { background:var(--studio-tab); border-color:var(--studio-tab); color:white; box-shadow:none; }
+body :is(#tuitionPaymentModal,.payment-link-dialog) .tuition-business-buttons button[aria-pressed=false]:hover:enabled { border-color:#8eb4ff; color:var(--studio-pressed); background:var(--studio-tint); }
+body :is(#tuitionPaymentModal,.payment-link-dialog) .tuition-business-buttons button:focus-visible { outline-color:var(--studio-action); }
+@media(max-width:550px) {
+  body #moduleTuition .tr-search-row .tuition-topbar-actions { width:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+  body #moduleTuition .tr-search-row .tuition-topbar-actions button { width:100%; min-width:0; max-width:none; }
+  body #moduleTuition .tr-search-row .tuition-topbar-actions button:last-child:nth-child(odd) { grid-column:1/-1; }
+}
+
+/* Payroll. Let long subjects and teacher names use the space before actions wrap. */
+body #moduleTeacher { min-width:0; color:var(--studio-ink); }
+body #moduleTeacher .payroll-page-head { gap:14px; flex-wrap:wrap; align-items:center; }
+body #moduleTeacher .payroll-page-context { color:var(--studio-muted); font-size:12px; font-weight:550; }
+body #moduleTeacher .payroll-page-actions { flex-wrap:wrap; gap:7px; }
+body #moduleTeacher :is(.payroll-analysis-btn,.payroll-lock-btn,.payroll-picker-trigger,.payroll-filterbar select) {
+  color:var(--studio-text); background:white; border:1px solid var(--studio-control); border-radius:10px; font-size:13px;
+  min-height:40px; box-shadow:none; font-weight:550;
+}
+body #moduleTeacher :is(.payroll-analysis-btn,.payroll-lock-btn,.payroll-picker-trigger):hover:not(:disabled) { border-color:#a8c0f4; color:var(--studio-pressed); background:var(--studio-tint); }
+body #moduleTeacher :is(.payroll-filterbar,.panel,.table-panel,.payroll-salary-config,#staffPayrollPanel,.payroll-kpi-strip) {
+  background:white; border:1px solid var(--studio-line); box-shadow:var(--studio-panel-shadow); border-radius:16px; min-width:0;
+}
+body #moduleTeacher .payroll-filterbar { gap:12px; padding:16px; grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.7fr) minmax(0,1fr) 42px !important; }
+body #moduleTeacher .payroll-filterbar .field { min-width:0; }
+body #moduleTeacher .payroll-filterbar .field:is(:nth-child(2),:nth-child(3),:nth-child(5)) { grid-column:span 2; }
+body #moduleTeacher .payroll-filterbar :is(select,.payroll-picker-trigger,.message) { min-width:0; width:100%; }
+body #moduleTeacher .payroll-filterbar .message { border:0; border-radius:10px; color:var(--studio-muted); background:var(--studio-bg); }
+body #moduleTeacher .teacher-bar { background:#ecf3ff; border-color:transparent; border-radius:13px; }
+body #moduleTeacher .teacher-bar-value { color:#1e428d; }
+body #moduleTeacher .teacher-bar-item { border-color:#d9e6fc; }
+body #moduleTeacher .payroll-kpi-strip {
+  container:pay-snapshot / inline-size; grid-template-columns:repeat(6,minmax(0,1fr));
+  gap:1px; background:var(--studio-line);
+}
+body #moduleTeacher .payroll-kpi-strip .payroll-kpi { min-width:0; padding:14px; border:0; background:white; }
+body #moduleTeacher .payroll-kpi-strip :is(.label,.meta,.value) { white-space:normal; word-break:keep-all; overflow-wrap:anywhere; }
+body #moduleTeacher .payroll-kpi-strip .label { color:var(--studio-muted); font-weight:600; font-size:12px; }
+body #moduleTeacher .payroll-kpi-strip .meta { color:var(--studio-text); font-weight:500; }
+body #moduleTeacher .payroll-kpi-strip .value { font-size:clamp(18px,1.5vw,22px); font-weight:750; }
+@container pay-snapshot (max-width:1120px) {
+  body #moduleTeacher .payroll-kpi-strip .payroll-kpi { grid-column:span 2; }
+}
+@container pay-snapshot (max-width:610px) {
+  body #moduleTeacher .payroll-kpi-strip .payroll-kpi { grid-column:span 3; padding:12px; }
+}
+@container pay-snapshot (max-width:345px) {
+  body #moduleTeacher .payroll-kpi-strip .payroll-kpi { grid-column:1/-1; min-height:0; }
+}
+body #moduleTeacher .payroll-kpi-strip .payroll-kpi-emphasis { background:var(--studio-tint); box-shadow:inset 0 3px 0 var(--studio-action); }
+body #moduleTeacher :is(.payroll-visual-layout,.chart-wrap,#salesChart) { min-width:0; max-width:100%; }
+@media(min-width:1500px) {
+  body #moduleTeacher .payroll-filterbar { grid-template-columns:minmax(120px,.8fr) minmax(230px,1.6fr) repeat(3,minmax(150px,1fr)) auto 42px !important; }
+  body #moduleTeacher .payroll-filterbar .field:is(:nth-child(2),:nth-child(3),:nth-child(5)) { grid-column:auto; }
+}
+@media(max-width:900px), (min-width:961px) and (max-width:1060px) {
+  body #moduleTeacher .payroll-filterbar { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+  body #moduleTeacher .payroll-filterbar .field:is(:nth-child(2),:nth-child(3),:nth-child(5)) { grid-column:auto; }
+}
+@media(max-width:600px) {
+  body #moduleTeacher .payroll-filterbar { grid-template-columns:minmax(0,1fr) 42px !important; }
+  body #moduleTeacher .payroll-filterbar .field:nth-child(n) { grid-column:1/-1; }
+  body #moduleTeacher .payroll-page-actions > button { flex:1 1 auto; }
+}
+
+body #moduleTeacher .payroll-subject-buttons { flex-wrap:wrap; gap:5px; }
+body #moduleTeacher .payroll-subject-buttons button { border:1px solid var(--studio-control); color:var(--studio-text); border-radius:9px; background:white; min-height:37px; }
+body #moduleTeacher .payroll-subject-buttons button[aria-pressed=true] { color:var(--studio-pressed); border-color:#c7daff; background:var(--studio-tint); }
+body #moduleTeacher .payroll-picker-panel { border-color:var(--studio-line); border-radius:13px; box-shadow:0 10px 32px #1d365d20; }
+body #moduleTeacher .payroll-picker-panel button[aria-selected=true] { color:var(--studio-pressed); background:var(--studio-tint); }
+body #moduleTeacher #printPayslipBtn { color:var(--studio-pressed); border-radius:10px; background:var(--studio-tint); border:1px solid #c8dcff; }
+@media(max-width:600px) {
+  body #moduleTeacher .payroll-page-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+  body #moduleTeacher .payroll-page-actions > button { padding:6px; font-size:12px; width:100%; min-width:0; word-break:keep-all; white-space:normal; }
+  body #moduleTeacher .payroll-page-actions svg { display:none; }
+}
+
+/* Keep permission prompts and account settings visually connected to the portal. */
+body :is(#accountSettingsModal,#settingsModal,#privGateModal,#tuitionPaymentModal,#tuitionContactModal) {
+  --portal-action-bg:var(--studio-action); --portal-action-ink:white; --portal-action-hover:var(--studio-pressed);
+  --portal-action-border:var(--studio-action); background:rgb(19 33 56 / 40%);
+}
+body :is(#accountSettingsModal,#settingsModal,#privGateModal,#tuitionPaymentModal,#tuitionContactModal) :is(.modal-box,.priv-modal-box) {
+  border-radius:20px; border:1px solid var(--studio-line); box-shadow:0 20px 80px #13294d26; color:var(--studio-ink);
+}
+body :is(#accountSettingsModal,#settingsModal,#privGateModal) :is(.modal-head,.account-settings-action,.modal-tabbar,.modal-table-wrap) { border-color:var(--studio-line); }
+body :is(#accountSettingsModal .account-settings-summary,#privGateModal .priv-modal-icon) { border:0; background:var(--studio-tint); color:var(--studio-pressed); border-radius:14px; }
+body :is(#settingsModal,#accountSettingsModal,#privGateModal,#tuitionPaymentModal,#tuitionContactModal) :is(.modal-action,.priv-modal-btn,.modal-tab-btn) { border-radius:10px; min-height:40px; font-weight:600; }
+body :is(#settingsModal,#accountSettingsModal,#privGateModal) :is(.modal-action.primary,.priv-modal-btn.confirm) { background:var(--studio-action); color:white; border-color:transparent; }
+body #settingsModal .modal-tab-btn.active { background:var(--studio-tab); border-color:transparent; color:white; }
+
+body .desk-picker { border:1px solid var(--studio-line); border-radius:17px; color:var(--studio-ink); box-shadow:0 15px 60px #15274429; }
+body .desk-picker :is(.dp-nav,button:enabled:hover) { background:var(--studio-bg); }
+body .desk-picker .dp-grid button[aria-current=date] { box-shadow:inset 0 0 0 1px var(--studio-action); }
+body .desk-picker .dp-grid button[aria-pressed=true] { background:var(--studio-action); color:white; }
+body .desk-picker footer [data-today] { color:var(--studio-pressed); }
+body .desk-picker :is(button,input):focus-visible { outline-color:var(--studio-action); }

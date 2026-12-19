@@ -1,0 +1,310 @@
+// Headless Chrome, entirely local. Run at repo root with Playwright, LUCIDE_PATH and CHART_PATH.
+// Optional PORTAL_QA_DIR receives synthetic screenshots only.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {chromium} = require('playwright');
+const docs = path.resolve('docs');
+const origin = 'https://desk.test';
+const day = '2026-12-20';
+function fixtures() {
+  const date = '2026-12-20';
+  const staff = ['김하늘','이보라','강수빈'].map((name,i)=>({uid:'qa'+i,name}));
+  const shifts = staff.map(({name},i)=>({date,worker:name,start:i?'13:30':'09:30',end:i?'22:30':'16:00',role:i?'오후 데스크':'오전 데스크'}));
+  const templates = ['강의실 준비 점검','출결 확인 및 연락','교재 수량 확인','공용 공간 정리'].map((title,i)=>({
+    title, id:'rt'+i, type:'운영', creator:staff[0], responsible:i===2?'':staff[0].uid, assistant:staff[1].uid,
+    status:['done','doing','waiting','waiting'][i], active:true, grade:'SABC'[i], weekdays:[0,3,4]
+  }));
+  const routine = {success:true,canManage:true,templates,staff,schedule:shifts,day:{items:Object.fromEntries(templates.map(t=>[t.id,t]))}};
+  window.runServer = window.runDeskCloudApi_ = async method => /Routine/.test(method) ? routine : {success:true,items:[],rows:[],data:{},workers:staff};
+  window.initializeDeskFirebaseAuth_ = async () => null;
+  window.fetch = async input => {
+    const url = new URL(input,location.href);
+    if (url.pathname.endsWith('/office/stream')) {
+      const data = {success:true,dateKey:url.searchParams.get('dateKey'),serverTime:new Date().toISOString(),previousPending:[],
+        people:staff.map((p,i)=>({...p,key:p.uid,shifts:[shifts[i]]})),workers:{qa0:{seat:'main-1'},qa1:{seat:'annex-4f'}}};
+      return new Response(new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('data: '+JSON.stringify(data)+'\n\n'));}}));
+    }
+    const items=['겨울 특강 신청 기간','월말 수납 확인','교재 입고','방학 일정 조사'].map((title,i)=>({title, id:String(i+1).repeat(32),
+      start:'2026-12-'+(18+i),end:'2026-12-'+(20+i),priority:'보통',status:'계획',category:'방학·특강',branch:'공통',schools:[],months:[],owners:[]}));
+    return Response.json({success:true,items,staff,icons:[],options:{months:Array.from({length:12},(_,i)=>(i+1)+'월'),status:['계획'],category:['방학·특강']}});
+  };
+  window.prepareDeskTest = () => {
+    Object.assign(state,{activeModule:'expense',cloudIdentity:{...staff[0],role:'ADMIN',staffPosition:'대리'},
+      firebaseUser:{uid:staff[0].uid,getIdToken:async()=>'test'},cloudApiReady:true});
+    entryGateEl.style.display='none';
+    const d = state.desk;
+    d.activeTab='dailyJournal';
+    d.currentMonth=date.slice(0,7);
+    d.loadedMonths[d.currentMonth]=true;
+    d.selectedDateKey=date;
+    d.scheduleItems=Array.from({length:14},(_,i)=>shifts.map(s=>normalizeDeskShift_({...s,date:'2026-12-'+(11+i)}))).flat();
+    Object.assign(d.daily,{dateKey:date,carryoverDateKey:date,carryoverWorkerKey:'all',loadedDates:{[date]:true,[DESK_ROUTINE_TEMPLATE_KEY]:true}});
+    d.supplies.loaded = d.recruiting.loaded = d.messageTemplates.remoteLoaded = true;
+    d.recruiting.applicants = [{id:'r1',applicantName:'예시지원자',interviewDate:'2026-12-21',interviewTime:'13:30',
+      status:'면접 진행',roleType:'강사',subject:'수학',platform:'채용'}].map(normalizeDeskRecruitingApplicant_);
+    d.daily.tasks = ['겨울 특강 교재 입고 수량을 확인해 주세요.', '이번 주 시간표 안내', '분실물 보관 장소 변경'].map((title,i)=>({
+      id:'notice'+i,dateKey:date,worker:DESK_SHARED_WORKER_NAME,title,note:'상세 공지 '+i,createdByName:staff[0].name
+    }));
+    d.messageTemplates.tags=[{id:'t',label:'일정 안내',target:'학부모',icon:'calendar'}].map(normalizeDeskMessageTag_);
+    d.messageTemplates.templates=[{id:'m',tagId:'t',target:'학부모',message:'{학생명} 학생의 수업 일정입니다.',title:'시간표 안내'}].map(normalizeDeskMessageTemplate_);
+    d.supplies.data = normalizeDeskSuppliesSnapshot_({consumables:[]});
+    for(const name of ['ensureDeskAttendanceMonthLoaded_','ensureDeskMemoTypesLoaded_','ensureDeskMemoTemplatesLoaded_',
+      'ensureDeskDailyJournalLoaded_','ensureDeskMessageTemplatesRemoteLoaded_','ensureDeskResponseGuidesRemoteLoaded_',
+      'ensureDeskResponseLogsRemoteLoaded_','loadTuitionDifficulty_','loadTuitionPreviousCard_','loadTuitionAccruals_','ensureTuitionLoaded','ensurePayrollLoaded_'])
+      window[name] = async () => {};
+    applyDeskIdentityUi_();
+    renderModuleLayout();
+    deskGlobalNoticeCopyEl.textContent='겨울 특강 교재 입고 수량을 확인해 주세요.';
+    deskGlobalNoticeAuthorEl.textContent='기록 김하늘';
+    deskGlobalClockEl.textContent='2026년 12월 20일 (일) · 13:50:00';
+  };
+  window.seedTuition = () => {
+    const monthName='26-12s';
+    state.tuition.selectedMonth=monthName;
+    state.tuition.loaded=true;
+    const rows=['학생가','학생나','학생다'].map((studentName,i)=>({studentName,studentId:'p'+i,monthName,school:'예시중',grade:'중2',guideAmount:500000,collectedAmount:i*250000,outstandingAmount:500000-i*250000,status:['안내완료','일부완료','납부완료'][i]}));
+    renderTuitionSummary({rows,monthAvailability:[{monthName,generated:true,hasData:true}]});
+  };
+  window.seedTeacher = () => {
+    state.activeModule='teacher';
+    state.selectedMonth='26-12';
+    state.months=['26-11','26-12'];
+    state.subjects=['국어','영어','수학','과학','사회'];
+    state.teacherGroups=[{subject:'수학',teachers:['예시강사','다른강사']}];
+    renderMonthOptions();
+    renderSubjectOptions();
+    renderTeacherOptions();
+    renderModuleLayout();
+    renderSummary({kpi:{recognizedHours:27,totalLessons:29,recognizedLessons:27,netSales:3000000,expectedPay:1200000},rows:[]});
+  };
+}
+async function run(){
+  const browser = await chromium.launch({channel:'chrome',headless:true});
+  try {
+    const p = await browser.newPage({viewport:{width:1440,height:950},timezoneId:'Asia/Seoul',locale:'ko-KR'});
+    p.setDefaultTimeout(4000);
+    const errors=[];
+    p.on('pageerror',e=>{errors.push(e.message);console.error(e.stack?.slice(0,400));});
+    await p.clock.setFixedTime(new Date(day+'T13:50:00+09:00'));
+    await p.route('**/*',r=>{
+      const u=new URL(r.request().url());
+      if(u.hostname==='unpkg.com')return r.fulfill({path:process.env.LUCIDE_PATH});
+      if(u.pathname.endsWith('chart.umd.min.js'))return r.fulfill({path:process.env.CHART_PATH});
+      if(u.origin!==origin)return r.abort();
+      if(u.pathname==='/')return r.fulfill({contentType:'text/html',body:fs.readFileSync('docs/index.html','utf8')
+        .replace('<script src="./payment-link-parser.js', '<script>('+ fixtures.toString() +')()</script><script src="./payment-link-parser.js')});
+      if(u.pathname==='/hub-start.mjs')return r.fulfill({contentType:'text/javascript',body:''});
+      const file=path.resolve(docs,'.'+u.pathname);
+      return file.startsWith(docs+path.sep)&&fs.existsSync(file)?r.fulfill({path:file}):r.fulfill({status:404});
+    });
+    await p.goto(origin);
+    await p.evaluate(()=>prepareDeskTest());
+    const $=s=>p.locator(s);
+    const shot=async name=>{if(process.env.PORTAL_QA_DIR)await p.screenshot({path:path.join(process.env.PORTAL_QA_DIR,name+'.png'),animations:'disabled'});};
+    const tabs=['dailyJournal','sCalendar','routines','responseCenter','monthlySchedule','supplies','recruiting','messageTemplates','tuition','teacher'];
+    const nav=tab=>'[data-desk-tab="'+tab+'"],[data-module="'+tab+'"]';
+    const widths = process.argv[2]?.split(',').map(Number)||[1440,1120,970,900,768,390,320];
+    const overflows=[];
+    for(const tab of tabs) {
+      if(process.argv[3]&&!process.argv[3].split(',').includes(tab))continue;
+      await p.setViewportSize({width:1440,height:950});
+      if(tab==='teacher')await p.evaluate(()=>seedTeacher());
+      else await $(nav(tab)).click();
+      if(tab==='tuition')await p.evaluate(()=>seedTuition());
+      await $(nav(tab)).and($('[aria-current=page]')).waitFor();
+      await p.evaluate(()=>window.scrollTo(0,0));
+      for (const width of widths){
+        await p.setViewportSize({width,height:width<700?844:950});
+        await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+        const size=await p.evaluate(()=>{
+          const main=document.querySelector('.main');
+          const big=[...document.querySelectorAll('body *')].filter(n=>n.clientWidth&&n.scrollWidth>n.clientWidth+4&&getComputedStyle(n).overflowX==='visible').map(e=>[e.id||e.className?.baseVal||e.className||e.tagName,e.scrollWidth-e.clientWidth]);
+          return [document.documentElement.scrollWidth-innerWidth,main.scrollWidth-main.clientWidth,big.slice(-8)];
+        });
+        if(size[0]>1||size[1]>2)overflows.push([tab,width,...size]);
+        if(tab==='teacher'){
+          const clipped=await p.evaluate(()=>[...document.querySelectorAll('.payroll-kpi-strip :is(.label,.value,.meta)')]
+            .filter(el=>el.clientWidth && el.scrollWidth>el.clientWidth+1).map(el=>el.id||el.textContent));
+          assert.deepEqual(clipped,[], '시수 정산 요약 잘림 '+width+': '+clipped.join(', '));
+        }
+        await shot(tab+width);
+      }
+      console.log(tab,'rendered');
+    }
+    assert.deepEqual(overflows,[]);
+    await p.setViewportSize({width:1440,height:950});
+    const shown = async (s,yes=true)=>$(s).first().waitFor({state:yes?'visible':'hidden'});
+    const click = async s=>$(s).first().click();
+    const selectTab=async name=>{
+      await click(nav(name));
+      await $(nav(name)).and($('[aria-current=page]')).waitFor({state:'attached'});
+    };
+    const toolbar=async()=>{
+      await selectTab('dailyJournal');
+      await click('#deskSidebarToggle');
+      assert.equal(await $('#deskSidebarToggle').getAttribute('aria-expanded'),'false');
+      assert((await $('.sidebar').boundingBox()).width<100);
+      await selectTab('monthlySchedule');
+      await shot('sidebar');
+      await selectTab('dailyJournal');
+      await click('#deskSidebarToggle');
+      const notices=()=>p.evaluate(()=>JSON.stringify(state.desk.daily.tasks));
+      const before=await notices();
+      await click('#deskGlobalNotice');
+      await shown('#deskNoticeList');
+      assert.equal(await $('.studio-notices article').count(),3);
+      assert.match(await $('.studio-notices').innerText(),/상세 공지 0/);
+      await shot('notices');
+      await p.keyboard.press('Escape');
+      await shown('#deskNoticeList',false);
+      assert.equal(await notices(),before);
+      await click('#openAccountSettingsBtn');
+      await shown('#accountSettingsModal');
+      await shot('account');
+      await click('#closeAccountSettingsBtn');
+      for(const button of ['#openSettingsBtn','#teacherModuleTab']){
+        await click(button);
+        await shown('#privGateModal');
+        assert(await $('#privGateConfirmBtn').isDisabled());
+        await shown('#moduleTeacher',false);
+        await click('#privGateCancelBtn');
+        await shown('#privGateModal',false);
+      }
+      await click('#deskLiveFeedToggleBtn');
+      await shown('#deskLiveFeed.collapsed');
+      await shot('foldFeed');
+      await click('#deskLiveFeedToggleBtn');
+      await click('#deskJournalDateInput');
+      await shown('.desk-picker[open]');
+      await click('.desk-picker [data-close]');
+      await click('#deskJournalPrevDateBtn');
+      assert.equal(await $('#deskJournalDateInput').inputValue(),'2026-12-19');
+      await click('#deskJournalTodayBtn');
+      assert.equal(await $('#deskJournalDateInput').inputValue(),day);
+      await p.setViewportSize({width:390,height:844});
+      await shown('#deskSidebarToggle',false);
+      await click('#workspaceMenuToggle');
+      await shown('#workspaceMenu.expanded');
+      await shot('mobileMenu');
+      await selectTab('sCalendar');
+      await shown('#workspaceMenu',false);
+      await click('#deskGlobalNotice');
+      await shown('#deskNoticeList');
+      await click('#deskNoticeList header button');
+      await p.setViewportSize({width:1440,height:950});
+      console.log('PASS sidebar, mobile menu, notices, account, PIN gates, live feed, journal dates');
+    };
+    const workflows=async()=>{
+      await selectTab('sCalendar');
+      for(const key of ['list','repeat','month']){
+        await click('.sc-views [data-view="'+key+'"]');
+        await shown('.sc-views [data-view="'+key+'"][aria-pressed=true]');
+        await shown({month:'.sc-grid',repeat:'.sc-annual',list:'.sc-body .sc-record'}[key]);
+      }
+      await selectTab('routines');
+      for(const key of ['board','library','today']){
+        await click('.rd-tabs [data-tab="'+key+'"]');
+        await shown('.rd-tabs [data-tab="'+key+'"][aria-pressed=true]');
+      }
+      await click('.rd-filters [data-filter=unassigned]');
+      assert.equal(await $('.rd-task').count(),1);
+      await selectTab('responseCenter');
+      await click('[data-desk-response-situation="학생 시간표 확인"]');
+      assert.equal(await $('#deskResponseSituationInput').inputValue(),'학생 시간표 확인');
+      await click('#deskResponseResetBtn');
+      assert.equal(await $('#deskResponseSituationInput').inputValue(),'');
+      await selectTab('monthlySchedule');
+      const count=()=>$('#deskKpiShiftCount').innerText();
+      const total=await count();
+      const month=await $('#deskMonthInput').inputValue();
+      await $('#deskWorkerSearch').fill('이보라');
+      assert.notEqual(await count(),total);
+      await $('#deskToneFilter').selectOption('night');
+      await click('#deskResetSchedule');
+      assert.equal(await count(),total);
+      assert.equal(await $('#deskWorkerSearch').inputValue(),'');
+      assert.equal(await $('#deskToneFilter').inputValue(),'');
+      assert.equal(await $('#deskMonthInput').inputValue(),month);
+      for(const view of ['analytics','attendance','editor','fixedSchedule','calendar']){
+        await click('[data-desk-view="'+view+'"]');
+        await shown('[data-desk-view-panel="'+view+'"]');
+        for(const width of [320,390,970,1440]){
+          await p.setViewportSize({width,height:900});
+          await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>r())));
+          assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1), view+' overflow '+width);
+          if(view==='calendar'){
+            const times=await p.evaluate(()=>[...document.querySelectorAll('.desk-calendar-day .desk-shift-time-detail')]
+              .filter(e=>e.clientWidth).map(e=>e.scrollWidth-e.clientWidth));
+            assert(times.length && times.every(diff=>diff<=1), '근무 시각 잘림 '+width+' '+times);
+          }
+          if(width!==970)await shot(view+width);
+        }
+      }
+      await selectTab('supplies');
+      await click('#supply-tab-purchase');
+      await shown('#supply-panel-purchase');
+      await click('#supply-tab-inventory');
+      await shown('#supply-panel-inventory');
+      await selectTab('recruiting');
+      await $('#deskHrStatusFilter').selectOption('면접 진행');
+      await $('#deskHrKeywordFilter').fill('예시');
+      await click('#deskResetRecruiting');
+      assert.equal(await $('#deskHrKeywordFilter').inputValue(),'');
+      assert.equal(await $('#deskHrStatusFilter').inputValue(),'');
+      await click('[data-desk-hr-date="2026-12-21"]');
+      assert.match(await $('#deskHrSelectedDateList').innerText(),/예시지원자/);
+      await click('[aria-controls=deskHrTrainingContent]');
+      await shown('#deskHrRecruitingContent',false);
+      await shown('#deskHrReloadBtn',false);
+      await click('[aria-controls=deskHrRecruitingContent]');
+      await shown('#deskHrReloadBtn');
+      await selectTab('messageTemplates');
+      await $('#templateStudentName').fill('테스트');
+      assert.match(await $('#deskTemplatePreview').innerText(),/테스트 학생/);
+      await $('#deskTemplateSearchInput').fill('검색결과없음');
+      await shown('.desk-template-message-item',false);
+      await click('[data-desk-template-target="강사"]');
+      await click('#deskResetTemplates');
+      assert.equal(await $('#deskTemplateSearchInput').inputValue(),'');
+      assert.equal(await $('#templateStudentName').inputValue(),'테스트');
+      await shown('[data-desk-template-target="전체"][aria-pressed=true]');
+      await shown('.desk-template-message-item');
+      console.log('PASS calendar, routines, response, schedule views and filters, supplies, recruitment, training, template preview and search');
+      await selectTab('tuition');
+      await p.evaluate(()=>seedTuition());
+      await click('#recentGuideTab');
+      await shown('#recentGuidePanel');
+      await click('#recentPaymentTab');
+      await shown('#recentPaymentPanel');
+      await click('#openBusinessReceipts');
+      await shown('#businessReceipts');
+      await click('#businessReceipts [data-close]');
+      await click('[data-pay-student]');
+      await shown('#tuitionPaymentModal');
+      await $('#tuitionPaymentModal').getByRole('button',{name:'반포2관',exact:true}).click();
+      assert.equal(await $('#tuitionPaymentBusiness').inputValue(),'반포2관');
+      await shot('payment');
+      await click('#closeTuitionPaymentBtn');
+      await shown('#tuitionPaymentModal',false);
+      await p.evaluate(()=>seedTeacher());
+      await click('#teacherSelectTrigger');
+      await $('.payroll-picker-panel:visible input').fill('예시');
+      assert.equal(await $('#teacherSelectChoices [role=option]').count(),1);
+      await p.keyboard.press('Escape');
+      await shown('#teacherSelectChoices',false);
+      await selectTab('monthlySchedule');
+      await p.evaluate(()=>{state.cloudIdentity.role='DESK';applyDeskIdentityUi_();renderModuleLayout();});
+      for (const s of ['#teacherModuleTab','#openSettingsBtn','#deskNewShiftBtn','#deskCopyPrevDayBtn','[data-desk-view=editor]','[data-desk-view=attendance]'])await shown(s,false);
+      await shown('#deskWorkerSearch');
+      await shown('#deskResetSchedule');
+      console.log('PASS receipts, payment dialog, teacher picker and restricted staff access');
+    };
+    if(!process.argv[3] || process.argv[3]==='smoke') {
+      await toolbar();
+      await workflows();
+    }
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+}
+run().catch(e=>{console.error(e);process.exitCode=1;});

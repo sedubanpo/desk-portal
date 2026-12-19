@@ -12317,41 +12317,6 @@
       overflow: hidden;
       background: #fbfdfc;
     }
-    .desk-kpi-icon {
-      position: absolute;
-      left: 14px;
-      top: 32px;
-      width: 34px;
-      height: 34px;
-      border-radius: 8px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      background: color-mix(in srgb, var(--desk-kpi-accent, #0d684d) 14%, #ffffff);
-      color: var(--desk-kpi-accent, #0d684d);
-      border: 1px solid color-mix(in srgb, var(--desk-kpi-accent, #0d684d) 22%, #d4e0da);
-      z-index: 1;
-    }
-    .desk-kpi-icon svg { width: 18px; height: 18px; }
-    .desk-kpi-card > :not(.desk-kpi-icon):not(.desk-kpi-visual) { position: relative; z-index: 2; }
-    .desk-kpi-visual { position: absolute; right: 12px; top: 14px; width: 72px; height: 68px; z-index: 1; opacity: 0.95; pointer-events: none; }
-    .visual-calendar { border: 2px solid color-mix(in srgb, var(--desk-kpi-accent) 22%, #dbeafe); border-radius: 12px; background: linear-gradient(180deg, color-mix(in srgb, var(--desk-kpi-accent) 12%, #fff) 0 20%, rgba(255,255,255,0.72) 20% 100%); display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; padding: 24px 9px 9px; }
-    .visual-calendar span { border-radius: 4px; background: color-mix(in srgb, var(--desk-kpi-accent) 34%, #fff); }
-    .visual-clock { border-radius: 999px; border: 8px solid color-mix(in srgb, var(--desk-kpi-accent) 18%, #e7fbf3); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--desk-kpi-accent) 48%, #fff); }
-    .visual-clock span { position: absolute; left: 34px; top: 18px; width: 4px; height: 24px; border-radius: 999px; background: var(--desk-kpi-accent); transform-origin: 50% 17px; transform: rotate(42deg); }
-    .visual-bars { display: flex; align-items: flex-end; justify-content: flex-end; gap: 7px; padding: 10px 8px 8px; }
-    .visual-bars span { width: 11px; border-radius: 6px 6px 2px 2px; background: color-mix(in srgb, var(--desk-kpi-accent) 42%, #fff); }
-    .visual-bars span:nth-child(1) { height: 22px; }
-    .visual-bars span:nth-child(2) { height: 42px; }
-    .visual-bars span:nth-child(3) { height: 56px; }
-    .visual-bars span:nth-child(4) { height: 34px; }
-    .visual-users span { position: absolute; border-radius: 999px; background: color-mix(in srgb, var(--desk-kpi-accent) 24%, #fff); border: 2px solid color-mix(in srgb, var(--desk-kpi-accent) 42%, #fff); }
-    .visual-users span:nth-child(1) { width: 28px; height: 28px; left: 20px; top: 8px; }
-    .visual-users span:nth-child(2) { width: 23px; height: 23px; left: 4px; top: 30px; }
-    .visual-users span:nth-child(3) { width: 23px; height: 23px; right: 4px; top: 30px; }
-    .visual-night { border-radius: 14px; background: linear-gradient(135deg, color-mix(in srgb, var(--desk-kpi-accent) 16%, #eef2ff), #fff); }
-    .visual-night span:first-child { position: absolute; width: 32px; height: 32px; right: 15px; top: 14px; border-radius: 50%; box-shadow: -8px 3px 0 0 color-mix(in srgb, var(--desk-kpi-accent) 40%, #fff); }
-    .visual-night span:last-child { position: absolute; left: 15px; bottom: 14px; width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--desk-kpi-accent) 54%, #fff); box-shadow: 18px -12px 0 -2px color-mix(in srgb, var(--desk-kpi-accent) 42%, #fff), 34px 2px 0 -1px color-mix(in srgb, var(--desk-kpi-accent) 34%, #fff); }
     .desk-kpi-card.tone-blue { --desk-kpi-accent: #2563eb; }
     .desk-kpi-card.tone-green { --desk-kpi-accent: #0d9488; }
     .desk-kpi-card.tone-mint { --desk-kpi-accent: #14b8a6; }
@@ -17750,6 +17715,7 @@
 <link rel="stylesheet" href="./supplies-workspace.css?v=20261220-studio">
 <link rel="stylesheet" href="./supply-cards.css?v=20261202">
 <link rel="stylesheet" href="./desk-calendar.css?v=20261106">
+<link rel="preload" as="style" href="./desk-studio.css?v=20261220-1">
 <script defer src="./desk-calendar.js?v=20261106"></script>
 </head>
 <body>
@@ -17801,8 +17767,8 @@
             <button class="desk-subtab" type="button" data-desk-tab="messageTemplates"><i data-lucide="messages-square" aria-hidden="true"></i><span>메시지 템플릿</span></button>
           </section>
         <p class="workspace-nav-label">정산</p>
-        <button class="module-tab" type="button" data-module="tuition"><i data-lucide="wallet" aria-hidden="true"></i>수강료 정산</button>
-        <button class="module-tab" type="button" data-module="teacher" id="teacherModuleTab"><i data-lucide="calculator" aria-hidden="true"></i>강사 시수 정산</button>
+        <button class="module-tab" type="button" data-module="tuition"><i data-lucide="wallet" aria-hidden="true"></i><span>수강료 정산</span></button>
+        <button class="module-tab" type="button" data-module="teacher" id="teacherModuleTab"><i data-lucide="calculator" aria-hidden="true"></i><span>강사 시수 정산</span></button>
       </nav>
       <div class="sidebar-section" id="sidebarDeskSection">
         <section class="sidebar-card">
@@ -17827,17 +17793,24 @@
     <main class="main" id="mainShell" tabindex="-1">
       <section class="global-topbar"></section>
       <section class="module-tabs">
-        <div class="workspace-heading"><span>반포관</span><span aria-hidden="true"> / </span><span id="workspaceCurrentPage">일일 업무일지</span></div>
+        <div class="workspace-heading">
+          <button type="button" id="deskSidebarToggle" aria-label="사이드바 접기" title="사이드바 접기" aria-expanded="true" aria-controls="workspaceMenu"><i data-lucide="panel-left" aria-hidden="true"></i></button>
+          <span class="studio-campus">반포관</span><i data-lucide="chevron-right" aria-hidden="true"></i><span id="workspaceCurrentPage">일일 업무일지</span></div>
         <div class="desk-global-tools" aria-label="데스크 포털 상태 도구">
-          <div class="desk-global-notice" id="deskGlobalNotice" aria-label="공동 업무 공지" aria-live="polite">
+          <button type="button" class="desk-global-notice" id="deskGlobalNotice" aria-label="공동 업무 공지 전체 보기" aria-describedby="deskGlobalNoticeCopy" aria-haspopup="dialog" aria-controls="deskNoticeList" aria-live="polite">
             <i data-lucide="megaphone" aria-hidden="true"></i>
             <span class="desk-global-notice-copy" id="deskGlobalNoticeCopy">오늘 공동 업무를 확인하는 중입니다.</span>
             <span class="desk-global-notice-author" id="deskGlobalNoticeAuthor"></span>
-          </div>
+            <i data-lucide="chevron-down" aria-hidden="true"></i>
+          </button>
+          <dialog id="deskNoticeList" aria-labelledby="deskNoticeTitle">
+            <header><h2 id="deskNoticeTitle">공동 업무 공지</h2><form method="dialog"><button type="submit" aria-label="공지 닫기"><i data-lucide="x" aria-hidden="true"></i></button></form></header>
+            <div class="studio-notices"></div>
+          </dialog>
           <time class="desk-global-clock" id="deskGlobalClock"></time>
-          <button class="desk-global-tool" id="openAccountSettingsBtn" type="button"><i data-lucide="settings" aria-hidden="true"></i>설정</button>
+          <button class="desk-global-tool" id="openAccountSettingsBtn" type="button" aria-label="설정" title="설정"><i data-lucide="settings" aria-hidden="true"></i>설정</button>
           <span class="desk-global-user" id="deskGlobalUser"><span id="deskGlobalUserName">로그인 확인 중</span></span>
-          <button class="desk-global-tool" id="deskLogoutBtn" type="button"><i data-lucide="log-out" aria-hidden="true"></i>로그아웃</button>
+          <button class="desk-global-tool" id="deskLogoutBtn" type="button" aria-label="로그아웃" title="로그아웃"><i data-lucide="log-out" aria-hidden="true"></i>로그아웃</button>
         </div>
       </section>
 
@@ -18153,7 +18126,7 @@
                 <button class="tuition-export-btn" id="openBusinessReceipts" type="button" aria-haspopup="dialog" aria-controls="businessReceipts"><i data-lucide="building-2" aria-hidden="true"></i><span>사업자별 수납</span></button>
                 <button class="tuition-export-btn" id="tuitionExportBtn" type="button" title="선택한 월의 수납 원장과 학생별 대조표를 엑셀로 내려받기"><i data-lucide="file-spreadsheet" aria-hidden="true"></i><span>월별 수납 엑셀</span></button>
                 <button class="tuition-export-btn" id="tuitionPaymentLinkBtn" type="button"><img class="tr-payment-logo" src="./assets/payment-teacher.png" alt=""><span>결제링크 업로드</span></button>
-                <button class="refresh-btn" id="tuitionRefreshBtn" type="button" title="수강료 데이터 새로고침" aria-label="수강료 데이터 새로고침"><i data-lucide="database" aria-hidden="true"></i><span>수강료 데이터 새로고침</span></button>
+                <button class="refresh-btn" id="tuitionRefreshBtn" type="button" title="수강료 데이터 새로고침" aria-label="수강료 데이터 새로고침"><i data-lucide="refresh-cw" aria-hidden="true"></i><span>새로고침</span></button>
               </div>
 	          </section>
 	          <section class="tuition-ops-status" id="tuitionOpsStatus" aria-live="polite">
@@ -18381,7 +18354,7 @@
             <header class="desk-panel-head">
               <div>
                 <h2 class="desk-panel-title">월별 근무표</h2>
-                <p class="desk-panel-sub">근무자 배치, 일정 추가, 복사 작업을 한 화면에서 관리</p>
+                <p class="desk-panel-sub">근무자와 시간대별로 일정을 확인하고 배치하세요.</p>
               </div>
               <span class="desk-status-chip">Firebase 서버 저장</span>
             </header>
@@ -18390,10 +18363,10 @@
               <section class="desk-toolbar">
                 <div class="desk-toolbar-left">
                   <div class="desk-month-nav">
-                    <button class="desk-nav-btn" id="deskPrevMonthBtn" type="button"><i data-lucide="chevron-left"></i><span>이전 월</span></button>
+                    <button class="desk-nav-btn" id="deskPrevMonthBtn" type="button" aria-label="이전 월" title="이전 월"><i data-lucide="chevron-left"></i><span>이전 월</span></button>
                     <input id="deskMonthInput" class="desk-month-input" type="month" aria-label="근무표 조회 월">
-                    <button class="desk-nav-btn" id="deskNextMonthBtn" type="button"><span>다음 월</span><i data-lucide="chevron-right"></i></button>
-                    <button class="desk-nav-btn accent" id="deskFocusTodayBtn" type="button"><i data-lucide="refresh-cw"></i><span>오늘로 이동</span></button>
+                    <button class="desk-nav-btn" id="deskNextMonthBtn" type="button" aria-label="다음 월" title="다음 월"><span>다음 월</span><i data-lucide="chevron-right"></i></button>
+                    <button class="desk-nav-btn accent" id="deskFocusTodayBtn" type="button"><i data-lucide="refresh-cw"></i><span>오늘</span></button>
                   </div>
                   <div class="desk-quick-actions">
                     <button class="desk-ghost-btn" id="deskCopyPrevDayBtn" type="button"><i data-lucide="copy"></i>전날 복사</button>
@@ -18405,16 +18378,16 @@
                   <div class="desk-filter-bar">
                     <div class="desk-filter-field">
                       <label for="deskWorkerFilter">근무자 필터</label>
-                      <select id="deskWorkerFilter"></select>
+                      <select id="deskWorkerFilter" aria-label="근무자 필터"></select>
                     </div>
                     <div class="desk-filter-field">
                       <label for="deskWorkerSearch">근무표 검색</label>
-                      <input id="deskWorkerSearch" type="search" placeholder="근무자명 검색" list="deskWorkerNameList">
+                      <input id="deskWorkerSearch" aria-label="근무표 검색" type="search" placeholder="근무자명 검색" list="deskWorkerNameList">
                     </div>
                     <div class="desk-filter-field">
                       <label for="deskToneFilter">시간대 필터</label>
-                      <select id="deskToneFilter">
-                        <option value="">전체</option>
+                      <select id="deskToneFilter" aria-label="시간대 필터">
+                        <option value="">모든 시간대</option>
                         <option value="morning">오전</option>
                         <option value="afternoon">오후</option>
                         <option value="night">야간/마감</option>
@@ -18422,6 +18395,7 @@
                         <option value="unavailable">근무 불가</option>
                       </select>
                     </div>
+                    <button type="button" class="studio-reset" id="deskResetSchedule" aria-label="근무표 필터 초기화" title="근무표 필터 초기화"><i data-lucide="rotate-ccw" aria-hidden="true"></i></button>
                   </div>
                   <div class="desk-action-row">
                     <button class="tuition-action-btn primary" id="deskNewShiftBtn" type="button"><i data-lucide="plus"></i>근무 일정 추가</button>
@@ -18431,36 +18405,31 @@
 
               <section class="desk-kpi-grid">
                 <article class="desk-kpi-card tone-blue">
-                  <div class="desk-kpi-icon" aria-hidden="true"><i data-lucide="calendar-days"></i></div>
-                  <div class="desk-kpi-visual visual-calendar" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+                  <svg class="studio-art" viewBox="0 0 96 88" aria-hidden="true"><use href="./assets/desk-metrics.svg#calendar"/></svg>
                   <div class="desk-kpi-label">월간 일정 수</div>
                   <div class="desk-kpi-value" id="deskKpiShiftCount">0건</div>
                   <div class="desk-kpi-sub" id="deskKpiShiftCountSub">전체 일정 기준</div>
                 </article>
                 <article class="desk-kpi-card tone-green">
-                  <div class="desk-kpi-icon" aria-hidden="true"><i data-lucide="clock-3"></i></div>
-                  <div class="desk-kpi-visual visual-clock" aria-hidden="true"><span></span></div>
+                  <svg class="studio-art" viewBox="0 0 96 88" aria-hidden="true"><use href="./assets/desk-metrics.svg#clock"/></svg>
                   <div class="desk-kpi-label">집계 대상 월 근무시간</div>
                   <div class="desk-kpi-value" id="deskKpiMonthlyHours">0시간</div>
                   <div class="desk-kpi-sub" id="deskKpiMonthlyHoursSub">상주 근무 제외</div>
                 </article>
                 <article class="desk-kpi-card tone-mint">
-                  <div class="desk-kpi-icon" aria-hidden="true"><i data-lucide="bar-chart-3"></i></div>
-                  <div class="desk-kpi-visual visual-bars" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+                  <svg class="studio-art" viewBox="0 0 96 88" aria-hidden="true"><use href="./assets/desk-metrics.svg#chart"/></svg>
                   <div class="desk-kpi-label">주간 최대 근무시간</div>
                   <div class="desk-kpi-value" id="deskKpiWeeklyPeak">0시간</div>
                   <div class="desk-kpi-sub" id="deskKpiWeeklyPeakSub">근무자 기준</div>
                 </article>
                 <article class="desk-kpi-card tone-teal">
-                  <div class="desk-kpi-icon" aria-hidden="true"><i data-lucide="users-round"></i></div>
-                  <div class="desk-kpi-visual visual-users" aria-hidden="true"><span></span><span></span><span></span></div>
+                  <svg class="studio-art" viewBox="0 0 96 88" aria-hidden="true"><use href="./assets/desk-metrics.svg#staff"/></svg>
                   <div class="desk-kpi-label">상주 근무 배치일</div>
                   <div class="desk-kpi-value" id="deskKpiResidentDays">0일</div>
                   <div class="desk-kpi-sub" id="deskKpiResidentDaysSub">팀장급 상주 포함</div>
                 </article>
                 <article class="desk-kpi-card tone-indigo">
-                  <div class="desk-kpi-icon" aria-hidden="true"><i data-lucide="moon-star"></i></div>
-                  <div class="desk-kpi-visual visual-night" aria-hidden="true"><span></span><span></span></div>
+                  <svg class="studio-art" viewBox="0 0 96 88" aria-hidden="true"><use href="./assets/desk-metrics.svg#night"/></svg>
                   <div class="desk-kpi-label">야간/마감 커버</div>
                   <div class="desk-kpi-value" id="deskKpiNightCount">0건</div>
                   <div class="desk-kpi-sub" id="deskKpiNightCountSub">오후 7시 이후 기준</div>
@@ -19132,7 +19101,7 @@
             <header class="desk-panel-head">
               <div>
                 <h2 class="desk-panel-title">인사 관리</h2>
-                <p class="desk-panel-sub">지원자 연락 이력, 면접 일정, 보고용 문안을 한 화면에서 관리합니다.</p>
+                <p class="desk-panel-sub">지원자별 연락 이력과 면접 일정을 확인하고 브리핑을 준비하세요.</p>
               </div>
               <div class="desk-panel-head-actions">
                 <button class="desk-ghost-btn" id="deskHrReloadBtn" type="button"><i data-lucide="refresh-cw"></i>새로고침</button>
@@ -19142,9 +19111,9 @@
             <div class="desk-hr-shell">
               <section class="desk-hr-toolbar">
                 <div class="desk-hr-month-nav">
-                  <button class="desk-nav-btn" id="deskHrPrevMonthBtn" type="button"><i data-lucide="chevron-left"></i><span>이전 월</span></button>
+                  <button class="desk-nav-btn" id="deskHrPrevMonthBtn" type="button" aria-label="이전 월" title="이전 월"><i data-lucide="chevron-left"></i><span>이전 월</span></button>
                   <input id="deskHrMonthInput" aria-label="면접 일정 월" class="desk-month-input" type="month">
-                  <button class="desk-nav-btn" id="deskHrNextMonthBtn" type="button"><span>다음 월</span><i data-lucide="chevron-right"></i></button>
+                  <button class="desk-nav-btn" id="deskHrNextMonthBtn" type="button" aria-label="다음 월" title="다음 월"><span>다음 월</span><i data-lucide="chevron-right"></i></button>
                   <button class="desk-nav-btn accent" id="deskHrTodayBtn" type="button"><i data-lucide="calendar-check"></i><span>오늘</span></button>
                 </div>
                 <div class="desk-hr-filters">
@@ -19165,26 +19134,31 @@
                   </select>
                   <input id="deskHrPlatformFilter" aria-label="채용 플랫폼 검색" class="desk-inline-input" type="search" placeholder="플랫폼 검색">
                   <input id="deskHrKeywordFilter" aria-label="지원자 검색" class="desk-inline-input" type="search" placeholder="이름, 학교, 전공 검색">
+                  <button type="button" class="studio-reset" id="deskResetRecruiting" aria-label="지원자 필터 초기화" title="지원자 필터 초기화"><i data-lucide="rotate-ccw" aria-hidden="true"></i></button>
                 </div>
               </section>
 
               <section class="desk-hr-summary">
                 <article class="desk-hr-kpi">
+                  <svg class="studio-art" viewBox="0 0 96 88" aria-hidden="true"><use href="./assets/desk-metrics.svg#folder"/></svg>
                   <span>이번 달 추천 보고</span>
                   <strong id="deskHrKpiInterview">0건</strong>
                   <small id="deskHrKpiInterviewSub">플랫폼 이력서 검토 후 보고</small>
                 </article>
                 <article class="desk-hr-kpi">
+                  <svg class="studio-art" viewBox="0 0 96 88" aria-hidden="true"><use href="./assets/desk-metrics.svg#chat"/></svg>
                   <span>면접 조율</span>
                   <strong id="deskHrKpiRecall">0건</strong>
                   <small>원장님 면접 지시 후 연락</small>
                 </article>
                 <article class="desk-hr-kpi">
+                  <svg class="studio-art" viewBox="0 0 96 88" aria-hidden="true"><use href="./assets/desk-metrics.svg#calendar"/></svg>
                   <span>면접 진행</span>
                   <strong id="deskHrKpiConfirmed">0건</strong>
                   <small>일정 확정 또는 진행 중</small>
                 </article>
                 <article class="desk-hr-kpi">
+                  <svg class="studio-art" viewBox="0 0 96 88" aria-hidden="true"><use href="./assets/desk-metrics.svg#mail"/></svg>
                   <span>결과 안내</span>
                   <strong id="deskHrKpiClosed">0건</strong>
                   <small>합격/불합격 안내</small>
@@ -19196,7 +19170,7 @@
                   <div class="desk-supply-card-head">
                     <div>
                       <h3>면접 일정 캘린더</h3>
-                      <p>면접일이 있는 지원자를 월간 캘린더에서 확인하고, 날짜를 선택해 브리핑을 복사합니다.</p>
+                      <p>날짜를 선택하면 면접 일정과 보고용 브리핑을 확인할 수 있습니다.</p>
                     </div>
                     <button class="desk-primary-btn" id="deskHrNewApplicantBtn" type="button"><i data-lucide="user-plus"></i>지원자 등록</button>
                   </div>
@@ -19529,7 +19503,7 @@
               <header class="desk-response-topbar">
                 <div>
                   <h2 class="desk-response-title">응대 센터</h2>
-                  <p class="desk-response-sub">상황을 입력하면 바로 쓸 수 있는 대응 절차와 안내 문구를 준비합니다.</p>
+                  <p class="desk-response-sub">문의 내용에 맞는 처리 절차와 안내 문구를 찾아보세요.</p>
                 </div>
                 <div class="desk-response-badges">
                   <button class="desk-response-admin-btn" id="deskResponseAdminToggleBtn" type="button"><i data-lucide="layout-dashboard"></i>질문 관리</button>
@@ -19546,11 +19520,11 @@
                   </div>
                   <div class="desk-helper-card">
                     <strong>무슨 상황인가요?</strong>
-                    <span>짧게 적어주세요. 제가 절차와 문구를 정리해볼게요!</span>
+                    <span>상황을 한두 문장으로 적어 주세요.</span>
                   </div>
                 </div>
                 <div class="desk-response-bubble">
-                  <label class="desk-response-input-label" for="deskResponseSituationInput">지금 어떤 도움이 필요한가요?</label>
+                  <label class="desk-response-input-label" for="deskResponseSituationInput">문의 내용</label>
                   <textarea id="deskResponseSituationInput" class="desk-response-input" placeholder="예: 지원자가 면접 시간을 다시 조율하고 싶어 합니다." aria-describedby="deskResponseBubbleHint"></textarea>
                   <div class="desk-response-actions">
                     <span id="deskResponseBubbleHint">예시를 참고해 짧게 입력해 주세요. 필요한 절차와 안내 문구를 찾아드릴게요!</span>
@@ -19660,7 +19634,7 @@
                 <div>
 
                   <h2 class="desk-template-title">메시지 템플릿</h2>
-                  <p class="desk-template-sub">상황별 응대 문구를 유형 태그로 정리하고 대상별로 관리합니다.</p>
+                  <p class="desk-template-sub">대상과 상황을 선택한 뒤 이름이 반영된 문구를 복사하세요.</p>
                 </div>
                 <div class="desk-template-badges">
                   <span><i data-lucide="gem"></i>유형 태그 <strong id="deskTemplateTagCount">18개</strong></span>
@@ -19669,11 +19643,12 @@
                 </div>
               </header>
 
-              <section class="desk-template-toolbar">
+              <section class="desk-template-toolbar studio-library-search">
                 <label class="desk-template-search" for="deskTemplateSearchInput">
                   <i data-lucide="search"></i>
                   <input id="deskTemplateSearchInput" aria-label="메시지 템플릿 검색" type="search" placeholder="태그명, 대상, 문구 내용 검색">
                 </label>
+                <button type="button" class="studio-reset" id="deskResetTemplates" aria-label="템플릿 검색 및 대상 초기화" title="템플릿 검색 및 대상 초기화"><i data-lucide="rotate-ccw" aria-hidden="true"></i></button>
               </section>
 
               <section class="template-personalization" aria-label="메시지에 넣을 이름">
@@ -19806,10 +19781,11 @@
           <section class="desk-panel" data-desk-panel="dailyJournal" aria-label="일일 업무일지">
             <header class="desk-panel-head">
               <div class="journal-header-tools">
+                <h2 class="desk-panel-title">일일 업무일지</h2>
                 <div class="desk-journal-date-nav">
-                  <button class="desk-nav-btn" id="deskJournalPrevDateBtn" type="button"><i data-lucide="chevron-left"></i><span>전날</span></button>
+                  <button class="desk-nav-btn" id="deskJournalPrevDateBtn" type="button" aria-label="전날" title="전날"><i data-lucide="chevron-left"></i><span>전날</span></button>
                   <input id="deskJournalDateInput" class="desk-month-input" type="date" aria-label="업무일지 날짜">
-                  <button class="desk-nav-btn" id="deskJournalNextDateBtn" type="button"><span>다음날</span><i data-lucide="chevron-right"></i></button>
+                  <button class="desk-nav-btn" id="deskJournalNextDateBtn" type="button" aria-label="다음날" title="다음날"><span>다음날</span><i data-lucide="chevron-right"></i></button>
                   <button class="desk-nav-btn accent" id="deskJournalTodayBtn" type="button"><i data-lucide="calendar-check" aria-hidden="true"></i>오늘</button>
                 </div>
                 <div class="desk-attendance-actions" role="group" aria-label="근태 기록">
@@ -19847,7 +19823,7 @@
 
               <section class="journal-worker-picker" aria-labelledby="journalWorkerPickerTitle">
                 <h3 id="journalWorkerPickerTitle">근무자 선택</h3>
-                <p>근무자별 기록과 미해결 업무를 확인하세요.</p>
+                <p>빨간 숫자는 미해결 업무 수입니다.</p>
                 <section class="desk-journal-worker-tabs" id="deskJournalWorkerTabs" aria-label="근무자 선택"></section>
               </section>
               </div>
@@ -24993,6 +24969,7 @@
     function setDeskRecruitingSyncStatus_(status) {
       state.desk.recruiting.syncStatus = status || "idle";
       if (deskHrSyncStatusEl) {
+        deskHrSyncStatusEl.dataset.status = state.desk.recruiting.syncStatus;
         deskHrSyncStatusEl.textContent =
           status === "pending" ? "저장 중" :
           status === "error" ? "동기화 오류" :
@@ -37342,6 +37319,12 @@
         deskResponseSaveGuideBtnEl.addEventListener("click", saveDeskResponseGuideFromEditor_);
       }
 
+      document.getElementById("deskResetTemplates").addEventListener("click", function() {
+        Object.assign(state.desk.messageTemplates, {searchKeyword:"", targetFilter:"전체", listLimit:DESK_MESSAGE_TEMPLATE_RENDER_LIMIT});
+        deskTemplateSearchInputEl.value = "";
+        renderDeskMessageTemplates_();
+        deskTemplateSearchInputEl.focus();
+      });
       if (deskTemplateSearchInputEl) {
         deskTemplateSearchInputEl.addEventListener("input", function() {
           state.desk.messageTemplates.searchKeyword = String(deskTemplateSearchInputEl.value || "");
@@ -37858,6 +37841,10 @@
         });
       }
 
+      document.getElementById("deskResetRecruiting").addEventListener("click", function() {
+        Object.assign(state.desk.recruiting, {statusFilter:"", roleFilter:"", platformFilter:"", keywordFilter:"", subjectFilter:""});
+        renderDeskRecruiting_();
+      });
       if (deskHrStatusFilterEl) {
         deskHrStatusFilterEl.addEventListener("change", function() {
           state.desk.recruiting.statusFilter = deskHrStatusFilterEl.value || "";
@@ -38192,6 +38179,11 @@
         });
       }
 
+      document.getElementById("deskResetSchedule").addEventListener("click", function() {
+        Object.assign(state.desk, {workerFilter:"", workerSearch:"", toneFilter:""});
+        deskToneFilterEl.value = deskWorkerFilterEl.value = deskWorkerSearchEl.value = "";
+        renderDeskMonthlySchedule_();
+      });
       if (deskWorkerFilterEl) {
         deskWorkerFilterEl.addEventListener("change", function() {
           state.desk.workerFilter = deskWorkerFilterEl.value || "";
@@ -44003,6 +43995,7 @@
     }
 
     function showEntryGate() {
+      document.getElementById("deskNoticeList")?.close();
       clearTuitionAccruals_();
       var welcome = document.getElementById("deskWelcome");
       if (welcome) welcome.remove();
@@ -47262,5 +47255,8 @@ DeskMiniOffice.init({
 <script src="./payroll-settlement.js?v=20261009"></script>
 <script src="./payroll-intranet-requests.js?v=20261205"></script>
 <script src="./payroll-export.js?v=20261009"></script>
-<link rel="stylesheet" href="./routine-distribution.css?v=20261024-routine-board-actor"><script src="./routine-distribution.js?v=20261202-menu-ux"></script></body>
+<link rel="stylesheet" href="./routine-distribution.css?v=20261024-routine-board-actor"><script src="./routine-distribution.js?v=20261202-menu-ux"></script>
+<link rel="stylesheet" href="./desk-studio.css?v=20261220-1">
+<script src="./desk-studio.js?v=20261220-1"></script>
+</body>
 </html>
