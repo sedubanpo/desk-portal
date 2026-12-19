@@ -27,7 +27,14 @@ function fixtures() {
     if (url.pathname.endsWith('/office/stream')) {
       const data = {success:true,dateKey:url.searchParams.get('dateKey'),serverTime:new Date().toISOString(),previousPending:[],
         people:staff.map((p,i)=>({...p,key:p.uid,shifts:[shifts[i]]})),workers:{qa0:{seat:'main-1',task:{id:'task1',text:'수납 내역 확인',progress:55,startedAt:'2026-12-20T01:00:00.000Z',startedBy:staff[0].name}},qa1:{seat:'annex-4f'}}};
-      return new Response(new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('data: '+JSON.stringify(data)+'\n\n'));}}));
+      return new Response(new ReadableStream({start(c){
+        window.officeSnapshot=()=>structuredClone(data);
+        window.pushOffice=(update={})=>{
+          Object.assign(data,update);
+          c.enqueue(new TextEncoder().encode('data: '+JSON.stringify(data)+'\n\n'));
+        };
+        window.pushOffice();
+      }}));
     }
     const items=['겨울 특강 신청 기간','월말 수납 확인','교재 입고','방학 일정 조사'].map((title,i)=>({title, id:String(i+1).repeat(32),
       start:'2026-12-'+(18+i),end:'2026-12-'+(20+i),priority:'보통',status:'계획',category:'방학·특강',branch:'공통',schools:[],months:[],owners:[]}));
@@ -147,13 +154,90 @@ async function run(){
       await click(nav(name));
       await $(nav(name)).and($('[aria-current=page]')).waitFor({state:'attached'});
     };
+    const checkOfficeMotion=async()=>{
+      const seat='.mo-seat[data-seat-id="main-1"]';
+      const live=seat+' [data-motion="calculate"]';
+      const drag=seat+' [data-drag-worker]';
+      const ready=()=>p.waitForFunction(()=>{
+        const sprites=[...document.querySelectorAll('.mo-workstation use,.mo-hanging use,.mo-nook use')].filter(i=>i.getClientRects().length);
+        return sprites.length>=7 && sprites.every(i=>i.getBBox().width>0);
+      });
+      await $(seat).scrollIntoViewIfNeeded();
+      await ready();
+      await shown(live+' .mo-tap');
+      await shown('[data-motion="idle"] .mo-eyes');
+      await shown('.mo-nook svg');
+      assert.equal(await $(seat+' .mo-nook').count(),0);
+      const state=expected=>p.waitForFunction(value=>{
+        const animations=document.querySelector('.mo-scene').getAnimations({subtree:true});
+        return animations.length>0 && animations.every(a=>a.playState===value);
+      },expected);
+      await state('running');
+      await click('.mo-motion-control');
+      await state('paused');
+      const before=await $(drag).elementHandle();
+      // Break slots are live annotations, not a new seat, task or progress update.
+      await p.evaluate(()=>window.pushOffice({breakSlots:[
+        {uid:'qa0',start:Date.now()-60000,end:Date.now()+600000},
+        {uid:'qa0',start:Date.now()+600000,end:Date.now()+1800000}
+      ]}));
+      await shown(seat+'.on-break .mo-drink');
+      await shown(seat+' .mo-tap',false);
+      assert.match(await $(seat+' .mo-break-indicator').innerText(),/복귀 예정 14:20/);
+      await state('paused');
+      await click('.mo-motion-control');
+      await state('running');
+      const effects=await $(seat).evaluate(e=>e.getAnimations({subtree:true}).map(a=>a.animationName));
+      assert(effects.includes('mo-sip')&&!effects.includes('mo-add'));
+      await p.evaluate(()=>window.pushOffice({breakSlots:[]}));
+      await shown(live+' .mo-tap');
+      await shown(seat+' .mo-drink',false);
+      assert(await before.evaluate(b=>b.isConnected));
+      assert.equal(await $(seat+' .mo-progress').getAttribute('aria-valuenow'),'55');
+
+      const original=await p.evaluate(()=>window.officeSnapshot());
+      const cases=[
+        ['전산 입력','type','mo-type-left'],['전화 응대','phone','mo-talk'],['자료 검토','read','mo-flip'],
+        ['재고 정리','sort','mo-store'],['출결 확인','write','mo-jot'],['수납 내역','calculate','mo-add']
+      ];
+      await p.evaluate(cases=>{
+        const seats=['main-1','main-2','main-3','main-director','main-classroom','annex-4f'];
+        const people=cases.map((_,i)=>({uid:'qa'+i,key:'qa'+i,name:'테스트'+i}));
+        const workers=Object.fromEntries(cases.map(([text],i)=>['qa'+i,{seat:seats[i],task:{id:'t'+i,text,progress:0}}]));
+        window.pushOffice({people,workers});
+      },cases);
+      await shown('[data-motion="type"]');
+      await ready();
+      for(const [,motion,effect] of cases){
+        const names=await $('[data-motion="'+motion+'"]').evaluate(g=>g.getAnimations({subtree:true}).map(a=>a.animationName));
+        assert(names.includes(effect),motion+' must animate');
+        assert(!names.includes('mo-sip'));
+      }
+      const handPoses=await $('.mo-left-hand').evaluate(g=>{
+        const animation=g.getAnimations()[0],poses=new Set();
+        animation.pause();
+        for(let t=0;t<2800;t+=100){animation.currentTime=t;poses.add(getComputedStyle(g).translate);}
+        return poses.size;
+      });
+      assert(handPoses>=2);
+      await p.emulateMedia({reducedMotion:'reduce'});
+      await shown('.mo-motion-control',false);
+      assert.equal(await $('.mo-scene').evaluate(e=>e.getAnimations({subtree:true}).length),0);
+      await shown('.mo-receiver');
+      await p.evaluate(snapshot=>window.pushOffice(snapshot),original);
+      await shown(live);
+      await p.emulateMedia({reducedMotion:'no-preference'});
+      await state('running');
+      assert.equal(await p.evaluate(()=>window.officeSaves.length),0);
+      console.log('PASS six seated activities, idle, break and return, manual pause, reduced motion, spare-space furniture');
+    };
     const office=async()=>{
       await selectTab('dailyJournal');
       await shown('.mo-seat.working');
       assert.equal(await $('.mo-seat').count(),7);
       assert.equal(await $('.mo-room').count(),3);
       assert.equal(await $('.mo-station .mo-workstation').count(),7);
-      await p.waitForFunction(()=>[...document.querySelectorAll('.mo-workstation use')].every(i=>i.getBBox().width>0));
+      await checkOfficeMotion();
       assert.equal(await $('.mo-progress[role=progressbar]').getAttribute('aria-valuenow'),'55');
       assert.equal(await $('.mo-main .mo-wall small').innerText(),'1 / 5석 사용');
       await click('.mo-seat .mo-progress-control');

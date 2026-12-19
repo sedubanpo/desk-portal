@@ -192,7 +192,9 @@ body.desk-daily-journal-mode .journal-context-grid:empty{display:none;}
 .mo-roster-status {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--studio-text)}
 .mo-roster-status .mo-pixel-icon {width:14px;height:13px;margin-right:4px;vertical-align:middle}
 .mo-drag-ghost {position:fixed;z-index:2147483000;top:0;left:0;pointer-events:none;border:2px solid var(--studio-action);box-shadow:2px 3px 0 #202c4340}
-.mo-roster-person.on-break .mo-break-indicator {display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+/* Keep the name, seat and return time on two lines as a break starts or ends. */
+.mo-roster-person.on-break .mo-roster-info {grid-template-columns:auto 1fr;align-items:center;column-gap:6px}
+.mo-roster-person.on-break .mo-break-indicator {grid-column:1/-1;display:flex;align-items:center;gap:3px;flex-wrap:wrap}
 .mo-roster-person.on-break .mo-roster-status,.mini-office .mo-seat.on-break .mo-presence {display:none}
 .mo-roster-person .mo-break-indicator strong,.mo-roster-person .mo-break-indicator span {font-size:11px}
 .mo-pixel-icon {width:20px;height:18px;flex:none}
@@ -304,9 +306,10 @@ body.desk-daily-journal-mode .journal-context-grid:empty{display:none;}
 /* A single coordinate plane for sprites. Names and live work stay readable HTML. */
 .mo-scene {
   display:grid; grid-template-columns:minmax(0,5fr) repeat(2,minmax(116px,1fr)); gap:10px;
-  align-items:start; color:var(--studio-ink);
+  align-items:stretch; color:var(--studio-ink);
 }
 .mo-room {
+  display:flex; flex-direction:column;
   --floor:#f1f6ff; --pane:#d2e1f8; --tag:#2149a4; --sky:50%;
   border:1px solid var(--pane); overflow:hidden; min-width:0; border-radius:15px;
   background:var(--floor);
@@ -315,7 +318,7 @@ body.desk-daily-journal-mode .journal-context-grid:empty{display:none;}
 .mo-room[data-room="annex-4f"] { --floor:#eff9ff; --pane:#c3e3fa; --tag:#05659a; --sky:9%; }
 .mo-room[data-room="annex-2"] { --floor:#f5f3ff; --pane:#dad8fc; --tag:#6343ae; --sky:83%; }
 .mo-wall {
-  display:grid; place-items:center; padding:10px 6px; min-height:80px;
+  display:grid; place-items:center; padding:10px 6px; min-height:80px; position:relative;
   background:url('./assets/office-skyline.svg') var(--sky) bottom / 432px 81px repeat-x #cbe6ff;
 }
 .mo-wall h4 {
@@ -325,31 +328,135 @@ body.desk-daily-journal-mode .journal-context-grid:empty{display:none;}
 }
 .mo-wall h4 small { display:block; font-size:11px; color:#415676; font-weight:550; margin-top:3px; }
 .mo-main-floor,.mo-desks {
-  display:grid; padding:10px 8px 12px; gap:12px 7px; align-items:start;
+  display:grid; padding:10px 8px 12px; gap:12px 7px; flex:1;
   background:linear-gradient(0deg,var(--floor) 0%,transparent 46%),repeating-linear-gradient(0deg,#648edf10 0 1px,transparent 1px 25px),
     repeating-linear-gradient(90deg,#648edf10 0 1px,transparent 1px 50px);
 }
 .mo-main-floor { grid-template-columns:repeat(5,minmax(0,1fr)); }
-.mo-station { min-width:0; margin:0; position:relative; }
+.mo-station { min-width:0; margin:0; position:relative; display:flex; flex-direction:column; }
+.mo-hanging { position:absolute; top:0; left:4%; width:clamp(43px,12%,74px); pointer-events:none; }
+.mo-nook { flex:1; min-height:0; container:nook / size; position:relative; pointer-events:none; }
+.mo-nook svg { display:none; position:absolute; inset:0; margin:auto; width:min(100%,142px); height:min(100%,138px); }
+@container nook (min-height:86px) { .mo-nook svg { display:block; } }
 .mo-station h5 { color:var(--tag); text-align:center; font-size:12px; margin:0 0 2px; line-height:20px; font-weight:650; }
 .mo-seat { display:flex; flex-direction:column; gap:5px; position:relative; min-width:0; border-radius:11px; }
 .mo-seat.mo-drop-target { outline:2px dashed var(--studio-action); outline-offset:2px; background:#d6e6ff; }
 .mo-furniture { width:100%; max-width:134px; aspect-ratio:72/58; align-self:center; position:relative; }
 .mo-workstation { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-.mo-monitor {
-  position:absolute; left:29.2%; top:18.1%; transform:translate(-50%,-50%);
-  pointer-events:none; font-size:14px; color:white; font-weight:700; line-height:1;
-}
-
 .mini-office .mo-drag-character {
-  position:absolute; left:58%; bottom:10%; transform:translateX(-50%); display:grid; place-items:end center;
-  width:41%; max-width:55px; padding:0; border:0; border-radius:6px; background:none;
+  position:absolute; z-index:1; left:31%; top:3%; width:56%; height:89%; min-height:0;
+  padding:0; border:0; border-radius:8px; background:none;
   cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none;
 }
-.mini-office .mo-drag-character:hover { background:none; filter:drop-shadow(0 2px 2px #244cae40); }
-.mini-office .mo-drag-character:active { transform:translateX(-50%); cursor:grabbing; }
-.mo-drag-character .mo-character { width:100%; }
-.mo-drag-character.is-dragging { pointer-events:none; opacity:.4; }
+.mini-office .mo-drag-character:hover { background:none; }
+.mini-office .mo-drag-character:active { transform:none; cursor:grabbing; }
+.mo-drag-character:is(:enabled:hover,:focus-visible) + svg .mo-employee { filter:drop-shadow(0 1px 0 #244cae55); }
+.mo-drag-character.is-dragging { pointer-events:none; }
+.mo-drag-character.is-dragging + svg .mo-employee { opacity:.4; }
+.mini-office .mo-motion-control {
+  display:inline-flex; align-items:center; gap:5px; margin-left:auto; min-height:32px;
+  padding:5px 9px; font-size:12px; color:var(--studio-pressed); background:var(--studio-bg);
+  border-color:var(--studio-line);
+}
+.mini-office .mo-motion-control:hover { background:var(--studio-tint); }
+.mo-roster header small + .mo-motion-control { margin-left:4px; }
+.mo-motion-control b { font-weight:600; }
+.mo-motion-control .mo-play, .mo-paused .mo-motion-control .mo-stop { display:none; }
+.mo-paused .mo-motion-control .mo-play { display:block; }
+@container office (max-width:525px) {
+  .mo-roster header small { order:1; flex-basis:100%; }
+  .mini-office .mo-roster header .mo-motion-control { margin-left:auto; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .mini-office .mo-motion-control { display:none; }
+}
+
+/* A live break replaces the hands and monitor, without replacing the seat or task. */
+.mo-seat:not(.on-break) .mo-off-duty, .mo-seat.on-break .mo-on-duty { display:none; }
+.mo-workstation :is(.mo-blink,.mo-speaking,.mo-voice,.mo-page,.mo-key) { opacity:0; }
+.mo-workstation .mo-page { transform-origin:23px 25px; }
+.mo-workstation .mo-drink { transform-origin:47px 30px; }
+.mo-seat.on-break .mo-face { transform:translate(1px,1px); }
+.mo-seat:not(.on-break) :is([data-motion="read"],[data-motion="write"]) .mo-face { transform:translate(-1px,1px); }
+
+/* One SVG unit per step keeps the pixel edges crisp even in a narrow office.
+   A worker's phase is shared by paired hand poses, eyelids and speech. */
+@media (prefers-reduced-motion:no-preference) {
+  .mo-workstation .mo-blink { animation-name:mo-shut; }
+  .mo-workstation .mo-eyes { animation-name:mo-look; }
+  .mo-workstation .mo-face { animation-name:mo-glance; animation-duration:5.8s; }
+  .mo-workstation .mo-cursor { animation-name:mo-caret; animation-duration:1.6s; }
+  .mo-workstation .mo-left-hand { animation-name:mo-type-left; animation-duration:2.8s; }
+  .mo-workstation .mo-right-hand { animation-name:mo-type-right; animation-duration:2.8s; }
+  .mo-workstation .mo-tap { animation-name:mo-add; animation-duration:3s; }
+  .mo-workstation .mo-key { animation-name:mo-total; animation-duration:3s; }
+  .mo-workstation .mo-pen { animation-name:mo-jot; animation-duration:3.6s; }
+  .mo-workstation .mo-turn { animation-name:mo-read; animation-duration:4.6s; }
+  .mo-workstation .mo-page { animation-name:mo-flip; animation-duration:4.6s; }
+  .mo-workstation .mo-file { animation-name:mo-store; animation-duration:3.8s; }
+  .mo-workstation :is(.mo-speaking,.mo-voice) { animation-name:mo-talk; }
+  .mo-workstation .mo-receiver { animation-name:mo-listen; }
+  .mo-seat.on-break .mo-face { animation-name:mo-relax; animation-duration:6.4s; }
+  .mo-workstation .mo-drink { animation-name:mo-sip; animation-duration:6.4s; }
+  .mo-workstation .mo-steam { animation-name:mo-steam; animation-duration:2.1s; }
+  .mo-workstation :where(.mo-blink,.mo-eyes,.mo-speaking,.mo-voice,.mo-receiver) { animation-duration:4.2s; }
+  .mo-workstation [data-motion] :is(g,path) {
+    animation-timing-function:step-end; animation-iteration-count:infinite; animation-delay:var(--mo-phase);
+  }
+  .mo-seat:not(.on-break) .mo-off-duty *, .mo-seat.on-break .mo-on-duty * { animation-name:none; }
+  .mini-office:is(.mo-paused,.mo-outside,[data-connected="false"],:not(.mo-today)) .mo-workstation :is(g,path) {
+    animation-play-state:paused;
+  }
+}
+@keyframes mo-look { 0%,83% {opacity:1} 79% {opacity:0} }
+@keyframes mo-shut { 0%,83% {opacity:0} 79% {opacity:1} }
+@keyframes mo-glance { 0%,66%,94% {translate:0 0} 43% {translate:-1px 1px} 83% {translate:0 -1px} }
+@keyframes mo-caret { 0%,76% {opacity:1} 42% {opacity:.2} }
+@keyframes mo-type-left {
+  0%,12%,24%,36%,60%,72% {translate:0 -2px}
+  6%,18%,30%,42%,66%,78% {translate:0 0}
+}
+@keyframes mo-type-right {
+  0%,12%,24%,36%,60%,72%,84% {translate:0 0}
+  6%,18%,30%,66%,78% {translate:-1px -2px}
+}
+@keyframes mo-add {
+  0%,28%,61% {translate:0 -2px} 9%,41% {translate:-3px 0}
+  18%,52% {translate:-2px -2px} 33%,70% {translate:0 0}
+}
+@keyframes mo-total { 0%,18%,50%,85% {opacity:0} 9%,41%,70% {opacity:1} }
+@keyframes mo-jot {
+  0%,40% {translate:-3px -1px} 6%,46% {translate:-2px 0}
+  12%,52% {translate:0 -1px} 18%,58% {translate:1px 0}
+  24%,64% {translate:1px -1px} 30%,70% {translate:2px 0}
+  35%,77% {translate:-1px -2px}
+}
+@keyframes mo-read {
+  0%,87% {translate:0 0} 56% {translate:1px -1px} 65%,82% {translate:-2px -2px}
+  72% {translate:-5px -3px}
+}
+@keyframes mo-flip {
+  0%,81% {opacity:0} 63% {opacity:1;transform:scaleX(1)}
+  69% {opacity:1;transform:scaleX(.5)} 74% {opacity:1;transform:scaleX(-1)}
+}
+@keyframes mo-store {
+  0%,80% {translate:1px 0} 17%,72% {translate:0 -2px}
+  24%,63% {translate:-3px -3px} 30% {translate:-6px -2px} 39% {translate:-6px 1px}
+}
+@keyframes mo-talk {
+  0%,13%,27%,39%,70%,82% {opacity:0} 6%,19%,32%,62%,75% {opacity:1}
+}
+@keyframes mo-listen { 0%,57%,96% {translate:0 0} 43%,87% {translate:0 1px} }
+@keyframes mo-relax { 0%,78% {translate:0 0} 27% {translate:1px -1px} 48%,70% {translate:0 0} 54% {translate:-2px 0} }
+@keyframes mo-sip {
+  0%,77% {transform:none} 41%,72% {transform:translate(1px,-1px) rotate(6deg)}
+  46%,67% {transform:translate(3px,0) rotate(9deg)}
+  51% {transform:translate(4px,1px) rotate(12deg)}
+}
+@keyframes mo-steam {
+  0% {translate:0 0;opacity:0} 15% {translate:0 -1px;opacity:.8} 43% {translate:1px -2px;opacity:.65}
+  65% {translate:0 -3px;opacity:.4} 88% {translate:1px -4px;opacity:0}
+}
 .mini-office .mo-drag-character:disabled,.mini-office .mo-progress-control:disabled { opacity:1; cursor:default; }
 .mini-office .mo-name,.mini-office .empty .mo-bubble-content,.mini-office .mo-seat-manage {
   display:flex; align-items:center; justify-content:center; gap:4px; flex-wrap:wrap;

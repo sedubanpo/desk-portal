@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 58" shape-rendering="crispEdges">
+  <!-- Registration grid shared with office-stations. The keyboard is at y=28,
+       the cushion at y=39 and the floor at y=52. The wrist poses meet at x=39. -->
+  <g id="counter">
+    <path fill="#6080bc" opacity=".18" d="M4 44h61v2h4v3H52v3h8v2H20v-2h-3v-3H4z"/>
+    <path fill="#587cba" d="M6 28h59v18H53V34H11v12H6z"/>
+    <path fill="#b2cbf4" d="M6 31h3v13H6zm49 1h9v12h-9z"/>
+    <path fill="#eef6ff" d="M54 33h9v4h-9zm0 6h9v4h-9z"/>
+    <path fill="#7893c1" d="M57 33h4v1h-4zm0 6h4v1h-4z"/>
+    <path fill="#829fd8" d="M3 24h66v9H3z"/>
+    <path fill="#fdfefe" d="M5 21h62v3h2v5H3v-5h2z"/>
+    <path fill="#d8e8ff" d="M3 29h66v2H3z"/>
+    <path fill="#4065aa" d="M3 32h66v1H3z"/>
+    <path fill="#647fae" d="M15 18h5v4h5v2H10v-2h5z"/>
+    <path fill="#a2b9df" d="M16 19h3v3h-3zm-5 3h11v1H11z"/>
+    <path fill="#1b325d" d="M5 4h24v1h1v14h-1v1H5v-1H4V5h1z"/>
+    <path fill="#416bd0" d="M6 6h22v11H6z"/>
+    <path fill="#baeaff" d="M16 18h2v1h-2z"/>
+    <path fill="#aec6eb" d="M7 26h7v2H7z"/>
+    <path fill="#7296cd" d="M7 28h7v1H7z"/>
+  </g>
+  <g id="chair">
+    <path fill="#243f76" d="M43 40h5v9h8v2h-2v2h-4v-2h-9v2h-4v-2h-2v-2h8z"/>
+    <path fill="#859ecb" d="M45 42h2v7h-2z"/>
+    <path fill="#233e78" d="M35 38h17v-7h2V21h2v-2h5v2h1v9h-2v7h-2v5h-2v2H35z"/>
+    <path fill="#285ad5" d="M35 38h19v-8h2V20h4v10h-2v8h-2v4H35z"/>
+    <path fill="#76a8fc" d="M35 38h19v2H35zm21-17h2v9h-2zm-2 9h2v5h-2z"/>
+  </g>
+  <g id="armrest">
+    <path fill="#1b345c" d="M45 35h12v3h-4v4h-3v-4h-5z"/>
+    <path fill="#7292c5" d="M45 35h11v1H45zm6 3h1v3h-1z"/>
+  </g>
+  <g id="legs">
+    <path fill="#2a3d64" d="M40 34h10v5H31v8h-6V36h2v-2z"/>
+    <path fill="#192e52" d="M25 46h6v5H20v-3h3v-1h2z"/>
+    <path fill="#7c9bd0" d="M20 50h10v1H20z"/>
+    <path fill="#394f80" d="M34 34h16v4H39v2h-3v8h-6V36h4z"/>
+    <path fill="#25355a" d="M31 47h6v6H26v-4h3v-1h2z"/>
+    <path fill="#d3e5ff" d="M26 52h11v1H26zm5-6h5v1h-5z"/>
+    <path fill="#536b9d" d="M30 36h2v8h-2z"/>
+  </g>
+  <g id="shirt">
+    <path fill="currentColor" d="M40 21h10v2h3v3h1v10H37V25h3z"/>
+    <path fill="#182d58" opacity=".28" d="M51 26h3v10H37v-2h12v-3h2z"/>
+    <path fill="#fff" d="M40 22h9v3h-4v2h-2v-2h-3zM39 27h2v6h-2z"/>
+    <path fill="#f0b88d" d="M41 20h7v4h-7z"/>
+  </g>
+  <g id="face">
+    <path fill="#efb18d" d="M35 10h18v10h-3v2H36v-1h-2V11h1z"/>
+    <path fill="#ffdab1" d="M35 10h14v9h-2v2H36v-1h-2v-9h1z"/>
+    <path fill="#f3a18b" d="M45 17h3v2h-3zm-11 0h2v1h-2z"/>
+    <path fill="#9c584d" d="M38 19h3v1h-3z"/>
+  </g>
+  <g id="hair">
+    <path fill="currentColor" d="M33 6h2V4h3V3h12v2h4v2h2v11h-2v4h-5v-8h-2v-3H33z"/>
+    <path fill="#fff" opacity=".16" d="M36 6h10v1H36zm13 0h3v2h-3z"/>
+    <path fill="#18223c" opacity=".28" d="M54 10h2v8h-2v4h-3v-2h2v-5h1z"/>
+    <path fill="#f5be94" d="M49 15h2v1h1v2h-1v1h-2z"/>
+  </g>
+  <path id="bangs0" fill="currentColor" d="M33 9h12v2h-3v2h-2v-2h-4v2h-3z"/>
+  <path id="bangs1" fill="currentColor" d="M32 8h5v4h-2v2h-3zm10 1h7v5h-4v-2h-3zM54 13h4v8h-3v3h-3z"/>
+  <path id="bangs2" fill="currentColor" d="M32 8h13v4h-7v1h-6zM49 2h6v5h-6z"/>
+  <path id="bangs3" fill="currentColor" d="M33 9h16v4h-3v-2h-5v1h-3v-1h-5zm19-1h6v2h2v8h-2v2h-3v-6h-3z"/>
+  <path id="clip" fill="#ffcd67" d="M49 9h5v2h-5z"/>
+  <g id="eyes">
+    <path fill="#222e4b" d="M35 14h2v3h-2zm8 0h2v3h-2z"/>
+  </g>
+  <path id="closed" fill="#373351" d="M34 16h3v1h-3zm8 0h4v1h-4z"/>
+  <path id="speaking" fill="#a45249" d="M38 18h3v3h-3z"/>
+  <!-- Keyboard. The forearms and cuffs are separate so that the far hand
+       rises as the near hand makes contact. -->
+  <g id="keys">
+    <path fill="#47618e" d="M16 25h18v4H16z"/>
+    <path fill="#abc6f8" d="M16 25h18v3H16z"/>
+    <path fill="#fff" d="M17 25h2v1h-2zm3 0h2v1h-2zm3 0h2v1h-2zm3 0h2v1h-2zm3 0h2v1h-2zm-10 2h7v1h-7z"/>
+  </g>
+  <g id="far-arm">
+    <path fill="currentColor" d="M32 24h9v5h-9z"/>
+    <path fill="#243c70" opacity=".22" d="M32 24h8v5h-8z"/>
+    <path fill="#fff" d="M30 24h3v5h-3z"/>
+    <path fill="#eaa77c" d="M22 24h8v4H20v-2h2z"/>
+  </g>
+  <g id="arm">
+    <path fill="currentColor" d="M44 25h6v7h-3v2h-9v-5h6z"/>
+    <path fill="#fff" d="M37 28h3v5h-3z"/>
+    <path fill="#fff" opacity=".27" d="M44 25h4v2h-4zm-4 4h5v1h-5z"/>
+    <path fill="#1d3668" opacity=".23" d="M40 33h7v1h-7zm7-2h3v1h-3z"/>
+    <path fill="#f9bd8f" d="M28 26h5v1h4v5h-5v-2h-5v-3h1z"/>
+    <path fill="#ffdbb1" d="M28 26h4v1h3v2h-8v-2h1z"/>
+  </g>
+  <g id="receiver">
+    <path fill="#162c53" d="M46 12h6v7h-3v2h-3v2h-5v-4h3v-2h2z"/>
+    <path fill="#548dff" d="M47 13h4v5h-3v2h-3v1h-3v-1h2v-2h2v-3h1z"/>
+    <path fill="#202f55" d="M43 19h4v3h-4z"/>
+    <path fill="currentColor" d="M44 27h4v-2h7v5h-2v2h-9z"/>
+    <path fill="#ffcf9d" d="M47 16h5v2h2v8h-5v-5h-2z"/>
+    <path fill="#eb996a" d="M52 18h2v6h-2z"/>
+    <path fill="#fff" d="M48 24h7v3h-7z"/>
+  </g>
+  <path id="voice" fill="#4177db" d="M28 21h3v1h-3zm3 2h2v2h-2zm0-6h2v2h-2z"/>
+  <g id="paper">
+    <path fill="#7d9dd6" d="M14 24h18v2h3v5H14z"/>
+    <path fill="#fff" d="M15 24h16v2h2v4H15z"/>
+    <path fill="#7398d5" d="M16 25h6v1h-6zm0 2h4v1h-4z"/>
+  </g>
+  <g id="pencil">
+    <path fill="#2c4980" d="M21 29h2v-3h2v-2h2v-2h2v-2h2v-2h2v4h-2v2h-2v2h-2v2h-2v2h-4z"/>
+    <path fill="#ffab45" d="M23 26h2v-2h2v-2h2v-2h2v2h-2v2h-2v2h-2v2h-4v-1h2z"/>
+    <path fill="#ec6173" d="M30 18h3v3h-3z"/>
+    <path fill="#ffcd9f" d="M25 24h4v5h-4z"/>
+  </g>
+  <g id="calculator">
+    <path fill="#293d71" d="M16 21h16v10H16z"/>
+    <path fill="#6678af" d="M17 22h14v8H17z"/>
+    <path fill="#d4ffff" d="M18 22h12v2H18z"/>
+    <path fill="#fff" d="M18 25h2v1h-2zm3 0h2v1h-2zm3 0h2v1h-2zm-6 2h2v2h-2zm3 0h2v2h-2zm3 0h2v2h-2z"/>
+    <path fill="#ffac4f" d="M27 25h3v4h-3z"/>
+  </g>
+  <g id="book">
+    <path fill="#2c549c" d="M11 20h10v2h4v-2h10v10H11z"/>
+    <path fill="#559bfe" d="M12 21h10v2h2v-2h10v8H12z"/>
+    <path fill="#fff" d="M12 19h9v1h2v8h-2v-1h-9zm12 1h2v-1h8v8h-8v1h-2z"/>
+    <path fill="#a5bce8" d="M14 21h5v1h-5zm0 2h6v1h-6zm12-2h6v1h-6zm0 2h4v1h-4z"/>
+    <path fill="#fa916c" d="M18 26h2v4h-2z"/>
+  </g>
+  <g id="leaf">
+    <path fill="#829dd5" d="M22 19h3v-3h3v11h-4v1h-2z"/>
+    <path fill="#f4fcff" d="M23 20h2v-3h2v9h-2v1h-2z"/>
+  </g>
+  <g id="folders">
+    <path fill="#436fb6" d="M8 23h16v7H8z"/>
+    <path fill="#eaf4ff" d="M8 24h14v2H8zm0 3h15v2H8z"/>
+    <path fill="#6195f7" d="M10 24h6v2h-6zm5 3h5v2h-5z"/>
+  </g>
+  <g id="file">
+    <path fill="#db7c38" d="M15 22h15v6H15z"/>
+    <path fill="#ffda80" d="M15 21h6v1h8v5H15z"/>
+    <path fill="#fff5d7" d="M17 23h6v2h-6z"/>
+  </g>
+  <g id="cup">
+    <path fill="#c85a35" d="M23 21h10v1h3v5h-3v2h-9v-2h-1z"/>
+    <path fill="#ff9755" d="M23 21h9v6h-8v-1h-1zm9 2h3v3h-3z"/>
+    <path fill="#fff3df" d="M23 21h9v1h-9zm2 2h2v3h-2z"/>
+    <path fill="#905031" d="M24 20h7v1h-7z"/>
+    <path fill="#ffcca2" d="M32 23h4v5h-4z"/>
+  </g>
+  <path id="steam" fill="#7098ca" d="M24 18v-2h1v-3h1v4h-1v1zm4 0v-3h1v-2h-1v-2h2v3h1v2h-1v2z"/>
+  <path id="moon" fill="#ffecb9" d="M15 8h3v1h-1v4h2v1h3v1h-2v1h-5v-1h-2v-2h-1v-3h2V9h1zM21 8h2v2h-2z"/>
+</svg>

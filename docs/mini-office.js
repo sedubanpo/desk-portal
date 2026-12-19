@@ -14,10 +14,14 @@ function badge(name){
  const crown='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 5 4 4-7 4 7 5-4-2 12H5Z" fill="currentColor"/><path d="M6 22h12" stroke="currentColor" stroke-width="2"/></svg>';
  return `<span class="mo-person-label ${leader?'mo-leader '+(name==='김용찬'?'mo-principal':'mo-deputy'):''}">${leader?`<span class="mo-rank-icon">${crown}</span><span class="mo-person-name">${escape(name)}</span>`:bridge.badge(name)}${position?`<span class="mo-position">${escape(position)}</span>`:''}</span>`;
 }
-function character(name,portrait=false){
+function appearance(name){
  const hash=[...name].reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,0),shirts=['#2865ec','#8461dd','#f18667','#1887b8','#5369ba'],hair=['#263253','#423454','#764b38'];
+ return {hash,shirt:shirts[hash%shirts.length],hair:hair[hash%hair.length]};
+}
+function character(name,portrait=false){
+ const {hash,shirt,hair}=appearance(name);
  const fringe=['M8 9h11v3H8z','M7 9h5v5H7zm5 0h5v2h-5z','M16 9h9v4h-5v-2h-4z','M7 9h18v2h-5v2h-3v-2H7z'][hash%4];
- return `<svg class="mo-character" viewBox="${portrait?'2 1 28 27':'0 0 32 42'}" shape-rendering="crispEdges" aria-hidden="true"><path fill="#23345c" d="M8 32h7v8H7v-3h1m10-5h7v8h-8v-3h1"/><path fill="${shirts[hash%5]}" d="M7 21h18v14H7z"/><path fill="#fff" d="M12 21h3v2h2v-2h3v4h-3v4h-2v-4h-3zM19 28h4v3h-4z"/><path fill="#efc69f" d="M7 8h18v13H7zM4 24h4v9H4zm20 0h4v9h-4z"/><path fill="${hair[hash%3]}" d="M7 4h18v7H7zM4 8h5v8H4zm19 0h5v8h-5z"/><path fill="${hair[hash%3]}" d="${fringe}"/><path fill="#1a2847" d="M10 14h3v3h-3zm9 0h3v3h-3z"/><path fill="#c0856e" d="M14 19h5v2h-5z"/>${hash%2?'<path fill="#dbb766" d="M20 5h6v3h-6z"/>':''}</svg>`;
+ return `<svg class="mo-character" viewBox="${portrait?'2 1 28 27':'0 0 32 42'}" shape-rendering="crispEdges" aria-hidden="true"><path fill="#23345c" d="M8 32h7v8H7v-3h1m10-5h7v8h-8v-3h1"/><path fill="${shirt}" d="M7 21h18v14H7z"/><path fill="#fff" d="M12 21h3v2h2v-2h3v4h-3v4h-2v-4h-3zM19 28h4v3h-4z"/><path fill="#efc69f" d="M7 8h18v13H7zM4 24h4v9H4zm20 0h4v9h-4z"/><path fill="${hair}" d="M7 4h18v7H7zM4 8h5v8H4zm19 0h5v8h-5z"/><path fill="${hair}" d="${fringe}"/><path fill="#1a2847" d="M10 14h3v3h-3zm9 0h3v3h-3z"/><path fill="#c0856e" d="M14 19h5v2h-5z"/>${hash%2?'<path fill="#dbb766" d="M20 5h6v3h-6z"/>':''}</svg>`;
 }
 // Small hand-drawn sprites share the same pixel grid as the room furniture.
 const activitySprites=[
@@ -38,12 +42,19 @@ function pixelIcon(sprite){
 const activityIcons=new Map(activitySprites.map(sprite=>[sprite.id,pixelIcon(sprite)]));
 function activityIcon(text){return activityIcons.get(activitySprites.find(s=>s.words.test(text)).id);}
 function breakMarkup(person){
- return `<span class="mo-break-indicator" data-break-uid="${escape(person.uid)}" role="status">${activityIcons.get('rest')}<strong>휴게 중</strong><span></span></span>`;
+ return `<span class="mo-break-indicator" data-break-uid="${escape(person.uid)}" role="status">${activityIcons.get('coffee')}<strong>휴게 중</strong><span></span></span>`;
+}
+function motionControl(){
+ const paused=root.classList.contains('mo-paused');
+ return `<button type="button" class="mo-motion-control" aria-controls="moFloor">
+   <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path class="mo-stop" d="M3 2h4v12H3zM9 2h4v12H9z"/><path class="mo-play" d="M4 2l10 6-10 6z"/></svg>
+   <b>${paused?'동작 재생':'동작 멈추기'}</b>
+ </button>`;
 }
 function renderRoster(list){
  const scheduled=list.filter(p=>p.shifts?.length&&!p.offSchedule);
  const today=data.dateKey===dateNow();
- return `<header><strong>${today?'오늘':'선택일'} 근무자</strong><span>${scheduled.length}명</span>${today&&scheduled.some(allowed)?'<small>얼굴을 자리로 끌거나 눌러 배치하세요.</small>':''}</header><div class="mo-portraits">${scheduled.map(p=>{
+ return `<header><strong>${today?'오늘':'선택일'} 근무자</strong><span>${scheduled.length}명</span>${today&&scheduled.some(allowed)?'<small>얼굴을 자리로 끌거나 눌러 배치하세요.</small>':''}${today&&list.some(p=>seats.some(([id])=>id===p.seat))?motionControl():''}</header><div class="mo-portraits">${scheduled.map(p=>{
   const seat=seats.find(([id])=>id===p.seat)?.[1]||(p.seat==='annex-3'?'구 3관(폐관)':p.checkedOut?'근무 종료':'미배치');
   return `<button type="button" class="mo-roster-person" ${today&&allowed(p)?'data-drag-worker':'data-worker'}="${escape(p.key)}"><span class="mo-portrait" aria-hidden="true">${character(p.name,true)}</span><span class="mo-roster-info"><strong>${escape(p.name)}</strong><small>${escape(seat)}</small>${p.presence?`<span class="mo-roster-status" title="${escape(p.presence)}">${activityIcon(p.presence)}${escape(p.presence)}</span>`:''}${breakMarkup(p)}</span></button>`;
  }).join('')||'<small>근무표에 등록된 근무자가 없습니다.</small>'}</div>`;
@@ -51,11 +62,22 @@ function renderRoster(list){
 function people(){const map=new Map((data?.people||[]).map(p=>[p.key,{...p,...data.workers[p.key],shifts:p.shifts}]));for(const [key,w]of Object.entries(data?.workers||{}))if(!map.has(key))map.set(key,{...w,key,offSchedule:true});return [...map.values()];}
 function canManage(){const identity=bridge.context().identity;return identity?.role==='ADMIN'||(data?.managementUids||[]).includes(identity?.uid);}
 function allowed(p){return canManage()||bridge.context().identity?.uid===p.uid;}
+const motionNames={phone:'통화',calculate:'계산기 입력',write:'필기',read:'책장 넘기기',sort:'서류 정리',type:'타이핑'};
 function taskIcon(text=''){
- const types=[[/상담|학부모|전화|연락|응대/,'☎','상담·연락'],[/수납|수강료|결제|정산|급여|환불/,'₩','수납·정산'],[/시간표|스케줄|일정|배정/,'▦','시간표·일정'],[/출결|출석|등원|하원/,'✓','출결 확인'],[/청소|정리|점검|교재|물품/,'✦','환경·물품'],[/수업|강의|지도|학습|보강/,'▤','수업·학습'],[/블로그|홍보|게시|작성|보고/,'✎','작성·홍보']];
- const match=types.find(([pattern])=>pattern.test(text));return match?{symbol:match[1],label:match[2]}:{symbol:'▤',label:'일반 업무'};
+ const types=[
+  [/전화|통화|콜백/,'☎','상담·연락','phone'],
+  [/문자|메시지|카톡|슬랙|전산|메일|업로드/,'▤','전산·메시지','type'],
+  [/상담|학부모|연락|응대/,'☎','상담·연락','phone'],
+  [/수납|수강료|결제|정산|급여|환불|입금|회계/,'₩','수납·정산','calculate'],
+  [/시간표|스케줄|일정|배정/,'▦','시간표·일정','write'],
+  [/출결|출석|등원|하원/,'✓','출결 확인','write'],
+  [/청소|정리|점검|물품|재고|시설|분류|배부|택배/,'✦','환경·물품','sort'],
+  [/블로그|홍보|게시|작성|보고|기록|필기|서류|메모/,'✎','작성·기록','write'],
+  [/교재|수업|강의|지도|학습|보강|독서|검토|자료/,'▤','수업·자료','read']
+ ];
+ const [,symbol,label,motion]=types.find(([pattern])=>pattern.test(text))||[null,'▤','일반 업무','type'];
+ return {symbol,label,motion};
 }
-function monitor(task){const icon=taskIcon(task.text);return `<span class="mo-task-icon" title="${icon.label}" data-task-icon="${icon.label}">${icon.symbol}</span>`;}
 function shiftMarkup(p){
  const now=Date.now()+serverOffset;
  const intervals=(p.shifts||[]).flatMap(s=>{
@@ -91,19 +113,62 @@ const deskProps = {
  'main-1':'plant', 'main-2':'lamp', 'main-3':'printer', 'main-director':'books',
  'main-classroom':'plant', 'annex-4f':'books', 'annex-2':'lamp'
 };
-function workstation(id, person, editable) {
- const file='./assets/office-stations.svg';
- const screen=person?.task?monitor(person.task):'';
- const figure=person?`<button type="button" class="mo-drag-character" data-drag-worker="${escape(person.key)}" aria-label="${escape(person.name)} 자리 이동" ${!editable?'disabled':''}>${character(person.name)}</button>`:'';
+// All poses use the same 72 × 58 grid. The drag target never moves with the hands.
+function sprite(id,part=''){
+ const art='<use href="./assets/office-crew.svg#'+id+'"/>';
+ return part?'<g class="mo-'+part+'">'+art+'</g>':art;
+}
+function workHands(motion){
+ switch(motion){
+  case 'phone':return sprite('keys')+sprite('far-arm')+sprite('receiver','receiver')+sprite('voice','voice');
+  case 'calculate':return sprite('calculator')+'<path class="mo-key" fill="#fff6bf" d="M24 22h5v2h-5z"/>'+sprite('arm','tap');
+  case 'write':return sprite('paper')+'<g class="mo-pen">'+sprite('arm')+sprite('pencil')+'</g>';
+  case 'read':return sprite('book')+sprite('leaf','page')+sprite('arm','turn');
+  case 'sort':return sprite('folders')+'<g class="mo-file">'+sprite('file')+sprite('arm')+'</g>';
+  case 'type':return sprite('keys')+sprite('far-arm','left-hand')+sprite('arm','right-hand');
+  default:return sprite('keys')+sprite('arm');
+ }
+}
+function seatedWorker(person,prop){
+ const {hash,shirt,hair}=appearance(person.name);
+ const {symbol,label,motion}=person.task?taskIcon(person.task.text):{motion:'idle'};
+ const screen=person.task
+  ? `<text x="13" y="15" text-anchor="middle" font-size="9" fill="white" data-task-icon="${label}">${symbol}</text>
+     <path fill="#a1d6ff" d="M19 8h7v1h-7zm0 3h5v1h-5z"/><path class="mo-cursor" fill="#fff" d="M19 14h4v1h-4z"/>`
+  : '<path fill="#9cd1ff" d="M10 14h2v-3h3V9h4v2h3v3h2v1H10z"/>';
+ return `<g data-motion="${motion}" style="--mo-phase:-${hash%4300}ms">
+   ${sprite('counter')}<use href="./assets/office-stations.svg#${prop}" transform="translate(21 7) scale(.66)"/>
+   <g class="mo-on-duty">${screen}</g>
+   <g class="mo-off-duty"><path fill="#2d3975" d="M6 6h22v11H6z"/>${sprite('moon')}</g>
+   ${sprite('chair')}
+   <g class="mo-employee" color="${shirt}">
+    ${sprite('legs')}${sprite('shirt')}
+    <g class="mo-face">
+      ${sprite('face')}
+      <g color="${hair}">${sprite('hair')}${sprite('bangs'+hash%4)}${hash%2?sprite('clip'):''}</g>
+      <g class="mo-on-duty">
+        ${sprite('eyes','eyes')}${sprite('closed','blink')}${motion==='phone'?sprite('speaking','speaking'):''}
+      </g>
+      <g class="mo-off-duty">${sprite('closed')}</g>
+    </g>
+    <g class="mo-on-duty">${workHands(motion)}</g>
+    <g class="mo-off-duty">
+      <g class="mo-drink">${sprite('arm')}${sprite('cup')}${sprite('steam','steam')}</g>
+    </g>
+   </g>
+   ${sprite('armrest')}
+ </g>`;
+}
+function workstation(id,person,editable){
+ const prop=deskProps[id];
+ const art=person?seatedWorker(person,prop):['desk',prop,'chair','coffee'].map(piece=>`<use href="./assets/office-stations.svg#${piece}"/>`).join('');
  return `<div class="mo-furniture">
-   <svg class="mo-workstation" viewBox="0 0 72 58" shape-rendering="crispEdges" aria-hidden="true">
-     <use href="${file}#desk"/><use href="${file}#${deskProps[id]}"/><use href="${file}#chair"/>${person?'':`<use href="${file}#coffee"/>`}
-   </svg>
-   <div class="mo-monitor" aria-hidden="true">${screen}</div>${figure}
+   ${person?`<button type="button" class="mo-drag-character" data-drag-worker="${escape(person.key)}" aria-label="${escape(person.name)} 자리 이동" ${editable?'':'disabled'}></button>`:''}
+   <svg class="mo-workstation" viewBox="0 0 72 58" shape-rendering="crispEdges" aria-hidden="true">${art}</svg>
  </div>`;
 }
-function seatMarkup(id) {
- const p=people().find(w=>w.seat===id),task=p?.task,editable=p&&allowed(p)&&data.dateKey===dateNow();
+function seatMarkup(id,p) {
+ const task=p?.task,editable=p&&allowed(p)&&data.dateKey===dateNow();
  const label=seats.find(s=>s[0]===id)[1];
  const desk=workstation(id,p,editable);
  if(!p)return `<div data-seat-id="${id}" class="mo-seat empty">${desk}
@@ -141,19 +206,29 @@ function paintBoard(){
   return `<details data-notice="${escape(item.id)}" ${opened.has(String(item.id))?'open':''}><summary><strong>${escape(item.text)}</strong><span class="mo-read-count" aria-label="${readers.length}명 읽음">${check}${readers.length}</span><span class="mo-board-expand" aria-hidden="true">＋</span></summary><div class="mo-board-detail"><div class="mo-notice-copy"><p>${escape(item.note||'별도 상세 내용이 없습니다.')}</p><small>기록 · ${escape(item.author)}${item.updatedAt?`<time>${escape(String(item.updatedAt).slice(0,10))}</time>`:''}</small></div><aside class="mo-signatures" aria-label="읽은 근무자"><span>읽고 확인했어요</span><div>${readers.length?readers.map(name=>`<span class="mo-signature">${escape(name)}</span>`).join(''):'<span class="mo-signature-empty">첫 서명을 남겨 주세요</span>'}</div>${bridge.readerName?.()?`<button data-notice-ack="${escape(item.id)}" aria-pressed="${read}" ${item.saving?'disabled':''}>${check}${item.saving?'저장 중…':read?'서명 취소':'읽음 서명'}</button>`:''}</aside></div></details>`;
  }).join(''):'<p class="mo-board-empty">등록된 전체 공지사항이 없습니다.</p>'}</div>`;
 }
+// A nook uses only the space left over by a taller neighbour's task card.
+const nooks={
+ 'main-1':'fig','main-2':'shelf','main-3':'sofa','main-director':'lamp',
+ 'main-classroom':'board','annex-4f':'shelf','annex-2':'cooler'
+};
+function nook(id){
+ return `<div class="mo-nook" aria-hidden="true"><svg viewBox="0 0 84 72" shape-rendering="crispEdges"><use href="./assets/office-interior.svg#${nooks[id]}"/></svg></div>`;
+}
 function renderRoom(id, label, desks, list) {
  const main=id==='main';
  const inUse=desks.filter(([seat])=>list.some(p=>p.seat===seat)).length;
  return `<section class="mo-room ${main?'mo-main':''} ${currentRoom===id?'mobile-active':''}" data-room="${id}" aria-label="${label} 근무 배치">
-   <div class="mo-wall"><h4>${label}<small>${inUse} / ${desks.length}석 사용</small></h4></div>
+   <div class="mo-wall">${main?'<svg class="mo-hanging" viewBox="0 0 45 45" shape-rendering="crispEdges" aria-hidden="true"><use href="./assets/office-interior.svg#hanging"/></svg>':''}<h4>${label}<small>${inUse} / ${desks.length}석 사용</small></h4></div>
    <div class="${main?'mo-main-floor':'mo-desks'}">${desks.map(([seat,name],i)=>{
+     const person=list.find(p=>p.seat===seat);
      const title=!main?'데스크':i<3?'데스크 '+(i+1):name.replace('1관 ','');
-     return `<section class="mo-station" aria-label="${name} 1석"><h5>${title}</h5>${seatMarkup(seat)}</section>`;
+     return `<section class="mo-station" aria-label="${name} 1석"><h5>${title}</h5>${seatMarkup(seat,person)}${person?'':nook(seat)}</section>`;
    }).join('')}</div>
  </section>`;
 }
 function paint(){if(!data||drag)return;
  const list=people();
+ root.classList.toggle('mo-today',data.dateKey===dateNow());
  root.querySelector('.mo-scene').innerHTML=renderRoom('main','1관',seats.slice(0,5),list)
   +seats.slice(5).map(seat=>renderRoom(seat[0],seat[1],[seat],list)).join('');
  root.querySelector('.mo-roster').innerHTML=renderRoster(list);
@@ -482,7 +557,7 @@ function show(person,preferredSeat,choices,recordDate,editingId){
  form.elements.progress.oninput=()=>form.querySelector('output').textContent=form.elements.progress.value+'%';
  form.querySelectorAll('[data-task]').forEach(b=>b.onclick=()=>show(person,preferredSeat,choices,recordDate,b.dataset.task));
  const add=form.querySelector('[data-new-task]');if(add)add.onclick=()=>show(person,preferredSeat,choices,recordDate,null);
- const preview=()=>{const icon=taskIcon(form.elements.text.value);form.querySelector('.mo-icon-preview').textContent=form.elements.text.value.trim()?icon.symbol+' 모니터 아이콘 · '+icon.label:'업무 내용에 맞는 아이콘이 모니터에 표시됩니다.';};form.elements.text.addEventListener('input',preview);preview();form.onsubmit=e=>e.preventDefault();dialog.querySelector('[data-close]').onclick=()=>dialog.close();
+ const preview=()=>{const icon=taskIcon(form.elements.text.value);form.querySelector('.mo-icon-preview').textContent=form.elements.text.value.trim()?icon.symbol+' '+icon.label+' · '+motionNames[icon.motion]:'업무 내용에 따라 캐릭터 동작과 모니터 아이콘이 바뀝니다.';};form.elements.text.addEventListener('input',preview);preview();form.onsubmit=e=>e.preventDefault();dialog.querySelector('[data-close]').onclick=()=>dialog.close();
  dialog.querySelector('[data-open-history]').onclick=()=>showHistory(person,date);
  const picker=dialog.querySelector('[data-person]');if(picker)picker.onchange=()=>show(listPerson(picker.value),preferredSeat,choices);
  let pending=null;
@@ -583,8 +658,17 @@ function installDrag(){
  root.addEventListener('pointerup',e=>finish(e));root.addEventListener('pointercancel',e=>finish(e,true));root.addEventListener('lostpointercapture',e=>finish(e,true));
 }
 function listPerson(key){return people().find(p=>p.key===key);}
-function init(b){bridge=b;root=document.getElementById('deskMiniOffice');if(!root)return;root.className='mini-office';root.innerHTML=`<div class="mo-head-tools"><button type="button" data-my><i data-lucide="armchair" aria-hidden="true"></i>내 자리·업무</button><button type="button" data-routine-dashboard aria-haspopup="dialog" aria-controls="moRoutineDashboard"><i data-lucide="chart-no-axes-column" aria-hidden="true"></i>오늘 루틴 현황</button><button type="button" data-routine-open><i data-lucide="list-checks" aria-hidden="true"></i>루틴 업무 분배</button><button type="button" data-collapse aria-expanded="true"><i data-lucide="chevrons-up" aria-hidden="true"></i><span>접기</span></button></div><div class="mo-journal-overview"><section class="mo-board" aria-labelledby="deskOfficeNoticesTitle"></section></div><div class="mo-content"><section class="mo-roster" aria-label="근무자 자리 배치"></section><nav class="mo-room-tabs" aria-label="사무실 선택">${[['main','1관'],...seats.slice(5)].map(([id,label])=>`<button data-room-tab="${id}" aria-pressed="${id===currentRoom}">${label}</button>`).join('')}</nav><div class="mo-scene"></div><div class="mo-unseated"></div><div class="mo-previous"></div><p class="mo-date-note"></p></div><p class="mo-notice" role="status"></p>`;
+function init(b){bridge=b;root=document.getElementById('deskMiniOffice');if(!root)return;root.className='mini-office';root.innerHTML=`<div class="mo-head-tools"><button type="button" data-my><i data-lucide="armchair" aria-hidden="true"></i>내 자리·업무</button><button type="button" data-routine-dashboard aria-haspopup="dialog" aria-controls="moRoutineDashboard"><i data-lucide="chart-no-axes-column" aria-hidden="true"></i>오늘 루틴 현황</button><button type="button" data-routine-open><i data-lucide="list-checks" aria-hidden="true"></i>루틴 업무 분배</button><button type="button" data-collapse aria-expanded="true"><i data-lucide="chevrons-up" aria-hidden="true"></i><span>접기</span></button></div><div class="mo-journal-overview"><section class="mo-board" aria-labelledby="deskOfficeNoticesTitle"></section></div><div class="mo-content"><section class="mo-roster" aria-label="근무자 자리 배치"></section><nav class="mo-room-tabs" aria-label="사무실 선택">${[['main','1관'],...seats.slice(5)].map(([id,label])=>`<button data-room-tab="${id}" aria-pressed="${id===currentRoom}">${label}</button>`).join('')}</nav><div class="mo-scene" id="moFloor"></div><div class="mo-unseated"></div><div class="mo-previous"></div><p class="mo-date-note"></p></div><p class="mo-notice" role="status"></p>`;
  officeContent=root.querySelector('.mo-content');
+ // The preference survives live roster redraws. No worker timers or writes are needed.
+ root.querySelector('.mo-roster').addEventListener('click',e=>{
+  const button=e.target.closest('.mo-motion-control');
+  if(button)button.querySelector('b').textContent=root.classList.toggle('mo-paused')?'동작 재생':'동작 멈추기';
+ });
+ if('IntersectionObserver' in window){
+  const observer=new IntersectionObserver(([entry])=>root.classList.toggle('mo-outside',!entry.isIntersecting));
+  observer.observe(root.querySelector('.mo-scene'));
+ }
  officeStatus=document.createElement('div');
  officeStatus.className='mo-day-loading';
  officeStatus.hidden=true;
