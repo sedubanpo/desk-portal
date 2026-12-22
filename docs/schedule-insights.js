@@ -609,16 +609,16 @@ async function recommend(key){
   const el=dialog('근무자 추천',`<h4>${date} (${weekdays[day.weekday]}) · ${rangeText({a,b})}</h4>
     <p>최소 ${gap.required}명 중 ${gap.count}명 배치 · ${gap.required-gap.count}명 부족</p>
     ${seeded?'<p>이 달의 기본 예시 일정은 저장되지 않습니다. 실제로 추가한 일정만 남습니다.</p>':''}
-    <p>이 브라우저의 고정 스케줄에서 정규 근무·근무 가능으로 등록된 시간만 추천합니다. 가능한 시간이 길고 이번 달 배정 시간이 적은 순서입니다.</p>
+    <p>서버에 저장된 최신 고정 스케줄에서 정규 근무·근무 가능으로 등록된 시간만 추천합니다. 가능한 시간이 길고 이번 달 배정 시간이 적은 순서입니다.</p>
     <div class="sm-options">근무 가능 시간을 확인하고 있습니다…</div>`);
   const list=el.querySelector('.sm-options');
   try{
-    const directory=await runServer('getDeskStaffDirectory',{});
+    const [directory,fixed]=await Promise.all([runServer('getDeskStaffDirectory',{}),DeskFixedSchedule.latest()]);
     if(!el.open)return;
     if(!directory?.success||!Array.isArray(directory.staff))throw new Error('근무자 목록을 불러오지 못했습니다.');
     const eligible=directory.staff.filter(s=>s.status==='ACTIVE'&&s.name).map(s=>canonicalizeDeskWorkerName_(s.name))
-      .filter(n=>!isDeskRetiredWorker_(n)&&!state.desk.fixedSchedule.hiddenWorkers.includes(n));
-    const options=()=>availableWorkers(day,Math.max(a,earliest(date)),b,state.desk.fixedScheduleEntries,getDeskFixedTimeSlotCatalog_(),items,eligible);
+      .filter(n=>!isDeskRetiredWorker_(n)&&!fixed.hiddenWorkers.includes(n));
+    const options=()=>availableWorkers(day,Math.max(a,earliest(date)),b,fixed.entries,getDeskFixedTimeSlotCatalog_(),items,eligible);
     const candidates=options();
     list.textContent=candidates.length?'':'추천 가능한 근무자가 없습니다. 고정 스케줄의 요일과 근무 가능 시간을 확인하세요.';
     for(const candidate of candidates){
@@ -635,7 +635,7 @@ async function recommend(key){
         lockDialog(el);
         const entry=normalizeDeskShift_({date,worker:name,start:clock(start),end:clock(end),role:'운영 지원',note:'근무표 분석 · 추천 배치'});
         try{
-          const saved=await runServer('saveDeskScheduleEntry',{monthKey:month,entry,recommendation:{day:snapshot,rules}});
+          const saved=await runServer('saveDeskScheduleEntry',{monthKey:month,entry,recommendation:{day:snapshot,rules,fixedRevision:fixed.revision}});
           if(!saved?.success)throw new Error(saved?.message||'배치하지 못했습니다.');
           if(saved.latestVersion)mergeDeskScheduleLatestVersions_({[date]:saved.latestVersion});
           mergeDeskMonthItems_(month,[...getDeskMonthItems_(month).filter(s=>s.id!==entry.id&&real(s)),saved.entry||entry]);

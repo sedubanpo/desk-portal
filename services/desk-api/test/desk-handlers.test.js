@@ -884,11 +884,24 @@ test('recommendation rechecks the employee, time, unfiltered day, and conflicts 
   const existing={...entry,id:'first',start:'10:00',end:'13:00'};
   const store=memoryStore({desk_portal:{monthly_schedule:{'2026-12':{entries:{first:existing}}}}});
   const h=createDeskHandlers({store,now:()=> '2026-12-22T05:00:00.000Z',loadStaffDirectory:async()=>[{name:'예시',status:'ACTIVE'},{name:'퇴사',status:'INACTIVE'}]});
-  const recommendation={day:[existing],rules:null};
+  const target = {scope:'daily',key:'fixedSchedule'};
+  const entries = ['slot_1300','slot_1400'].map(slotKey=>({worker:entry.worker,weekday:4,status:'available',slotKey}));
+  async function update(expectedRevision,rows=entries,hiddenWorkers=[]) {
+    return (await h.saveDeskPortalConfig({...target,expectedRevision,value:{entries:rows,hiddenWorkers}},{role:'ADMIN'})).value.revision;
+  }
+  const recommendation={day:[existing],rules:null,fixedRevision:await update(null)};
   const save=(changes={},guard=recommendation)=>h.saveDeskScheduleEntry({entry:{...entry,...changes},recommendation:guard},{role:'ADMIN'});
   for(const changes of [{worker:'퇴사'},{start:'12:59'},{date:'2026-12-21'},{id:'first'},{start:'16:00'}])
     assert.equal((await save(changes)).success,false);
-  assert.equal((await save({},{day:[],rules:null})).success,false);
+  assert.equal((await save({},{...recommendation,day:[]})).success,false);
+  assert.equal((await save({end:'15:01'})).success,false);
+  assert.equal((await save({date:'2026-12-25'},{...recommendation,day:[]})).success,false);
+  const changed = await update(recommendation.fixedRevision,entries.map((v,i)=>i?{...v,status:'consult'}:v));
+  assert.match((await save()).message,/고정 스케줄/);
+  assert.equal((await save({},{...recommendation,fixedRevision:changed})).success,false);
+  const hidden = await update(changed,entries,[entry.worker]);
+  assert.equal((await save({},{...recommendation,fixedRevision:hidden})).success,false);
+  recommendation.fixedRevision = await update(hidden);
   assert.equal((await save({},{...recommendation,rules:{minimum:2}})).success,false);
   const result=await save();
   assert.equal(result.success,true);
@@ -897,5 +910,32 @@ test('recommendation rechecks the employee, time, unfiltered day, and conflicts 
   assert.equal((await h.getDeskScheduleMonthData({monthKey:'2026-12'})).entries.length,2);
   const blocked={...existing,unavailable:true};
   await store.set('desk_portal/monthly_schedule/2026-12/entries',{first:blocked});
-  assert.equal((await save({},{day:[blocked],rules:null})).success,false);
+  assert.equal((await save({},{...recommendation,day:[blocked]})).success,false);
+});
+
+test('fixed schedules are shared, guarded by revision and role, and survive clearing and RTDB empty arrays',async()=>{
+  const store=memoryStore(), a=createDeskHandlers({store}), b=createDeskHandlers({store});
+  const manager={role:'STAFF',name:'담당자',permissions:{canManageSchedules:true}};
+  const target={scope:'daily',key:'fixedSchedule'};
+  const entry={worker:'예시',weekday:0,slotKey:'close_2230',status:'unavailable',reason:'수업'};
+  const value={entries:[entry],hiddenWorkers:['이전']};
+  const req={...target,expectedRevision:null,value};
+  await assert.rejects(a.getDeskPortalConfig(target,{role:'STAFF'}),e=>e.status===403);
+  await assert.rejects(a.saveDeskPortalConfig(req,{role:'STAFF'}),e=>e.status===403);
+  assert.equal((await b.getDeskPortalConfig(target,manager)).value,null);
+  for (const change of [{weekday:7},{slotKey:'slot_2200'},{status:'maybe'},{worker:''},{reason:1},{}]){
+    assert.equal((await a.saveDeskPortalConfig({...req,value:{...value,entries:[entry,{...entry,...change}]}},manager)).success,false);
+  }
+  const saved=(await a.saveDeskPortalConfig(req,manager)).value;
+  assert.deepEqual(saved.entries,[entry]);
+  assert.deepEqual(saved.hiddenWorkers,['이전']);
+  assert.equal(saved.updatedBy,manager.name);
+  assert.deepEqual((await b.getDeskPortalConfig(target,{role:'ADMIN'})).value,saved);
+  await assert.rejects(b.saveDeskPortalConfig(req,manager),e=>e.status===409);
+  const clear={...req,expectedRevision:saved.revision,value:{entries:[],hiddenWorkers:[]}};
+  const blank=(await b.saveDeskPortalConfig(clear,manager)).value;
+  assert.notEqual(blank.revision,saved.revision);
+  await assert.rejects(a.saveDeskPortalConfig({...req,expectedRevision:saved.revision},manager),e=>e.status===409);
+  await store.set('desk_portal/daily_config/fixedSchedule',{revision:blank.revision});
+  assert.deepEqual((await a.getDeskPortalConfig(target,manager)).value,{revision:blank.revision,entries:[],hiddenWorkers:[]});
 });

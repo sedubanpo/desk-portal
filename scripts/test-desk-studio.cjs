@@ -16,10 +16,20 @@ function fixtures() {
     status:['done','doing','waiting','waiting'][i], active:true, grade:'SABC'[i], weekdays:[0,3,4]
   }));
   const routine = {success:true,canManage:true,templates,staff,schedule:shifts,day:{items:Object.fromEntries(templates.map(t=>[t.id,t]))}};
+  window.fixedRemote=null;
   window.sharedRules=null;
   window.placements=[];
   window.officeSaves=[];
   window.runServer = window.runDeskCloudApi_ = async (method,payload)=>{
+    if(payload?.key==='fixedSchedule'){
+      if(window.fixedOffline)throw new Error('연결 실패');
+      if(method==='saveDeskPortalConfig'){
+        if(payload.expectedRevision!==(window.fixedRemote?.revision??null))
+          throw Object.assign(new Error('다른 PC에서 변경했습니다.'),{status:409});
+        window.fixedRemote={...structuredClone(payload.value),revision:crypto.randomUUID(),seeded:!!payload.seeded,updatedBy:'담당자'};
+      }
+      return {success:true,value:structuredClone(window.fixedRemote)};
+    }
     if(payload?.key==='staffingRules'){
       if(method==='saveDeskPortalConfig')window.sharedRules=structuredClone(payload.value);
       return {success:true,value:window.sharedRules};
@@ -164,6 +174,106 @@ async function run(){
     const selectTab=async name=>{
       await click(nav(name));
       await $(nav(name)).and($('[aria-current=page]')).waitFor({state:'attached'});
+    };
+    const checkFixed=async()=>{
+      const cell='[data-desk-fixed-weekday="1"][data-desk-fixed-slot="slot_1000"]';
+      const note='[data-desk-fixed-reason-weekday="1"][data-desk-fixed-reason-slot="slot_1000"]';
+      const worker='[data-desk-fixed-worker-tab="김하늘"]';
+      const openFixed=async()=>{
+        await selectTab('monthlySchedule');
+        await click('[data-desk-view="fixedSchedule"]');
+        await p.waitForFunction(()=>!document.querySelector('.desk-fixed-schedule-layout').inert);
+        await click(worker);
+      };
+      const restart=async (remote,legacy=null)=>{
+        await p.goto(origin);
+        await p.evaluate(({remote,legacy})=>{
+          localStorage.clear();
+          if(legacy) {
+            localStorage.setItem(DESK_FIXED_SCHEDULE_STORAGE_KEY,JSON.stringify(legacy));
+            localStorage.setItem(DESK_FIXED_SCHEDULE_HIDDEN_WORKERS_KEY,JSON.stringify(['숨긴이']));
+          }
+          prepareDeskTest();
+          window.fixedRemote=remote;
+        },{remote,legacy});
+        await openFixed();
+      };
+      await restart(null);
+      const seed=await p.evaluate(()=>window.fixedRemote);
+      assert(seed.seeded && seed.entries.length);
+      const old=[{worker:'김하늘',weekday:1,preset:'morning'}];
+      await restart(seed,old);
+      assert.equal(await $(cell).inputValue(),'regular');
+      assert.deepEqual(await p.evaluate(()=>window.fixedRemote.hiddenWorkers),['숨긴이']);
+      await $(cell).selectOption('consult');
+      await $(note).fill('오전 상담');
+      await click('[data-desk-fixed-worker-tab="이보라"]');
+      await click(worker);
+      assert.equal(await $(note).inputValue(),'오전 상담');
+      await p.evaluate(()=>window.fixedOffline=true);
+      await click('#deskSaveFixedScheduleBtn');
+      assert.match(await $('#fixedStatus').innerText(),/저장 실패/);
+      assert.equal(await $(note).inputValue(),'오전 상담');
+      await p.evaluate(()=>window.fixedOffline=false);
+      await click('#deskSaveFixedScheduleBtn');
+      assert.match(await $('#fixedStatus').innerText(),/서버 저장 완료/);
+      assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem(DESK_FIXED_SCHEDULE_STORAGE_KEY))),old);
+      const remote=await p.evaluate(()=>window.fixedRemote);
+      await restart(remote);
+      assert.equal(await $(note).inputValue(),'오전 상담');
+      assert.equal(await p.evaluate(()=>localStorage.getItem(DESK_FIXED_SCHEDULE_STORAGE_KEY)),null);
+      await $(cell).selectOption('available');
+      await p.evaluate(()=>{
+        window.fixedRemote.revision='other';
+        window.fixedRemote.entries.find(e=>e.slotKey==='slot_1000').status='unavailable';
+        window.fixedRemote.entries.push({worker:'이보라',weekday:3,slotKey:'open_0930',status:'available'});
+      });
+      await click('#deskSaveFixedScheduleBtn');
+      assert.match(await $('#fixedStatus').innerText(),/다른 PC/);
+      assert.equal(await $(cell).inputValue(),'available');
+      await click('#fixedReview');
+      await shown('.fixed-compare');
+      assert.equal(await $('.fixed-list input').count(),1);
+      assert.equal(await $('.fixed-list input').isChecked(),false);
+      await click('.fixed-list input');
+      await click('.fixed-compare .sm-primary');
+      await click('#deskSaveFixedScheduleBtn');
+      assert(await p.evaluate(()=>window.fixedRemote.entries.some(e=>e.worker==='이보라')));
+      assert.equal(await $(cell).inputValue(),'available');
+      await restart(remote,[{worker:'김하늘',weekday:1,slotKey:'slot_1000',status:'available'}]);
+      assert.equal(await $(cell).inputValue(),'consult');
+      await click('#fixedReview');
+      assert.equal(await $('.fixed-list input').isChecked(),false);
+      await click('.fixed-list input');
+      await click('.fixed-compare .sm-primary');
+      await click('#deskSaveFixedScheduleBtn');
+      assert.equal(await $(cell).inputValue(),'available');
+      p.once('dialog',d=>d.accept());
+      await click('#deskResetCurrentWorkerBtn');
+      assert.equal(await p.evaluate(()=>window.fixedRemote.entries.length),0);
+      await click('#fixedReload');
+      assert.equal(await $(cell).inputValue(),'');
+      p.once('dialog',d=>d.accept());
+      await click('#deskDeleteFixedWorkerBtn');
+      assert(await p.evaluate(()=>window.fixedRemote.hiddenWorkers.includes('김하늘')));
+      await click('#fixedReload');
+      assert.equal(await $(worker).count(),0);
+      await shot('fixed-shared');
+      await p.evaluate(()=>{
+        const entries=['추가근무자','김하늘'].map(worker=>({worker,weekday:0,slotKey:'open_0930',status:'regular'}));
+        window.fixedRemote={...window.fixedRemote,revision:'newest',entries};
+        window.fixedOffline=true;
+      });
+      p.once('dialog',d=>d.accept());
+      await click('#deskApplyFixedScheduleQuickBtn');
+      assert.equal(await p.evaluate(()=>state.desk.scheduleItems.some(s=>s.worker==='추가근무자')),false);
+      await p.evaluate(()=>window.fixedOffline=false);
+      await click('#deskApplyFixedScheduleQuickBtn');
+      await shown('[data-desk-view-panel=calendar]');
+      assert.deepEqual(await p.evaluate(()=>state.desk.scheduleItems.filter(s=>s.note?.includes('고정 스케줄 불러오기'))
+        .map(s=>[s.worker,s.date,s.start,s.end])),[['추가근무자','2026-12-20','09:30','10:00']]);
+      console.log('PASS fresh fixed schedule applied to day, hidden worker excluded, no offline fallback');
+      console.log('PASS legacy migration, presets, cross-PC save/reload, offline draft, conflict review, reset and hidden workers');
     };
     const checkOfficeMotion=async()=>{
       const seat='.mo-seat[data-seat-id="main-1"]';
@@ -496,7 +606,8 @@ async function run(){
         const shared={scope:'daily',key:'staffingRules'};
         const api=deskMethodBase_('saveDeskPortalConfig',shared);
         return api.includes('staffing-1222---') && deskMethodBase_('getDeskPortalConfig',shared)===api &&
-          deskMethodBase_('saveDeskScheduleEntry',{recommendation:{}})===api &&
+          deskMethodBase_('saveDeskScheduleEntry',{recommendation:{}}).includes('fixed-1222---') &&
+          ['getDeskPortalConfig','saveDeskPortalConfig'].every(method=>deskMethodBase_(method,{...shared,key:'fixedSchedule'}).includes('fixed-1222---')) &&
           deskMethodBase_('saveDeskScheduleEntry',{})===DESK_CLOUD_API_BASE &&
           deskMethodBase_('saveDeskPortalConfig',{scope:'daily',key:'memoTypes'})===DESK_CLOUD_API_BASE;
       }));
@@ -527,7 +638,8 @@ async function run(){
       assert.equal(await $('.sm-hour-detail [data-sm=recommend]').count(),0);
       await p.evaluate(()=>{
         window.savedFixed=state.desk.fixedScheduleEntries;
-        state.desk.fixedScheduleEntries=['지원가','지원나','지원다'].map((worker,i)=>({worker,weekday:1,status:i===2?'consult':'available',slotKey:'slot_1000'}));
+        state.desk.fixedScheduleEntries=[];
+        window.fixedRemote={revision:'remote21',hiddenWorkers:[],entries:['지원가','지원나','지원다'].map((worker,i)=>({worker,weekday:1,status:i===2?'consult':'available',slotKey:'slot_1000'}))};
       });
       await click('[data-sm=slot][value="21-10"]');
       if(process.env.PORTAL_QA_DIR){
@@ -547,8 +659,8 @@ async function run(){
       assert.equal(await p.evaluate(()=>window.placements.length),1);
       assert.deepEqual(await p.evaluate(()=>{
         const {entry,recommendation}=window.placements[0];
-        return [entry.date,entry.start,entry.end,entry.worker,recommendation.day.length,recommendation.rules.rules.length];
-      }),['2026-12-21','10:00','11:00','지원가',3,2]);
+        return [entry.date,entry.start,entry.end,entry.worker,recommendation.day.length,recommendation.rules.rules.length,recommendation.fixedRevision];
+      }),['2026-12-21','10:00','11:00','지원가',3,2,'remote21']);
       assert.equal(await $('[data-sm=slot][value="21-10"]').innerText(),'2');
       await click('.sm-hour-detail [data-sm=recommend]');
       await shown('.sm-options button');
@@ -761,6 +873,7 @@ async function run(){
       await scheduleInsights();
       await workflows();
     }
+    if(!process.argv[3] || ['smoke','fixed'].includes(process.argv[3]))await checkFixed();
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 }

@@ -17716,7 +17716,8 @@
 <link rel="stylesheet" href="./supplies-workspace.css?v=20261220-blue">
 <link rel="stylesheet" href="./supply-cards.css?v=20261220-blue">
 <link rel="stylesheet" href="./desk-calendar.css?v=20261220-blue">
-<script src="./schedule-insights.js?v=20261222-rules1"></script>
+<script src="./fixed-schedule.js?v=20261222-fixed1"></script>
+<script src="./schedule-insights.js?v=20261222-fixed1"></script>
 <link rel="preload" as="style" href="./desk-studio.css?v=20261220-blue">
 <script defer src="./desk-calendar.js?v=20261106"></script>
 </head>
@@ -18636,14 +18637,19 @@
                     <div class="desk-fixed-schedule-toolbar">
                       <div>
                         <div class="desk-side-title">고정 스케줄</div>
-                        <div class="desk-side-sub">근무자별 요일 기본 스케줄을 저장해 두고, 선택한 날짜에 한 번에 불러올 수 있습니다.</div>
+                        <div class="desk-side-sub">저장한 일정은 모든 PC에서 공유되며 근무자 추천과 날짜별 배치에 사용됩니다.</div>
                       </div>
                       <div class="desk-fixed-apply-row">
-                        <button class="desk-ghost-btn" id="deskSaveFixedScheduleBtn" type="button">고정 스케줄 저장</button>
-                        <button class="desk-primary-btn" id="deskApplyFixedSchedulePanelBtn" type="button">선택 날짜에 불러오기</button>
+                        <button class="desk-primary-btn" id="deskSaveFixedScheduleBtn" type="button">고정 스케줄 저장</button>
+                        <button class="desk-ghost-btn" id="deskApplyFixedSchedulePanelBtn" type="button">선택 날짜에 불러오기</button>
                       </div>
                     </div>
-                    <div class="desk-fixed-schedule-hint">근무자별 시간 슬롯마다 `정규 근무 / 근무 가능 / 부분 가능 / 협의 필요 / 근무 불가` 상태를 기록합니다. `근무 불가`나 `협의 필요`는 사유를 함께 적어두면 선택 날짜에 반영할 때 참고할 수 있습니다.</div>
+                    <div class="fixed-sync">
+                      <span id="fixedStatus" role="status">서버 연결 대기 중</span>
+                      <button type="button" id="fixedReview" hidden>이 PC의 기존 일정 비교</button>
+                      <button type="button" id="fixedReload">서버에서 다시 불러오기</button>
+                    </div>
+                    <div class="desk-fixed-schedule-hint">추천에는 정규 근무와 근무 가능 시간만 반영됩니다. 선택 날짜에 불러올 때는 부분 가능과 협의 필요 시간도 포함됩니다.</div>
                     <div class="desk-fixed-schedule-layout">
                       <div class="desk-fixed-worker-nav" id="deskFixedWorkerNav"></div>
                       <div class="desk-fixed-schedule-panel">
@@ -22390,8 +22396,7 @@
 
     function initDeskModule_() {
       state.desk.scheduleItems = loadDeskScheduleItems_();
-      state.desk.fixedScheduleEntries = loadDeskFixedScheduleEntries_();
-      state.desk.fixedSchedule.hiddenWorkers = loadDeskFixedScheduleHiddenWorkers_();
+      DeskFixedSchedule.bind();
       state.desk.expandedUnavailableDates = {};
       state.desk.loadedMonths = {};
       state.desk.loadingMonths = {};
@@ -26626,7 +26631,7 @@
       });
       function push(name) {
         var safe = canonicalizeDeskWorkerName_(name);
-        if (!safe || seen[safe] || safe === "루틴업무" || hiddenMap[safe]) return;
+        if (!safe || seen[safe] || safe === "루틴업무" || isDeskRetiredWorker_(safe) || hiddenMap[safe]) return;
         seen[safe] = true;
         names.push(safe);
       }
@@ -26702,63 +26707,6 @@
         buildDeskFixedEntriesFromPreset_("김유민", 5, "night"),
         buildDeskFixedEntriesFromPreset_("이창연", 3, "clean")
       ).map(normalizeDeskFixedScheduleEntry_);
-    }
-
-    function loadDeskFixedScheduleEntries_() {
-      var saved = null;
-      try {
-        saved = localStorage.getItem(DESK_FIXED_SCHEDULE_STORAGE_KEY);
-      } catch (err) {}
-      if (saved) {
-        try {
-          var parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) {
-            if (parsed.some(function(item) { return item && item.preset && !item.slotKey; })) {
-              var migrated = [];
-              parsed.forEach(function(item) {
-                if (item && item.preset && !item.slotKey) {
-                  Array.prototype.push.apply(migrated, buildDeskFixedEntriesFromPreset_(item.worker, item.weekday, item.preset));
-                } else {
-                  migrated.push(normalizeDeskFixedScheduleEntry_(item));
-                }
-              });
-              persistDeskFixedScheduleEntries_(migrated);
-              return filterDeskActiveFixedScheduleEntries_(migrated);
-            }
-            return filterDeskActiveFixedScheduleEntries_(parsed.map(normalizeDeskFixedScheduleEntry_));
-          }
-        } catch (err2) {}
-      }
-      var seed = buildDefaultDeskFixedScheduleEntries_();
-      persistDeskFixedScheduleEntries_(seed);
-      return seed;
-    }
-
-    function loadDeskFixedScheduleHiddenWorkers_() {
-      try {
-        var raw = localStorage.getItem(DESK_FIXED_SCHEDULE_HIDDEN_WORKERS_KEY);
-        var parsed = JSON.parse(raw || "[]");
-        if (Array.isArray(parsed)) {
-          return parsed.map(canonicalizeDeskWorkerName_).filter(Boolean);
-        }
-      } catch (err) {}
-      return [];
-    }
-
-    function persistDeskFixedScheduleHiddenWorkers_(names) {
-      state.desk.fixedSchedule.hiddenWorkers = (names || []).map(function(name) {
-        return canonicalizeDeskWorkerName_(name);
-      }).filter(Boolean);
-      try {
-        localStorage.setItem(DESK_FIXED_SCHEDULE_HIDDEN_WORKERS_KEY, JSON.stringify(state.desk.fixedSchedule.hiddenWorkers));
-      } catch (err) {}
-    }
-
-    function persistDeskFixedScheduleEntries_(entries) {
-      state.desk.fixedScheduleEntries = filterDeskActiveFixedScheduleEntries_((entries || []).map(normalizeDeskFixedScheduleEntry_));
-      try {
-        localStorage.setItem(DESK_FIXED_SCHEDULE_STORAGE_KEY, JSON.stringify(state.desk.fixedScheduleEntries));
-      } catch (err) {}
     }
 
     function getDeskFixedEntryForCell_(worker, weekday, slotKey) {
@@ -28370,7 +28318,10 @@
       });
       renderDeskViewState_();
       renderDeskTodayWorkers_();
-      if (state.desk.activeTab === "monthlySchedule") renderDeskMonthlySchedule_();
+      if (state.desk.activeTab === "monthlySchedule") {
+        DeskFixedSchedule.ensure();
+        renderDeskMonthlySchedule_();
+      }
       if (state.desk.activeTab === "supplies") renderDeskSupplies_();
       if (state.desk.activeTab === "dailyJournal") renderDeskDailyJournal_();
       if (state.desk.activeTab === "recruiting") renderDeskRecruiting_();
@@ -29773,13 +29724,14 @@
             var entry = getDeskFixedEntryForCell_(selectedWorker, weekday, slot.key);
             var selected = entry ? entry.status : "";
             var reason = entry ? entry.reason : "";
+            var cellLabel = escapeHtml(selectedWorker + " " + "일월화수목금토"[weekday] + "요일 " + slot.label);
             return '<td><div class="desk-fixed-slot-stack ' + getDeskFixedStatusClass_(selected) + '">' +
-              '<select class="desk-inline-select" data-desk-fixed-worker="' + escapeHtml(selectedWorker) + '" data-desk-fixed-weekday="' + weekday + '" data-desk-fixed-slot="' + escapeHtml(slot.key) + '">' +
+              '<select class="desk-inline-select" aria-label="' + cellLabel + ' 근무 상태" data-desk-fixed-worker="' + escapeHtml(selectedWorker) + '" data-desk-fixed-weekday="' + weekday + '" data-desk-fixed-slot="' + escapeHtml(slot.key) + '">' +
                 statuses.map(function(option) {
                   return '<option value="' + escapeHtml(option.key) + '"' + (option.key === selected ? ' selected' : '') + '>' + escapeHtml(option.label) + '</option>';
                 }).join("") +
               '</select>' +
-              '<input class="desk-fixed-reason' + ((selected === "unavailable" || selected === "consult") ? ' is-visible' : '') + '" type="text" placeholder="' + escapeHtml(selected === "consult" ? "협의 메모" : "불가 사유") + '" value="' + escapeHtml(reason) + '" data-desk-fixed-reason-worker="' + escapeHtml(selectedWorker) + '" data-desk-fixed-reason-weekday="' + weekday + '" data-desk-fixed-reason-slot="' + escapeHtml(slot.key) + '">' +
+              '<input aria-label="' + cellLabel + ' 사유" class="desk-fixed-reason' + ((selected === "unavailable" || selected === "consult") ? ' is-visible' : '') + '" type="text" placeholder="' + escapeHtml(selected === "consult" ? "협의 메모" : "불가 사유") + '" value="' + escapeHtml(reason) + '" data-desk-fixed-reason-worker="' + escapeHtml(selectedWorker) + '" data-desk-fixed-reason-weekday="' + weekday + '" data-desk-fixed-reason-slot="' + escapeHtml(slot.key) + '">' +
             '</div></td>';
           }).join("") +
         '</tr>';
@@ -29796,11 +29748,8 @@
       }
       Array.prototype.forEach.call(deskFixedScheduleBodyEl.querySelectorAll("[data-desk-fixed-slot]"), function(selectEl) {
         selectEl.addEventListener("change", function() {
-          var worker = selectEl.getAttribute("data-desk-fixed-worker") || "";
-          var weekday = selectEl.getAttribute("data-desk-fixed-weekday") || "";
-          var slotKey = selectEl.getAttribute("data-desk-fixed-slot") || "";
           var stackEl = selectEl.closest(".desk-fixed-slot-stack");
-          var reasonEl = deskFixedScheduleBodyEl.querySelector('[data-desk-fixed-reason-worker="' + worker + '"][data-desk-fixed-reason-weekday="' + weekday + '"][data-desk-fixed-reason-slot="' + slotKey + '"]');
+          var reasonEl = stackEl.querySelector(".desk-fixed-reason");
           if (stackEl) {
             stackEl.className = 'desk-fixed-slot-stack ' + getDeskFixedStatusClass_(selectEl.value);
           }
@@ -29819,7 +29768,7 @@
         var worker = selectEl.getAttribute("data-desk-fixed-worker") || "";
         var weekday = Number(selectEl.getAttribute("data-desk-fixed-weekday") || 0);
         var slotKey = selectEl.getAttribute("data-desk-fixed-slot") || "";
-        var reasonEl = deskFixedScheduleBodyEl.querySelector('[data-desk-fixed-reason-worker="' + worker + '"][data-desk-fixed-reason-weekday="' + weekday + '"][data-desk-fixed-reason-slot="' + slotKey + '"]');
+        var reasonEl = selectEl.closest(".desk-fixed-slot-stack").querySelector(".desk-fixed-reason");
         return normalizeDeskFixedScheduleEntry_({
           worker: worker,
           weekday: weekday,
@@ -29850,37 +29799,6 @@
       return merged;
     }
 
-    function resetDeskFixedScheduleForWorker_(worker) {
-      var safeWorker = String(worker || "").trim();
-      if (!safeWorker) return;
-      state.desk.fixedScheduleEntries = (state.desk.fixedScheduleEntries || []).filter(function(item) {
-        return item.worker !== safeWorker;
-      });
-      persistDeskFixedScheduleEntries_(state.desk.fixedScheduleEntries);
-      renderDeskFixedSchedule_();
-    }
-
-    function resetDeskFixedScheduleAll_() {
-      state.desk.fixedScheduleEntries = [];
-      persistDeskFixedScheduleEntries_([]);
-      renderDeskFixedSchedule_();
-    }
-
-    function deleteDeskFixedWorker_(worker) {
-      var safeWorker = String(worker || "").trim();
-      if (!safeWorker) return;
-      state.desk.fixedScheduleEntries = (state.desk.fixedScheduleEntries || []).filter(function(item) {
-        return item.worker !== safeWorker;
-      });
-      var hidden = (state.desk.fixedSchedule.hiddenWorkers || []).slice();
-      if (hidden.indexOf(safeWorker) === -1) hidden.push(safeWorker);
-      persistDeskFixedScheduleEntries_(state.desk.fixedScheduleEntries);
-      persistDeskFixedScheduleHiddenWorkers_(hidden);
-      var workers = getDeskKnownWorkers_();
-      state.desk.fixedSchedule.selectedWorker = workers[0] || "";
-      renderDeskFixedSchedule_();
-    }
-
     function flashDeskButtonFeedback_(buttonEl, text, isError) {
       if (!buttonEl) return;
       var original = buttonEl.getAttribute("data-desk-original-label") || buttonEl.textContent || "";
@@ -29895,12 +29813,6 @@
         buttonEl.style.borderColor = "";
         buttonEl.style.color = "";
       }, 1600);
-    }
-
-    function saveDeskFixedScheduleFromPanel_() {
-      var entries = syncDeskFixedScheduleEntriesFromDom_();
-      persistDeskFixedScheduleEntries_(entries);
-      flashDeskButtonFeedback_(deskSaveFixedScheduleBtnEl, "저장 완료");
     }
 
     function buildDeskFixedShiftRole_(worker, cluster, statuses) {
@@ -29967,13 +29879,26 @@
       });
     }
 
-    function applyDeskFixedScheduleToDate_(dateKey, buttonEl) {
+    async function applyDeskFixedScheduleToDate_(dateKey, buttonEl) {
+      if (!requireDeskScheduleWrite_() || buttonEl.disabled) return;
       var safeDateKey = String(dateKey || "").trim();
       if (!safeDateKey) {
         flashDeskButtonFeedback_(buttonEl, "날짜 선택 필요", true);
         return;
       }
-      persistDeskFixedScheduleEntries_(syncDeskFixedScheduleEntriesFromDom_());
+      if (DeskFixedSchedule.pending()) {
+        alert("고정 스케줄 저장을 마친 뒤 다시 불러와 주세요.");
+        return;
+      }
+      var fixed;
+      buttonEl.disabled = true;
+      try {
+        fixed = await DeskFixedSchedule.latest();
+      } catch (err) {
+        alert("고정 스케줄을 불러오지 못했습니다. " + err.message);
+        buttonEl.disabled = false;
+        return;
+      }
       var dateParts = safeDateKey.split("-");
       var targetDate = new Date(Number(dateParts[0] || 0), Number(dateParts[1] || 1) - 1, Number(dateParts[2] || 1));
       if (isNaN(targetDate.getTime())) {
@@ -29985,12 +29910,13 @@
       var ensureTargetMonth = state.desk.loadedMonths[targetMonthKey]
         ? Promise.resolve()
         : ensureDeskMonthLoaded_(targetMonthKey);
-      ensureTargetMonth.then(function() {
+      return ensureTargetMonth.then(function() {
         var existingTargetItems = state.desk.scheduleItems.filter(function(item) {
           return item.date === safeDateKey;
         });
-        var groupedByWorker = {};
-        (state.desk.fixedScheduleEntries || []).forEach(function(item) {
+        var groupedByWorker = Object.create(null);
+        fixed.entries.forEach(function(item) {
+          if (fixed.hiddenWorkers.includes(item.worker)) return;
           if (Number(item.weekday) !== weekday) return;
           if (!item.worker) return;
           if (!groupedByWorker[item.worker]) groupedByWorker[item.worker] = [];
@@ -30043,6 +29969,9 @@
         }).finally(function() {
           setLoading(false);
         });
+      }).catch(function(err) {
+        alert("근무표를 불러오지 못했습니다. " + err.message);
+        buttonEl.disabled = false;
       });
     }
 
@@ -38126,6 +38055,7 @@
           if (nextView === "attendance" && !isDeskAdminAccount_()) return;
           if (nextView === state.desk.view) return;
           state.desk.view = nextView;
+          if (nextView === "fixedSchedule") DeskFixedSchedule.reload();
           renderDeskMonthlySchedule_();
         });
       });
@@ -38184,7 +38114,7 @@
       document.getElementById("deskRefreshSchedule").addEventListener("click", async function() {
         this.disabled = true;
         this.setAttribute("aria-busy", "true");
-        try { await Promise.all([ensureDeskMonthLoaded_(state.desk.currentMonth, true), DeskScheduleInsights.reloadRules()]); }
+        try { await Promise.all([ensureDeskMonthLoaded_(state.desk.currentMonth, true), DeskScheduleInsights.reloadRules(), DeskFixedSchedule.reload()]); }
         finally { this.disabled = false; this.removeAttribute("aria-busy"); }
       });
       document.getElementById("deskResetSchedule").addEventListener("click", function() {
@@ -38365,7 +38295,7 @@
 
       if (deskSaveFixedScheduleBtnEl) {
         deskSaveFixedScheduleBtnEl.addEventListener("click", function() {
-          saveDeskFixedScheduleFromPanel_();
+          DeskFixedSchedule.save();
         });
       }
 
@@ -38373,9 +38303,8 @@
         deskResetCurrentWorkerBtnEl.addEventListener("click", function() {
           var worker = state.desk.fixedSchedule.selectedWorker || "";
           if (!worker) return;
-          if (!confirm('"' + worker + '" 근무자의 고정 스케줄을 초기화할까요?')) return;
-          resetDeskFixedScheduleForWorker_(state.desk.fixedSchedule.selectedWorker);
-          flashDeskButtonFeedback_(deskResetCurrentWorkerBtnEl, "근무자 초기화");
+          if (!confirm('"' + worker + '" 근무자의 고정 스케줄을 초기화하고 모든 변경 사항을 서버에 저장할까요?')) return;
+          DeskFixedSchedule.clear(worker, false);
         });
       }
 
@@ -38383,9 +38312,8 @@
         deskDeleteFixedWorkerBtnEl.addEventListener("click", function() {
           var worker = state.desk.fixedSchedule.selectedWorker || "";
           if (!worker) return;
-          if (!confirm('"' + worker + '" 근무자를 고정 스케줄 목록에서 삭제할까요?')) return;
-          deleteDeskFixedWorker_(worker);
-          flashDeskButtonFeedback_(deskDeleteFixedWorkerBtnEl, "근무자 삭제");
+          if (!confirm('"' + worker + '" 근무자를 고정 스케줄 목록에서 삭제하고 모든 변경 사항을 서버에 저장할까요?')) return;
+          DeskFixedSchedule.clear(worker, true);
         });
       }
 
@@ -46968,8 +46896,11 @@ window.SeduHubAdapter={
 
     // Scope feature revisions to the methods they provide.
     function deskMethodBase_(fnName, payload) {
-      if ((["getDeskPortalConfig", "saveDeskPortalConfig"].includes(fnName) && payload?.scope === "daily" && payload.key === "staffingRules") ||
+      if ((["getDeskPortalConfig", "saveDeskPortalConfig"].includes(fnName) && payload?.scope === "daily" && payload.key === "fixedSchedule") ||
           (fnName === "saveDeskScheduleEntry" && payload?.recommendation)) {
+        return "https://fixed-1222---desk-portal-api-furtzykzmq-du.a.run.app";
+      }
+      if (["getDeskPortalConfig", "saveDeskPortalConfig"].includes(fnName) && payload?.scope === "daily" && payload.key === "staffingRules") {
         return "https://staffing-1222---desk-portal-api-furtzykzmq-du.a.run.app";
       }
       if (fnName === "saveDeskDailyJournalMemo") return "https://memo-guard-1208---desk-portal-api-furtzykzmq-du.a.run.app";
@@ -47273,7 +47204,7 @@ DeskMiniOffice.init({
 <script src="./payroll-export.js?v=20261009"></script>
 <link rel="stylesheet" href="./routine-distribution.css?v=20261220-blue"><script src="./routine-distribution.js?v=20261202-menu-ux"></script>
 <link rel="stylesheet" href="./desk-studio.css?v=20261220-blue">
-<link rel="stylesheet" href="./schedule-insights.css?v=20261222-rules1">
+<link rel="stylesheet" href="./schedule-insights.css?v=20261222-fixed1">
 <script src="./desk-studio.js?v=20261220-1"></script>
 </body>
 </html>

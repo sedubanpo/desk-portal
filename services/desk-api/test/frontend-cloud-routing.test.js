@@ -382,11 +382,11 @@ test('tuition settlement exposes compact editing, payment methods, contact chann
 
 test('payroll reads, exports and finalization use the same billing revision', async () => {
   const source = await readFile(frontendPath, 'utf8');
-  const fn = source.match(/function deskMethodBase_\(fnName\) \{([\s\S]*?)\n    \}/)[1];
-  const base = new Function('fnName', 'DESK_CLOUD_API_BASE', fn);
+  const fn = source.match(/function deskMethodBase_\(fnName, payload\) \{([\s\S]*?)\n    \}/)[1];
+  const base = new Function('fnName', 'DESK_CLOUD_API_BASE', 'payload', fn);
   assert.match(base('savePayrollIntranetRequest', 'existing'), /^https:\/\/req-365f065---desk-portal-api-furtzykzmq-du\.a\.run\.app$/);
   for (const name of ['getPayrollMonthSummary','getPayrollMonthlyAnalysis','getPayrollWorkbookExport','savePayrollFinalization']) assert.equal(base(name, 'existing'), 'https://payroll-fees-1208---desk-portal-api-furtzykzmq-du.a.run.app');
   for (const name of ['savePayrollOverrides','saveTuitionStatusOnly']) assert.equal(base(name, 'existing'), 'existing');
-  assert.ok(source.includes('fetch(deskMethodBase_(fnName) + "/v1/desk/"'));
+  assert.ok(source.includes('fetch(deskMethodBase_(fnName, payload) + "/v1/desk/"'));
   assert.ok(source.includes('fetch(DESK_CLOUD_API_BASE + "/v1/payroll/unlock"'));
 });

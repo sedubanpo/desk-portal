@@ -372,3 +372,27 @@
   .sm-dialog footer button { width:100%; }
 }
 .sm-saved { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); z-index:100000; max-width:90vw; width:max-content; box-sizing:border-box; background:#193454; color:white; box-shadow:0 6px 20px #12244129; padding:13px 18px; border-radius:12px; font-size:14px; pointer-events:none; }
+
+/* Shared fixed schedule and side-by-side migration review */
+.fixed-sync { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:10px 14px; border-radius:12px; color:#335380; background:#f1f6ff; font-size:13px; }
+.fixed-sync span { margin-right:auto; overflow-wrap:anywhere; }
+.fixed-sync .is-error { color:#a83421; }
+.fixed-sync button { padding:8px 12px; background:white; border:1px solid #d4e0f4; border-radius:9px; color:#2154b9; font:inherit; font-weight:650; cursor:pointer; }
+.fixed-sync button:hover { background:#e7f0ff; }
+.fixed-sync button[hidden] { display:none; }
+.desk-fixed-schedule-layout[inert] { opacity:.5; }
+.fixed-compare label { display:flex; align-items:center; cursor:pointer; gap:12px; padding:10px 8px; }
+.fixed-compare input[type=checkbox] { min-height:0; flex:none; width:17px; height:17px; accent-color:#225bd9; }
+.fixed-list { overflow:auto; max-height:48dvh; overscroll-behavior:contain; border-block:1px solid #dce5f2; }
+.fixed-list label:has(:checked) { background:#f1f6ff; }
+.fixed-list label + label { border-top:1px solid #e9edf5; }
+.fixed-list span { overflow-wrap:anywhere; }
+.fixed-list small { display:block; margin-top:4px; font-size:13px; color:#52637e; }
+#moduleExpense .desk-fixed-table { table-layout:fixed; min-width:830px; }
+#moduleExpense .desk-fixed-table :is(td,th) { padding:6px 4px; text-align:center; vertical-align:middle; border-color:#e8edf5; }
+#moduleExpense .desk-fixed-table :is(td,th):first-child { position:sticky; left:0; width:104px; background:#f6f8fc; color:#445570; z-index:1; }
+#moduleExpense .desk-fixed-table th:first-child { z-index:2; }
+#moduleExpense .desk-fixed-table .desk-fixed-slot-stack { min-width:0; padding:2px; border-radius:10px; box-shadow:none; }
+#moduleExpense .desk-fixed-table .status-unselected { background:#f7f9fc; border-color:#e3eaf4; }
+#moduleExpense .desk-fixed-table .desk-inline-select { font-size:12px; padding:6px; border:0; cursor:pointer; }
+#moduleExpense .desk-fixed-table .desk-fixed-reason { min-width:0; font-size:12px; box-sizing:border-box; border-color:#d4deed; }

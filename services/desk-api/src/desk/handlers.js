@@ -615,9 +615,14 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       return { success: true, monthKey: key, applicants };
     },
 
-    async getDeskPortalConfig(payload = {}) {
+    async getDeskPortalConfig(payload = {}, identity = {}) {
       const path = portalConfigPath(payload.scope, payload.key);
       if (!path) return failure('허용되지 않은 포털 설정 경로입니다.');
+      if (path === FIXED_PATH) {
+        requireScheduleManager(identity);
+        const value = await store.get(path);
+        return { success: true, value: value ? fixedSnapshot(value) : null };
+      }
       return { success: true, scope: payload.scope, key: payload.key, value: await store.get(path) };
     },
 
@@ -670,6 +675,7 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       if (!path) return failure('허용되지 않은 포털 설정 경로입니다.');
       if (path === `${PATHS.dailyConfig}/subscriptions`) return failure('구독은 항목별로 저장해 주세요.');
       if (path === `${PATHS.dailyConfig}/responseLogs`) return failure('질문은 항목별로 저장해 주세요.');
+      if (path === FIXED_PATH) return saveFixedSchedule(store, payload, identity, now);
       if (path === PATHS.dailyConfig + '/staffingRules') {
         if (identity.role !== 'ADMIN' && identity.permissions?.canManageSchedules !== true)
           throw new ApiError(403, 'schedule_access_required', '근무표 수정 권한이 필요합니다.');
@@ -765,6 +771,62 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
   }]));
 }
 
+const FIXED_PATH = PATHS.dailyConfig + '/fixedSchedule';
+const fixedSlots = [
+  ['open_0930', '09:30', '10:00'],
+  ...Array.from({length:12}, (_,i) => ['slot_' + (10+i) + '00', (10+i) + ':00', (11+i) + ':00']),
+  ['close_2230', '22:00', '22:30']
+];
+const fixedStatuses = new Set(['regular','available','partial','consult','unavailable']);
+
+function requireScheduleManager(identity) {
+  if (identity.role !== 'ADMIN' && identity.permissions?.canManageSchedules !== true)
+    throw new ApiError(403, 'schedule_access_required', '근무표 수정 권한이 필요합니다.');
+}
+
+// RTDB omits empty arrays. A revision still distinguishes a cleared schedule from an uninitialized one.
+function fixedSnapshot(value) {
+  return { ...value, entries: value.entries ?? [], hiddenWorkers: value.hiddenWorkers ?? [] };
+}
+
+async function saveFixedSchedule(store, payload, identity, now) {
+  requireScheduleManager(identity);
+  const { entries, hiddenWorkers } = payload.value || {};
+  if (!Array.isArray(entries) || !Array.isArray(hiddenWorkers)) return failure('고정 스케줄을 확인해 주세요.');
+  const name = value => typeof value === 'string' && value.trim() && value.length <= 100 ? canonicalWorker(value) : '';
+  const hidden = new Set(hiddenWorkers.map(name));
+  if (hidden.has('')) return failure('숨긴 근무자 이름을 확인해 주세요.');
+  const cells = new Map();
+  for (const item of entries) {
+    const worker = name(item?.worker);
+    const { weekday, slotKey, status, reason = '' } = item || {};
+    if (!worker || !Number.isInteger(weekday) || weekday < 0 || weekday > 6 ||
+        !fixedSlots.some(([key]) => key === slotKey) || !fixedStatuses.has(status) || typeof reason !== 'string')
+      return failure('근무자, 요일, 시간대와 상태를 확인해 주세요.');
+    const id = JSON.stringify([worker, weekday, slotKey]);
+    if (cells.has(id)) return failure('같은 시간대에 중복된 고정 스케줄이 있습니다.');
+    cells.set(id, { worker, weekday, slotKey, status, reason:reason.trim() });
+  }
+  const next = {
+    revision:newId(), updatedAt:now(), updatedBy:String(identity.name || ''),
+    seeded:payload.seeded === true && payload.expectedRevision === null,
+    entries:[...cells.values()], hiddenWorkers:[...hidden]
+  };
+  const saved = await store.transaction(FIXED_PATH, current =>
+    (current?.revision ?? null) === payload.expectedRevision ? next : (current ?? null));
+  if (saved?.revision !== next.revision)
+    throw portalConfigConflict('다른 PC에서 고정 스케줄을 변경했습니다. 최신 일정과 비교해 주세요.');
+  return { success:true, value:fixedSnapshot(saved) };
+}
+
+function availableInFixedSchedule(fixed, entry) {
+  if (fixed.hiddenWorkers?.includes(entry.worker) || entry.start < '09:30' || entry.end > '22:30') return false;
+  const day = new Date(entry.date + 'T00:00:00Z').getUTCDay();
+  const cells = (fixed.entries || []).filter(e => e.worker === entry.worker && e.weekday === day);
+  return fixedSlots.every(([key, from, to]) => to <= entry.start || from >= entry.end ||
+    cells.some(e => e.slotKey === key && ['regular','available'].includes(e.status) && !e.reason?.includes('상주')));
+}
+
 function validateStaffingRules(value) {
   const integer=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
   const rules=value?.rules??[];
@@ -787,7 +849,11 @@ async function assignRecommendation({store,loadStaffDirectory,now,identity,key,e
      !Array.isArray(guard.day)||!Object.hasOwn(guard,'rules')||
      Date.parse(seoulLocalTimeIso(entry.date,entry.start))<Date.parse(now()))
     return failure('배치할 날짜와 시간을 다시 확인해 주세요.');
-  const [staff,config]=await Promise.all([loadStaffDirectory(),store.get(PATHS.dailyConfig+'/staffingRules')]);
+  const [staff,config,fixed]=await Promise.all([
+    loadStaffDirectory(), store.get(PATHS.dailyConfig+'/staffingRules'), store.get(FIXED_PATH)
+  ]);
+  if (!fixed?.revision || fixed.revision !== guard.fixedRevision || !availableInFixedSchedule(fixed,entry))
+    return failure('고정 스케줄을 다시 확인해야 합니다. 추천을 다시 열어 주세요.');
   const matches=staff.filter(s=>canonicalWorker(s.name)===entry.worker);
   if(matches.length!==1||String(matches[0].status||'ACTIVE').toUpperCase()!=='ACTIVE')
     return failure('재직 중인 근무자를 확인할 수 없습니다.');
@@ -836,7 +902,7 @@ function validateSchedule(entry, key) {
 function portalConfigPath(scopeValue, keyValue) {
   const scope = String(scopeValue || '').trim();
   const key = String(keyValue || '').trim().replace(/^\/+|\/+$/g, '');
-  const dailyAllowed = /^(staffingRules|subscriptions(?:\/[A-Za-z0-9_-]{1,100})?|memoTemplates|memoTypes|responseGuides|messageTemplates|responseLogs(?:\/[A-Za-z0-9_.:-]{1,160})?)$/;
+  const dailyAllowed = /^(fixedSchedule|staffingRules|subscriptions(?:\/[A-Za-z0-9_-]{1,100})?|memoTemplates|memoTypes|responseGuides|messageTemplates|responseLogs(?:\/[A-Za-z0-9_.:-]{1,160})?)$/;
   const tuitionAllowed = /^(parentReplyTemplates|carryoverSuppressions\/\d{2}-\d{2}s?)$/;
   if (scope === 'daily' && dailyAllowed.test(key)) return `${PATHS.dailyConfig}/${key}`;
   if (scope === 'tuition' && tuitionAllowed.test(key)) return `${PATHS.tuitionConfig}/${key}`;
