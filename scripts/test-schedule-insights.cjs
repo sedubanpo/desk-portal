@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {monthData,compare,ranks,coverage}=require('../docs/schedule-insights.js');
+const {monthData,compare,ranks,coverage,pairTable}=require('../docs/schedule-insights.js');
 const shift=(worker,start,end,num=1,props={})=>({worker,start,end,date:'2026-12-'+String(num).padStart(2,'0'),...props});
 const days=monthData('2026-12',[
   shift('가','09:00','12:00'),shift('가','10:30','12:30'),shift('가','14:00','17:00'),
@@ -41,4 +41,37 @@ test('identical shifts, leap year and empty months',()=>{
   assert.equal(leap.length,29);
   assert.equal(compare(leap,'가','나').percent,0);
   assert.equal(coverage(leap,2).low.length,0);
+});
+test('three workers share only the simultaneous minutes, even across split shifts and days off',()=>{
+  const team=monthData('2026-12',[
+    shift('A','09:00','12:00'),shift('A','14:00','18:00'),shift('A','15:00','17:30'),
+    shift('B','10:00','16:00'),shift('C','11:30','15:15'),
+    shift('B','10:00','11:00',2),shift('C','10:00','11:00',2),
+    shift('D','00:00','24:00')
+  ]);
+  const result=compare(team,'A','B','C');
+  assert.deepEqual(result.rows[0].together,[[690,720],[840,915]]);
+  assert.equal(result.rows[1].minutes,0);
+  assert.equal(result.minutes,105);
+  assert.equal(result.union,600);
+  assert.equal(result.percent,17.5);
+  assert.equal(compare(team,'C','A','B').percent,17.5);
+  assert.equal(compare(team,'D','B','C','A').percent,7);
+});
+test('all pairs may overlap even when the whole group never does',()=>{
+  const team=monthData('2026-12',[
+    shift('A','09:00','10:00'),shift('B','09:00','11:00'),
+    shift('C','10:00','12:00'),shift('A','11:00','12:00'),
+    shift('D','12:00','13:00')
+  ]);
+  const matrix=pairTable(team,['A','B','C','D']);
+  assert.equal(compare(team,'A','B','C').percent,0);
+  for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+    if(i===j)assert.equal(matrix[i][j],null);
+    else {
+      assert.deepEqual(matrix[i][j],matrix[j][i]);
+      assert.equal(matrix[i][j].percent,i===3||j===3?0:33.3);
+    }
+  }
+  assert.deepEqual(pairTable(team,[]),[]);
 });

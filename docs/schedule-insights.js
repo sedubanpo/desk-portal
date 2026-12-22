@@ -62,16 +62,24 @@ function ranks(days,metric='minutes'){
   }
   return [...map.values()].sort((a,b)=>b[metric]-a[metric]||a.name.localeCompare(b.name,'ko'));
 }
-function compare(days,left,right){
-  // Compare the intersection with the union so the result is symmetric.
+function compare(days,...names){
+  // Only minutes shared by every selected worker count. Merge the denominator
+  // separately, since subtracting the intersection only works for pairs.
   const rows=days.map(d=>{
-    const a=d.staff.get(left)?.slots||[], b=d.staff.get(right)?.slots||[];
-    const together=intersect(a,b);
-    const minutes=total(together);
-    return {...d,a,b,together,minutes,union:total(a)+total(b)-minutes};
+    const shifts=names.map(name=>d.staff.get(name)?.slots||[]);
+    const together=shifts.length>=2?shifts.reduce(intersect):[];
+    return {...d,shifts,together,minutes:total(together),union:total(merge(shifts.flat()))};
   });
   const minutes=sum(rows,'minutes'),union=sum(rows,'union');
   return {rows,minutes,union,percent:union?Math.round(minutes*1000/union)/10:0};
+}
+function pairTable(days,names){
+  const table=names.map(()=>Array(names.length).fill(null));
+  for(let i=0;i<names.length;i++)for(let j=0;j<i;j++){
+    const {minutes,percent}=compare(days,names[i],names[j]);
+    table[i][j]=table[j][i]={minutes,percent};
+  }
+  return table;
 }
 function coverage(days,minimum){
   const active=days.filter(d=>d.staff.size);
@@ -85,7 +93,7 @@ function coverage(days,minimum){
   return {active,low,week};
 }
 if(typeof document==='undefined' && typeof module==='object' && module.exports){
-  module.exports={monthData,compare,coverage,ranks,merge,intersect};
+  module.exports={monthData,compare,pairTable,coverage,ranks,merge,intersect};
   return;
 }
 
@@ -94,7 +102,7 @@ const label = d=>d.num+'일 ('+weekdays[d.weekday]+')';
 const panel = name=>document.querySelector('[data-desk-view-panel="'+name+'"]');
 const empty=text=>`<p class="sm-empty">${text}</p>`;
 const viewNames=['pattern','ranking','staffing'];
-const defaults=()=>({left:'',right:'',day:0,weekday:-1,metric:'minutes',minimum:2});
+const defaults=()=>({people:[],selection:'auto',day:0,weekday:-1,metric:'minutes',minimum:2});
 let choice=defaults(), model, previous='', initialized=false;
 function reset(){choice=defaults();previous='';}
 function mark(view){
@@ -129,13 +137,14 @@ function render(state,visible,peers,summary){
     initialized=true;
   }
   if(model?.month!==month)choice.day=0;
-  if(!choice.manual){choice.left='';choice.right='';}
+  const filters=JSON.stringify([workerFilter,workerSearch,toneFilter]);
+  if(model && model.filters!==filters){choice.selection='auto';choice.day=0;}
   const days=monthData(month,visible);
   const team=monthData(month,peers);
   const names=ranks(days).map(r=>r.name);
   const others=ranks(team).map(r=>r.name);
   const filtered=!!(workerFilter||(workerSearch||'').trim());
-  model={month,view,summary,days,team,names,others,filtered,scope:[workerFilter,workerSearch,toneFilter&&document.getElementById('deskToneFilter').selectedOptions[0]?.textContent].filter(Boolean).join(' · ')};
+  model={month,view,summary,days,team,names,others,filtered,filters,scope:[workerFilter,workerSearch,toneFilter&&document.getElementById('deskToneFilter').selectedOptions[0]?.textContent].filter(Boolean).join(' · ')};
   draw();
   previous=signature;
 }
@@ -155,43 +164,55 @@ function handle(event){
     button?.scrollIntoView({block:'center'});
     return;
   }
-  if(key==='left'||key==='right'){
-    if(key==='left'&&choice.right===item.value)choice.right=choice.left;
-    choice.manual=true;
-    choice[key]=item.value;
+  if(['person','everyone','clear','pair'].includes(key)){
+    choice.selection=key==='everyone'?'all':'manual';
+    if(key==='person'){
+      const selected=new Set(choice.people);
+      if(selected.has(item.value))selected.delete(item.value);
+      else selected.add(item.value);
+      choice.people=model.others.filter(n=>selected.has(n));
+    }
+    if(key==='everyone')choice.people=model.others.slice();
+    if(key==='clear')choice.people=[];
+    if(key==='pair')choice.people=item.value.split('-').map(i=>model.others[i]);
     choice.day=0;
   }else choice[key]=key==='metric'?item.value:Number(item.value);
+  const scroller=panel(model.view).querySelector('.sm-table-wrap');
+  const scroll=scroller&&[scroller.scrollLeft,scroller.scrollTop];
   draw(key);
+  if(scroll)panel(model.view).querySelector('.sm-table-wrap')?.scrollTo(...scroll);
   const controls=panel(model.view).querySelectorAll('[data-sm="'+key+'"]');
   [...controls].find(el=>el.value===item.value)?.focus({preventScroll:true});
 }
 function draw(change){
   const {days,team,summary,view,names,others}=model;
-  if(!names.includes(choice.left)){
-    choice.left=names[0]||'';
-    choice.day=0;
-    if(!choice.manual)choice.right='';
-  }
-  if(!others.includes(choice.right)||choice.left===choice.right){
-    choice.right=others.filter(n=>n!==choice.left)
-      .map(name=>({name,shared:compare(team,choice.left,name).minutes}))
-      .sort((a,b)=>b.shared-a.shared)[0]?.name||'';
+  if(choice.selection==='all')choice.people=others.slice();
+  if(choice.people.some(name=>!others.includes(name))){
+    choice.selection='auto';
     choice.day=0;
   }
-  const pair=choice.left&&choice.right?compare(team,choice.left,choice.right):null;
+  if(choice.selection==='auto'){
+    const first=names[0];
+    const second=first&&others.filter(n=>n!==first)
+      .map(name=>({name,shared:compare(team,first,name).minutes}))
+      .sort((a,b)=>b.shared-a.shared)[0]?.name;
+    choice.people=[first,second].filter(Boolean);
+  }
+  const people=choice.people;
+  const result=people.length>=2?compare(team,...people):null;
   const report=coverage(days,choice.minimum);
   const all=ranks(days);
   card('ShiftCount',summary.shiftCount+'건', names.length+'명 · '+report.active.length+'일 배치');
-  card('Together',pair?pair.percent+'%':'—',pair?choice.left+' · '+choice.right+' 겹침률':'근무자 2명 필요');
+  card('Together',result?result.percent+'%':'—',result?(people.length===2?people.join(' · '):people.length+'명 전원')+' 겹침률':'2명 이상 선택');
   card('MonthlyHours',duration(sum(all,'minutes')), '시간 · 일수 · 횟수');
   card('Staffing',report.active.length?report.low.length+'일':'—', (model.filtered?'필터 내 ':'')+choice.minimum+'명 미만 배치일');
   if(!viewNames.includes(view))return;
   const target=panel(view);
   const animate=change!=='day';
   target.classList.toggle('sm-still',!animate);
-  target.innerHTML=(view==='pattern'?pattern(pair):view==='ranking'?ranking():staffing(report))+
+  target.innerHTML=(view==='pattern'?pattern(result):view==='ranking'?ranking():staffing(report))+
     `<p class="sm-foot">근무표의 예정 시간을 분 단위로 계산합니다. 상주·근무 불가·시간 미입력 일정은 제외하고, 같은 사람의 중복 시간은 한 번만 셉니다.</p>`;
-  if(pair&&view==='pattern'&&animate)animateRatio(target,pair.percent);
+  if(result&&view==='pattern'&&animate)animateRatio(target,result.percent);
 }
 function animateRatio(target,percent){
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
@@ -209,64 +230,102 @@ function animateRatio(target,percent){
 function heading(title,subtitle,controls=''){
   return `<header class="sm-heading"><div><h3>${title}</h3><p>${subtitle}</p></div>${controls}</header>`;
 }
-function picker(key,names){
-  const side=key==='left'?'기준':'비교';
-  return `<label class="sm-person ${key}"><span>${side}</span><select aria-label="${side} 근무자" data-sm="${key}">${names.map(n=>`<option ${choice[key]===n?'selected':''} value="${esc(n)}">${esc(n)}</option>`).join('')}</select></label>`;
-}
 function openDate(d){
   return `<button type="button" class="sm-open" data-sm="open" value="${d.num}" aria-label="${label(d)} 근무표 보기">근무표 보기 ↗</button>`;
 }
-function pattern(pair){
-  const {left,right}=choice;
-  const controls=pair?`<div class="sm-pickers">${picker('left',model.names)}<span class="sm-link" aria-hidden="true"><i></i><i></i></span>${picker('right',model.others.filter(n=>n!==left))}</div>`:'';
-  const intro=heading('근무 시간 비교',model.filtered?'상단 근무자 필터는 기준 근무자에게만 적용됩니다.':'두 사람을 선택하고 날짜별 근무 구간을 비교하세요.',controls);
-  if(!pair)return intro+empty(model.names.length?'같은 시간대 필터에 근무자가 두 명 이상 있어야 비교할 수 있습니다.':'조회 조건에 맞는 근무 시간이 없습니다.');
-  const {rows,minutes,union,percent}=pair;
-  const shared=rows.filter(d=>d.minutes);
-  const selected=rows.find(d=>d.num===choice.day&&d.union)||shared[0]||rows.find(d=>d.union);
-  choice.day=selected.num;
-  const overlapWeek=weekdays.map((name,i)=>({name,minutes:sum(rows.filter(d=>d.weekday===i),'minutes')}));
-  const longest=Math.max(...overlapWeek.map(w=>w.minutes));
-  const subtitle=shared.length?'가장 많이 겹치는 요일 · '+overlapWeek.filter(w=>w.minutes===longest).map(w=>w.name).join(' · '):'겹치는 요일 없음';
-  const workday=key=>rows.filter(d=>d[key].length).length;
-  const cells=rows.map(d=>{
-    const detail=[d.a.length?left:'',d.b.length?right:'',d.minutes?'함께 '+duration(d.minutes):''].filter(Boolean).join(' · ');
-    return `<button type="button" class="sm-day ${d.minutes?'shared':''}" data-sm="day" value="${d.num}"
-      ${d.num===1?'style="grid-column:'+(d.weekday+1)+'"':''} ${d.union?'':'disabled'}
-      aria-label="${label(d)} ${esc(detail||'근무 없음')}" title="${esc(detail||'근무 없음')}" aria-pressed="${d===selected}">
-      <span>${d.num}</span><small>${d.minutes?clock(d.minutes):''}</small>
-      <i class="${d.a.length?'has-a':''}"></i><i class="${d.b.length?'has-b':''}"></i></button>`;
+const palette=['#3069e4','#8657cd','#d57515','#c3447e','#167f9d','#596985','#924557','#6f8030'];
+const colorOf=name=>palette[model.others.indexOf(name)%palette.length];
+function roster(){
+  const {others,team}=model;
+  const people=choice.people;
+  const buttons=others.map(name=>{
+    const days=team.filter(d=>d.staff.has(name)).length;
+    return `<button type="button" data-sm="person" value="${esc(name)}" aria-pressed="${people.includes(name)}" style="--color:${colorOf(name)}">
+      <i aria-hidden="true"></i>${esc(name)} <small>${days}일</small></button>`;
   }).join('');
-  return intro+`<div class="sm-pattern">
-    <div class="sm-month">
-      <div class="sm-legend"><span class="left">${esc(left)} <b>${workday('a')}일</b></span><span class="right">${esc(right)} <b>${workday('b')}일</b></span><span>겹친 시간 (시·분)</span></div>
-      <div class="sm-grid">${weekdays.map(day=>'<b>'+day+'</b>').join('')}${cells}</div>
-      ${longest?`<div class="sm-weeks"><b>요일별 겹친 시간</b><div>${overlapWeek.map(w=>`<span title="${w.name}요일 ${duration(w.minutes)}"><small>${w.name}</small><i class="sm-rail"><i style="width:${100*w.minutes/longest}%"></i></i><b>${w.minutes?clock(w.minutes):'–'}</b></span>`).join('')}</div></div>`:''}
+  return heading('근무 시간 비교',model.filtered?'상단 검색·근무자 필터로 첫 조합을 정합니다. 아래에서 다른 조합도 선택할 수 있습니다.':'이름을 눌러 함께 근무하는 요일과 시간을 비교하세요.',
+    `<div class="sm-actions"><b aria-live="polite">${people.length}명 선택</b><button type="button" data-sm="everyone">전체 선택</button><button type="button" data-sm="clear">선택 해제</button></div>`)+
+    `<div class="sm-roster" role="group" aria-label="비교할 근무자">${buttons}</div>`;
+}
+function matrix(){
+  const {others,team}=model;
+  const table=(model.table??=pairTable(team,others));
+  const rows=others.map((name,i)=>{
+    const cells=table[i].map((pair,j)=>{
+      if(!pair)return '<td class="sm-self">—</td>';
+      const {minutes,percent}=pair;
+      const active=choice.people.length===2&&choice.people.includes(name)&&choice.people.includes(others[j]);
+      const description=esc(name+' · '+others[j]+' 겹침률 '+percent+'% ('+duration(minutes)+')');
+      const level=percent===0?0:Math.ceil(percent/20);
+      return `<td><button type="button" class="sm-level-${level}" data-sm="pair" value="${i}-${j}"
+        title="${description}" aria-label="${description} 두 명 비교" aria-pressed="${active}">${percent}%</button></td>`;
+    }).join('');
+    return `<tr><th scope="row">${esc(name)}</th>${cells}</tr>`;
+  }).join('');
+  return `<div class="sm-matrix">
+    <div class="sm-line"><h4>전체 근무자 간 겹침률</h4><div class="sm-key" aria-hidden="true">0%${[0,1,2,3,4,5].map(n=>`<i class="sm-level-${n}"></i>`).join('')}100%</div></div>
+    <p>전체 ${others.length}명 · 시간대 필터만 적용됩니다. 숫자를 눌러 두 사람을 비교하세요.</p>
+    <div class="sm-table-wrap"><table aria-label="두 사람씩 비교한 월간 근무 겹침률">
+    <thead><tr><th scope="col">근무자</th>${others.map(name=>`<th scope="col">${esc(name)}</th>`).join('')}</tr></thead>
+    <tbody>${rows}</tbody></table></div></div>`;
+}
+function summaryPanel(result){
+  if(!result)return empty('이름을 2명 이상 선택하거나 비교표에서 두 사람의 겹침률을 눌러 주세요.');
+  const {rows,minutes,union,percent}=result;
+  const shared=rows.filter(d=>d.minutes);
+  const weekly=weekdays.map((name,i)=>({name,minutes:sum(rows.filter(d=>d.weekday===i),'minutes')}));
+  const longest=Math.max(...weekly.map(w=>w.minutes));
+  const subtitle=longest?'가장 많이 겹치는 요일 · '+weekly.filter(w=>w.minutes===longest).map(w=>w.name).join(' · '):'전원이 함께 근무하는 시간 없음';
+  return `<div class="sm-detail">
+    <div class="sm-ratio">
+      <div class="sm-ring" aria-label="근무 겹침률 ${percent}%"><svg viewBox="0 0 110 110" aria-hidden="true"><circle cx="55" cy="55" r="46"/><circle cx="55" cy="55" r="46" pathLength="100" stroke-dasharray="${percent} 100"/></svg><b aria-hidden="true">${percent}%</b><small>겹침률</small></div>
+      <div><h4>${choice.people.length}명 모두 겹치는 날 ${shared.length}일</h4><strong>${duration(minutes)}</strong><p>${subtitle}</p></div>
     </div>
-    <div class="sm-detail">
-      <div class="sm-ratio">
-        <div class="sm-ring" aria-label="근무 겹침률 ${percent}%"><svg viewBox="0 0 110 110" aria-hidden="true"><circle cx="55" cy="55" r="46"/><circle cx="55" cy="55" r="46" pathLength="100" stroke-dasharray="${percent} 100"/></svg><b aria-hidden="true">${percent}%</b><small>겹침률</small></div>
-        <div><h4>시간이 겹치는 날 ${shared.length}일</h4><strong>${duration(minutes)}</strong><p>${subtitle}</p></div>
-      </div>
-      <p class="sm-formula">겹침률 = 함께 근무한 시간 ÷ 한 명 이상 근무한 시간 (${duration(union)})</p>
-      ${timeline(selected,left,right)}
-    </div>
+    <p class="sm-formula">선택한 전원이 함께 근무하는 시간 ÷ 한 명 이상 근무하는 시간 (${duration(union)})</p>
+    <div class="sm-weeks"><b>요일별 공통 근무 시간 (시·분)</b><div>${weekly.map(w=>`<span title="${w.name}요일 ${duration(w.minutes)}"><small>${w.name}</small><i class="sm-rail"><i style="width:${100*w.minutes/(longest||1)}%"></i></i><b>${w.minutes?clock(w.minutes):'–'}</b></span>`).join('')}</div></div>
   </div>`;
 }
-function timeline(d,left,right){
-  const span=[...d.a,...d.b];
+function pattern(result){
+  if(model.others.length<2)return heading('근무 시간 비교','')+empty(model.others.length?'같은 시간대 필터에 근무자가 두 명 이상 있어야 비교할 수 있습니다.':'조회 조건에 맞는 근무 시간이 없습니다.');
+  const start=roster()+`<div class="sm-pattern sm-overview">${matrix()}${summaryPanel(result)}</div>`;
+  if(!result)return start;
+  const {rows}=result;
+  const people=choice.people;
+  const selected=rows.find(d=>d.num===choice.day&&d.union)||rows.find(d=>d.minutes)||rows.find(d=>d.union);
+  choice.day=selected.num;
+  const cells=rows.map(d=>{
+    const present=people.filter((_,i)=>d.shifts[i].length);
+    const detail=esc(present.join(' · ')+(d.minutes?' / 전원 '+intervals(d.together):'')||'근무 없음');
+    const marks=people.map((name,i)=>`<i style="background:${d.shifts[i].length?colorOf(name):'#e3e9f3'}"></i>`).join('');
+    return `<button type="button" class="sm-day ${d.minutes?'shared':''}" data-sm="day" value="${d.num}"
+      ${d.num===1?'style="grid-column:'+(d.weekday+1)+'"':''} ${d.union?'':'disabled'}
+      aria-label="${label(d)} ${detail}" title="${detail}" aria-pressed="${d===selected}">
+      <span>${d.num}</span><small>${d.minutes?clock(d.minutes):''}</small>
+      <span class="sm-marks" aria-hidden="true">${d.union?marks:''}</span></button>`;
+  }).join('');
+  return start+`<div class="sm-pattern sm-dates">
+    <div class="sm-month">
+      <div class="sm-legend"><h4>날짜별 근무</h4>${people.map(n=>`<span style="--color:${colorOf(n)}">${esc(n)}</span>`).join('')}<span>전원 겹친 시간 (시·분)</span></div>
+      <div class="sm-grid">${weekdays.map(day=>'<b>'+day+'</b>').join('')}${cells}</div>
+    </div>
+    <div class="sm-detail">${timeline(selected,people)}</div>
+  </div>`;
+}
+function timeline(d,people){
+  const span=d.shifts.flat();
   const start=Math.floor(Math.min(...span.map(s=>s[0]))/60)*60;
   const end=Math.ceil(Math.max(...span.map(s=>s[1]))/60)*60;
   const size=end-start;
-  function line(slots,name,tone){
-    return `<div class="sm-track ${tone}"><div><b>${esc(name)}</b><span>${intervals(slots)||'근무 없음'}</span></div>
+  function line(slots,name,color,index){
+    return `<div class="sm-track ${color?'':'both'}" style="--color:${color||'var(--c)'};--delay:${Math.min(index,6)*45}ms"><div><b>${esc(name)}</b><span>${intervals(slots)||'근무 없음'}</span></div>
       <div class="sm-rail">${slots.map(([a,b])=>`<i style="left:${100*(a-start)/size}%;width:${100*(b-a)/size}%"></i>`).join('')}</div></div>`;
   }
   return `<div class="sm-time"><div class="sm-line"><h4>${label(d)} 근무 시간</h4>${openDate(d)}</div>
-    ${line(d.a,left,'left')}${line(d.b,right,'right')}${line(d.together,'함께','both')}
+    ${people.map((name,i)=>line(d.shifts[i],name,colorOf(name),i)).join('')}${line(d.together,'전원 공통','',people.length)}
     <div class="sm-scale"><span>${clock(start)}</span><span>${clock((start+end)/2)}</span><span>${clock(end)}</span></div>
-    <p aria-live="polite">${d.minutes?'이날 '+duration(d.minutes)+' 함께 근무합니다.':'이날 겹치는 근무 시간이 없습니다.'}</p></div>`;
+    <p aria-live="polite">${d.minutes?'이날 '+people.length+'명이 '+duration(d.minutes)+' 함께 근무합니다.':'이날 전원이 함께 근무하는 시간은 없습니다.'}</p></div>`;
 }
+
 const metrics={minutes:'근무시간',days:'근무일 수',count:'근무 횟수'};
 function group(key,options,aria){
   return `<div class="sm-group" role="group" aria-label="${aria}">${options.map(([id,text])=>`<button type="button" data-sm="${key}" value="${id}" aria-pressed="${String(choice[key])===id}">${text}</button>`).join('')}</div>`;
