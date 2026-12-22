@@ -17716,6 +17716,7 @@
 <link rel="stylesheet" href="./supplies-workspace.css?v=20261220-blue">
 <link rel="stylesheet" href="./supply-cards.css?v=20261220-blue">
 <link rel="stylesheet" href="./desk-calendar.css?v=20261220-blue">
+<script src="./schedule-insights.js?v=20261222"></script>
 <link rel="preload" as="style" href="./desk-studio.css?v=20261220-blue">
 <script defer src="./desk-calendar.js?v=20261106"></script>
 </head>
@@ -18355,7 +18356,7 @@
             <header class="desk-panel-head">
               <div>
                 <h2 class="desk-panel-title">월별 근무표</h2>
-                <p class="desk-panel-sub">근무자와 시간대별로 일정을 확인하고 배치하세요.</p>
+                <p class="desk-panel-sub">카드를 선택해 월간 일정과 근무 패턴, 인원 배치를 확인하세요.</p>
               </div>
               <span class="desk-status-chip">Firebase 서버 저장</span>
             </header>
@@ -18367,12 +18368,7 @@
                     <button class="desk-nav-btn" id="deskPrevMonthBtn" type="button" aria-label="이전 월" title="이전 월"><i data-lucide="chevron-left"></i><span>이전 월</span></button>
                     <input id="deskMonthInput" class="desk-month-input" type="month" aria-label="근무표 조회 월">
                     <button class="desk-nav-btn" id="deskNextMonthBtn" type="button" aria-label="다음 월" title="다음 월"><span>다음 월</span><i data-lucide="chevron-right"></i></button>
-                    <button class="desk-nav-btn accent" id="deskFocusTodayBtn" type="button"><i data-lucide="refresh-cw"></i><span>오늘</span></button>
-                  </div>
-                  <div class="desk-quick-actions">
-                    <button class="desk-ghost-btn" id="deskCopyPrevDayBtn" type="button"><i data-lucide="copy"></i>전날 복사</button>
-                    <button class="desk-ghost-btn" id="deskCopyPrevWeekBtn" type="button"><i data-lucide="calendar-days"></i>지난주 같은 요일 복사</button>
-                    <button class="desk-ghost-btn" id="deskApplyFixedScheduleQuickBtn" type="button"><i data-lucide="calendar-plus"></i>고정 스케줄 불러오기</button>
+                    <button class="desk-nav-btn accent" id="deskFocusTodayBtn" type="button"><i data-lucide="calendar-check"></i><span>오늘</span></button>
                   </div>
                 </div>
                 <div class="desk-toolbar-right">
@@ -18396,7 +18392,8 @@
                         <option value="unavailable">근무 불가</option>
                       </select>
                     </div>
-                    <button type="button" class="studio-reset" id="deskResetSchedule" aria-label="근무표 필터 초기화" title="근무표 필터 초기화"><i data-lucide="rotate-ccw" aria-hidden="true"></i></button>
+                    <button type="button" class="studio-reset" id="deskRefreshSchedule" aria-label="근무표 새로고침" title="근무표 새로고침"><i data-lucide="refresh-cw" aria-hidden="true"></i></button>
+                    <button type="button" class="studio-reset" id="deskResetSchedule" aria-label="근무표 필터 초기화" title="근무표 필터 초기화"><i data-lucide="filter-x" aria-hidden="true"></i></button>
                   </div>
                   <div class="desk-action-row">
                     <button class="tuition-action-btn primary" id="deskNewShiftBtn" type="button"><i data-lucide="plus"></i>근무 일정 추가</button>
@@ -18404,46 +18401,49 @@
                 </div>
               </section>
 
-              <section class="desk-kpi-grid">
-                <article class="desk-kpi-card tone-blue">
-                  <svg class="studio-art" viewBox="0 0 96 88" aria-hidden="true"><use href="./assets/desk-metrics.svg#calendar"/></svg>
-                  <div class="desk-kpi-label">월간 일정 수</div>
-                  <div class="desk-kpi-value" id="deskKpiShiftCount">0건</div>
-                  <div class="desk-kpi-sub" id="deskKpiShiftCountSub">전체 일정 기준</div>
-                </article>
-                <article class="desk-kpi-card tone-green">
-                  <svg class="studio-art" viewBox="0 0 96 88" aria-hidden="true"><use href="./assets/desk-metrics.svg#clock"/></svg>
-                  <div class="desk-kpi-label">집계 대상 월 근무시간</div>
-                  <div class="desk-kpi-value" id="deskKpiMonthlyHours">0시간</div>
-                  <div class="desk-kpi-sub" id="deskKpiMonthlyHoursSub">상주 근무 제외</div>
-                </article>
-                <article class="desk-kpi-card tone-mint">
-                  <svg class="studio-art" viewBox="0 0 96 88" aria-hidden="true"><use href="./assets/desk-metrics.svg#chart"/></svg>
-                  <div class="desk-kpi-label">주간 최대 근무시간</div>
-                  <div class="desk-kpi-value" id="deskKpiWeeklyPeak">0시간</div>
-                  <div class="desk-kpi-sub" id="deskKpiWeeklyPeakSub">근무자 기준</div>
-                </article>
-                <article class="desk-kpi-card tone-teal">
-                  <svg class="studio-art" viewBox="0 0 96 88" aria-hidden="true"><use href="./assets/desk-metrics.svg#staff"/></svg>
-                  <div class="desk-kpi-label">상주 근무 배치일</div>
-                  <div class="desk-kpi-value" id="deskKpiResidentDays">0일</div>
-                  <div class="desk-kpi-sub" id="deskKpiResidentDaysSub">팀장급 상주 포함</div>
-                </article>
-                <article class="desk-kpi-card tone-indigo">
-                  <svg class="studio-art" viewBox="0 0 96 88" aria-hidden="true"><use href="./assets/desk-metrics.svg#night"/></svg>
-                  <div class="desk-kpi-label">야간/마감 커버</div>
-                  <div class="desk-kpi-value" id="deskKpiNightCount">0건</div>
-                  <div class="desk-kpi-sub" id="deskKpiNightCountSub">오후 7시 이후 기준</div>
-                </article>
+              <section class="sm-cards" aria-label="월별 근무표 보기">
+                <button type="button" class="sm-card" id="smHome" aria-pressed="true">
+                  <svg viewBox="0 0 96 88" aria-hidden="true"><use href="./assets/desk-metrics.svg#calendar"/></svg>
+                  <span>근무표 현황<i aria-hidden="true"></i></span>
+                  <strong id="deskKpiShiftCount">—</strong>
+                  <small id="deskKpiShiftCountSub">집계 중</small>
+                </button>
+                <button type="button" class="sm-card" data-desk-view="pattern" aria-pressed="false">
+                  <svg viewBox="0 0 96 88" aria-hidden="true"><use href="./assets/desk-metrics.svg#staff"/></svg>
+                  <span>근무 패턴 분석<i aria-hidden="true"></i></span>
+                  <strong id="deskKpiTogether">—</strong>
+                  <small id="deskKpiTogetherSub">집계 중</small>
+                </button>
+                <button type="button" class="sm-card" data-desk-view="ranking" aria-pressed="false">
+                  <svg viewBox="0 0 96 88" aria-hidden="true"><use href="./assets/desk-metrics.svg#chart"/></svg>
+                  <span>근무 시간 차트<i aria-hidden="true"></i></span>
+                  <strong id="deskKpiMonthlyHours">—</strong>
+                  <small id="deskKpiMonthlyHoursSub">집계 중</small>
+                </button>
+                <button type="button" class="sm-card" data-desk-view="staffing" aria-pressed="false">
+                  <svg viewBox="0 0 96 88" aria-hidden="true"><use href="./assets/desk-metrics.svg#clock"/></svg>
+                  <span>근무표 분석<i aria-hidden="true"></i></span>
+                  <strong id="deskKpiStaffing">—</strong>
+                  <small id="deskKpiStaffingSub">집계 중</small>
+                </button>
               </section>
-
-              <section class="desk-view-tabs">
-                <button class="desk-view-tab active" type="button" data-desk-view="calendar">월간 캘린더</button>
-                <button class="desk-view-tab" type="button" data-desk-view="analytics">근무자 집계</button>
-                <button class="desk-view-tab" type="button" data-desk-view="attendance" data-attendance-admin-only="true">출퇴근 근태</button>
-                <button class="desk-view-tab" type="button" data-desk-view="editor">일정 편집</button>
-                <button class="desk-view-tab" type="button" data-desk-view="fixedSchedule">고정 스케줄</button>
-              </section>
+              <section class="desk-view-panel sm-panel hidden" data-desk-view-panel="pattern" aria-label="근무 패턴 분석"></section>
+              <section class="desk-view-panel sm-panel hidden" data-desk-view-panel="ranking" aria-label="근무 시간 차트"></section>
+              <section class="desk-view-panel sm-panel hidden" data-desk-view-panel="staffing" aria-label="근무표 분석"></section>
+              <div class="sm-tools">
+                <section class="desk-view-tabs">
+                  <button class="desk-view-tab active" type="button" data-desk-view="calendar">월간 캘린더</button>
+                  <button class="desk-view-tab" type="button" data-desk-view="analytics">근무자 집계</button>
+                  <button class="desk-view-tab" type="button" data-desk-view="attendance" data-attendance-admin-only="true">출퇴근 근태</button>
+                  <button class="desk-view-tab" type="button" data-desk-view="editor">일정 편집</button>
+                  <button class="desk-view-tab" type="button" data-desk-view="fixedSchedule">고정 스케줄</button>
+                </section>
+                <div class="desk-quick-actions">
+                  <button class="desk-ghost-btn" id="deskCopyPrevDayBtn" type="button"><i data-lucide="copy"></i>전날 복사</button>
+                  <button class="desk-ghost-btn" id="deskCopyPrevWeekBtn" type="button"><i data-lucide="calendar-days"></i>지난주 같은 요일 복사</button>
+                  <button class="desk-ghost-btn" id="deskApplyFixedScheduleQuickBtn" type="button"><i data-lucide="calendar-plus"></i>고정 스케줄 불러오기</button>
+                </div>
+              </div>
 
               <section class="desk-view-panel" data-desk-view-panel="calendar">
                 <div class="desk-calendar-layout">
@@ -18677,7 +18677,6 @@
                 </div>
               </section>
 
-              <div class="desk-notice">월별 근무표는 서버에 저장되도록 설계했습니다. 같은 계정으로 접속한 다른 PC에서도 동일한 스케줄을 기준으로 관리할 수 있게 확장하는 기반입니다.</div>
             </div>
           </section>
 
@@ -21911,16 +21910,6 @@
     var deskWorkerFilterEl = document.getElementById("deskWorkerFilter");
     var deskWorkerSearchEl = document.getElementById("deskWorkerSearch");
     var deskToneFilterEl = document.getElementById("deskToneFilter");
-    var deskKpiShiftCountEl = document.getElementById("deskKpiShiftCount");
-    var deskKpiShiftCountSubEl = document.getElementById("deskKpiShiftCountSub");
-    var deskKpiMonthlyHoursEl = document.getElementById("deskKpiMonthlyHours");
-    var deskKpiMonthlyHoursSubEl = document.getElementById("deskKpiMonthlyHoursSub");
-    var deskKpiWeeklyPeakEl = document.getElementById("deskKpiWeeklyPeak");
-    var deskKpiWeeklyPeakSubEl = document.getElementById("deskKpiWeeklyPeakSub");
-    var deskKpiResidentDaysEl = document.getElementById("deskKpiResidentDays");
-    var deskKpiResidentDaysSubEl = document.getElementById("deskKpiResidentDaysSub");
-    var deskKpiNightCountEl = document.getElementById("deskKpiNightCount");
-    var deskKpiNightCountSubEl = document.getElementById("deskKpiNightCountSub");
     var deskCalendarWeekdaysEl = document.getElementById("deskCalendarWeekdays");
     var deskCalendarGridEl = document.getElementById("deskCalendarGrid");
     var deskSelectedDateTitleEl = document.getElementById("deskSelectedDateTitle");
@@ -28421,7 +28410,9 @@
       renderDeskWorkerFilterOptions_();
       var allMonthItems = getDeskMonthItems_(state.desk.currentMonth);
       var visibleMonthItems = getDeskVisibleDeskItems_(allMonthItems);
-      renderDeskKpis_(visibleMonthItems);
+      DeskScheduleInsights.render(state.desk, visibleMonthItems, allMonthItems.filter(function(item) {
+        return !state.desk.toneFilter || getDeskShiftTone_(item) === state.desk.toneFilter;
+      }), summarizeDeskMonth_(visibleMonthItems));
       renderDeskCalendar_(visibleMonthItems);
       renderDeskSelectedDatePanel_(visibleMonthItems);
       renderDeskInsights_(visibleMonthItems);
@@ -28437,6 +28428,8 @@
     }
 
     function renderDeskLoadingState_() {
+      renderDeskViewState_();
+      DeskScheduleInsights.loading(state.desk.view);
       if (deskCalendarGridEl) deskCalendarGridEl.innerHTML = '<div class="desk-empty" style="grid-column:1 / -1;">월별 근무표 데이터를 불러오는 중입니다...</div>';
       if (deskSelectedDateListEl) deskSelectedDateListEl.innerHTML = '<div class="desk-empty">선택 날짜 일정 정보를 준비하고 있습니다.</div>';
       if (deskInsightTabsEl) deskInsightTabsEl.innerHTML = "";
@@ -28801,6 +28794,7 @@
         if (workers.indexOf(item.worker) === -1) workers.push(item.worker);
       });
       workers.sort(function(a, b) { return String(a || "").localeCompare(String(b || ""), "ko"); });
+      if (state.desk.workerFilter && !workers.includes(state.desk.workerFilter)) state.desk.workerFilter = "";
       var current = state.desk.workerFilter || "";
       deskWorkerFilterEl.innerHTML = '<option value="">전체 근무자</option>' + workers.map(function(name) {
         return '<option value="' + escapeHtml(name) + '">' + escapeHtml(name) + '</option>';
@@ -28812,20 +28806,6 @@
           return '<option value="' + escapeHtml(name) + '"></option>';
         }).join("");
       }
-    }
-
-    function renderDeskKpis_(items) {
-      var summary = summarizeDeskMonth_(items);
-      if (deskKpiShiftCountEl) deskKpiShiftCountEl.textContent = summary.shiftCount + "건";
-      if (deskKpiShiftCountSubEl) deskKpiShiftCountSubEl.textContent = summary.workerCount + "명 배치 · 필터 반영";
-      if (deskKpiMonthlyHoursEl) deskKpiMonthlyHoursEl.textContent = formatDeskHours_(summary.countedHours);
-      if (deskKpiMonthlyHoursSubEl) deskKpiMonthlyHoursSubEl.textContent = "집계 제외 " + summary.residentShiftCount + "건";
-      if (deskKpiWeeklyPeakEl) deskKpiWeeklyPeakEl.textContent = formatDeskHours_(summary.weeklyPeak);
-      if (deskKpiWeeklyPeakSubEl) deskKpiWeeklyPeakSubEl.textContent = summary.weeklyPeakWorker || "집계 데이터 없음";
-      if (deskKpiResidentDaysEl) deskKpiResidentDaysEl.textContent = summary.residentDays + "일";
-      if (deskKpiResidentDaysSubEl) deskKpiResidentDaysSubEl.textContent = "팀장/상주 근무일";
-      if (deskKpiNightCountEl) deskKpiNightCountEl.textContent = summary.nightCount + "건";
-      if (deskKpiNightCountSubEl) deskKpiNightCountSubEl.textContent = summary.busiestDayText || "커버 일정 없음";
     }
 
     function renderDeskCalendar_(items) {
@@ -38195,7 +38175,18 @@
         });
       }
 
+      document.getElementById("smHome").addEventListener("click", function() {
+        state.desk.view = "calendar";
+        renderDeskMonthlySchedule_();
+      });
+      document.getElementById("deskRefreshSchedule").addEventListener("click", async function() {
+        this.disabled = true;
+        this.setAttribute("aria-busy", "true");
+        try { await ensureDeskMonthLoaded_(state.desk.currentMonth, true); }
+        finally { this.disabled = false; this.removeAttribute("aria-busy"); }
+      });
       document.getElementById("deskResetSchedule").addEventListener("click", function() {
+        DeskScheduleInsights.reset();
         Object.assign(state.desk, {workerFilter:"", workerSearch:"", toneFilter:""});
         deskToneFilterEl.value = deskWorkerFilterEl.value = deskWorkerSearchEl.value = "";
         renderDeskMonthlySchedule_();
@@ -47276,6 +47267,7 @@ DeskMiniOffice.init({
 <script src="./payroll-export.js?v=20261009"></script>
 <link rel="stylesheet" href="./routine-distribution.css?v=20261220-blue"><script src="./routine-distribution.js?v=20261202-menu-ux"></script>
 <link rel="stylesheet" href="./desk-studio.css?v=20261220-blue">
+<link rel="stylesheet" href="./schedule-insights.css?v=20261222">
 <script src="./desk-studio.js?v=20261220-1"></script>
 </body>
 </html>

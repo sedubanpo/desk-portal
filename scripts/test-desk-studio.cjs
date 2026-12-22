@@ -360,6 +360,89 @@ async function run(){
       await p.setViewportSize({width:1440,height:950});
       console.log('PASS sidebar, mobile menu, notices, account, PIN gates, live feed, journal dates');
     };
+    const scheduleInsights=async()=>{
+      await selectTab('monthlySchedule');
+      await p.setViewportSize({width:1440,height:950});
+      const controls=await p.evaluate(()=>{
+        const pos=id=>document.getElementById(id).getBoundingClientRect();
+        return ['deskWorkerFilter','deskWorkerSearch','deskToneFilter','deskRefreshSchedule','deskResetSchedule']
+          .every(id=>pos(id).left>pos('deskFocusTodayBtn').right&&pos(id).right<pos('deskNewShiftBtn').left&&Math.abs(pos(id).y-pos('deskMonthInput').y)<2);
+      });
+      assert(controls);
+      assert(await $('#deskMonthInput').evaluate(e=>parseInt(getComputedStyle(e).fontWeight)>=700));
+      const snapshot=await p.evaluate(()=>JSON.stringify(state.desk.scheduleItems));
+      await click('[data-desk-view="pattern"]');
+      await shown('.sm-ring');
+      assert.equal(await $('#deskKpiTogether').textContent(),'100%');
+      await $('[data-sm="right"]').selectOption('김하늘');
+      assert.equal(await $('#deskKpiTogether').textContent(),'19.2%');
+      assert.equal(await $('.sm-grid .shared').count(),14);
+      assert.equal(await $('.sm-track.both span').innerText(),'13:30–16:00');
+      assert.equal(await $('.sm-ratio strong').innerText(),'35시간');
+      assert(await $('.sm-ring').evaluate(e=>e.getAnimations({subtree:true}).some(a=>a.animationName==='sm-draw')));
+      await p.waitForFunction(()=>document.querySelector('.sm-ring b')?.textContent==='19.2%');
+      await click('[data-sm="day"][value="14"]');
+      assert.match(await $('.sm-time h4').innerText(),/14일/);
+      await click('.sm-time .sm-open');
+      await shown('[data-desk-day-select="2026-12-14"][aria-pressed=true]');
+      await click('[data-desk-view="pattern"]');
+      await $('#deskWorkerFilter').selectOption('김하늘');
+      assert.equal(await $('[data-sm="left"]').inputValue(),'김하늘');
+      assert.equal(await $('[data-sm="right"] option').count(),2);
+      await $('#deskToneFilter').selectOption('unavailable');
+      await shown('.sm-panel:visible .sm-empty');
+      assert.equal(await $('#deskKpiTogether').textContent(),'—');
+      await click('#deskResetSchedule');
+      await p.emulateMedia({reducedMotion:'reduce'});
+      await $('[data-sm="right"]').selectOption('김하늘');
+      assert.equal(await $('.sm-ring b').textContent(),'19.2%');
+      assert.equal(await $('.sm-ring').evaluate(e=>e.getAnimations({subtree:true}).length),0);
+      await p.emulateMedia({reducedMotion:'no-preference'});
+      await click('[data-desk-view="ranking"]');
+      await click('[data-sm=metric][value=count]');
+      await click('[data-sm=weekday][value="0"]');
+      assert.equal(await $('.sm-bar strong').first().innerText(),'2회');
+      await click('[data-sm=metric][value=days]');
+      assert.equal(await $('.sm-bar strong').first().innerText(),'2일');
+      await click('[data-desk-view="staffing"]');
+      assert.equal(await $('#deskKpiStaffing').textContent(),'0일');
+      await $('[data-sm=minimum]').selectOption('4');
+      assert.equal(await $('.sm-coverage li').count(),14);
+      for(const width of [320,390,768,970,1240,1680]){
+        await p.setViewportSize({width,height:920});
+        for(const view of ['pattern','ranking','staffing']){
+          await click('[data-desk-view="'+view+'"]');
+          await shown('[data-desk-view-panel="'+view+'"]');
+          const overflow=await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1 ||
+            [...document.querySelectorAll('.sm-panel,.sm-cards,.sm-day,.desk-toolbar')].some(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+2));
+          assert(!overflow,view+' overflow '+width);
+        }
+      }
+      await click('#smHome');
+      await click('#deskResetSchedule');
+      assert.equal(await p.evaluate(()=>JSON.stringify(state.desk.scheduleItems)),snapshot);
+      await p.evaluate(()=>{
+        const d=state.desk;
+        d.loadedMonths['2027-01']=true;
+        window.oldFetchMonth=fetchDeskScheduleMonthRealtime_;
+        fetchDeskScheduleMonthRealtime_=async key=>{
+          window.testRefresh=key;
+          return {success:true,entries:[{worker:'테스트',date:key+'-02',start:'10:15',end:'11:45'}]};
+        };
+      });
+      await click('[data-desk-view="ranking"]');
+      await click('#deskNextMonthBtn');
+      await shown('.sm-panel:visible .sm-empty');
+      await click('#deskRefreshSchedule');
+      await shown('.sm-ranking');
+      assert.equal(await p.evaluate(()=>window.testRefresh),'2027-01');
+      assert.equal(await $('#deskKpiMonthlyHours').textContent(),'1시간 30분');
+      await p.evaluate(()=>{fetchDeskScheduleMonthRealtime_=window.oldFetchMonth;});
+      await click('#deskPrevMonthBtn');
+      await click('#smHome');
+      await p.setViewportSize({width:1440,height:950});
+      console.log('PASS monthly toolbar, overlap and return to date, animation, rankings, staffing, mobile, empty month and refresh');
+    };
     const workflows=async()=>{
       await selectTab('sCalendar');
       for(const key of ['list','repeat','month']){
@@ -492,6 +575,7 @@ async function run(){
     if(!process.argv[3] || process.argv[3]==='smoke') {
       await office();
       await toolbar();
+      await scheduleInsights();
       await workflows();
     }
     assert.deepEqual(errors,[]);
