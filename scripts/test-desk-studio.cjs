@@ -445,6 +445,31 @@ async function run(){
       await click('[data-sm=pair][value="0-5"]');
       assert.equal(await $('.sm-track').count(),3);
       await p.setViewportSize({width:1440,height:950});
+      await click('[data-desk-view="staffing"]');
+      await p.evaluate(()=>{
+        const d=state.desk;
+        d.scheduleItems=d.scheduleItems.map(s=>{
+          const n=Number(s.date.slice(-2));
+          if(s.worker==='강수빈'&&n%3===0)return {...s,start:'09:00',end:'16:00'};
+          if(s.worker==='김하늘'&&n%4===0)return {...s,end:'11:45'};
+          if(s.worker==='이보라'&&n%4===0)return {...s,start:'15:00'};
+          if(s.worker==='차지호'&&n%3===1)return {...s,start:'09:30',end:'13:00'};
+          return s;
+        });
+        renderDeskMonthlySchedule_();
+      });
+      await click('[data-sm=slot][value="11-9"]');
+      for(const width of [1440,390,320]){
+        await p.setViewportSize({width,height:950});
+        const area=$('[data-desk-view-panel=staffing]');
+        assert(await area.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+        if(width===1440)assert(await $('.sm-hour-scroll').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+        if(process.env.PORTAL_QA_DIR)await area.screenshot({path:path.join(process.env.PORTAL_QA_DIR,'heat-'+width+'.png'),animations:'disabled'});
+      }
+      await click('[data-sm=slot][value="12-21"]');
+      await shown('.sm-hour-detail h4');
+      assert.match(await $('.sm-hour-detail h4').innerText(),/21:00/);
+      await p.setViewportSize({width:1440,height:950});
       await p.evaluate(()=>{state.desk.scheduleItems=window.beforeExtra;renderDeskMonthlySchedule_();});
       await click('[data-desk-view="ranking"]');
       await click('[data-sm=metric][value=count]');
@@ -453,7 +478,33 @@ async function run(){
       await click('[data-sm=metric][value=days]');
       assert.equal(await $('.sm-bar strong').first().innerText(),'2일');
       await click('[data-desk-view="staffing"]');
+      assert.equal(await $('#deskKpiStaffing').textContent(),'14일');
+      assert.equal(await $('.sm-hour-scroll tbody tr').count(),14);
+      assert.equal(await $('.sm-deficit>strong').innerText(),'총 56시간');
+      await click('[data-sm=slot][value="11-13"]');
+      assert.equal(await $('[data-sm=slot][value="11-13"]').innerText(),'1–3');
+      assert.deepEqual(await $('.sm-hour-detail li b').allInnerTexts(),['13:00–13:30','13:30–14:00']);
+      assert.match(await $('.sm-hour-detail li').first().innerText(),/1명 부족/);
+      assert.match(await $('.sm-coverage li>span').first().innerText(),/09:30–13:30/);
+      await click('.sm-hour-detail [data-sm=open]');
+      await shown('[data-desk-day-select="2026-12-11"][aria-pressed=true]');
+      await click('[data-desk-view="staffing"]');
+      await click('[data-sm=byWeekday][value="1"]');
+      assert.equal(await $('.sm-hour-scroll tbody tr').count(),7);
+      await click('[data-sm=slot][value="4-13"]');
+      assert.equal(await $('.sm-hour-detail li').count(),4);
+      await $('[data-sm=minimum]').selectOption('1');
       assert.equal(await $('#deskKpiStaffing').textContent(),'0일');
+      await click('[data-sm=lowOnly]');
+      await shown('.sm-staff-heat .sm-empty');
+      await $('[data-sm=fixed]').selectOption('1');
+      await $('[data-sm=from]').selectOption('480');
+      await $('[data-sm=to]').selectOption('1380');
+      assert.equal(await $('.sm-deficit>strong').innerText(),'총 28시간');
+      assert.equal(await $('.sm-hour-scroll .sm-h-zero').count(),21);
+      await click('[data-sm=lowOnly]');
+      await $('[data-sm=fixed]').selectOption('0');
+      await click('[data-sm=byWeekday][value="0"]');
       await $('[data-sm=minimum]').selectOption('4');
       assert.equal(await $('.sm-coverage li').count(),14);
       for(const width of [320,390,768,970,1240,1680]){
@@ -489,7 +540,7 @@ async function run(){
       await click('#deskPrevMonthBtn');
       await click('#smHome');
       await p.setViewportSize({width:1440,height:950});
-      console.log('PASS monthly toolbar, multi-worker selection, pair matrix, overlap and return to date, animation, rankings, staffing, mobile, empty month and refresh');
+      console.log('PASS monthly toolbar, multi-worker selection, pair matrix, overlap and return to date, animation, rankings, hourly heatmap, thresholds, mobile, empty month and refresh');
     };
     const workflows=async()=>{
       await selectTab('sCalendar');

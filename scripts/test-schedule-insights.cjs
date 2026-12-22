@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {monthData,compare,ranks,coverage,pairTable}=require('../docs/schedule-insights.js');
+const {monthData,compare,ranks,coverage,heatRows,pairTable}=require('../docs/schedule-insights.js');
 const shift=(worker,start,end,num=1,props={})=>({worker,start,end,date:'2026-12-'+String(num).padStart(2,'0'),...props});
 const days=monthData('2026-12',[
   shift('가','09:00','12:00'),shift('가','10:30','12:30'),shift('가','14:00','17:00'),
@@ -26,11 +26,14 @@ test('hours, unique days, shifts and weekdays ignore invalid and untimed entries
   assert.deepEqual(rows[0].week,[0,1,1,1,0,0,0]);
   assert.equal(ranks(days.filter(d=>d.weekday===2))[0].minutes,120);
 });
-test('staffing counts people once per day, excluding dates with no schedules',()=>{
+test('staffing retains unique daily totals while flagging partial understaffing',()=>{
   const report=coverage(days,2);
   assert.equal(report.active.length,3);
-  assert.deepEqual(report.low.map(d=>d.num),[3]);
+  assert.deepEqual(report.low.map(d=>d.num),[1,2,3]);
+  assert.equal(report.shortMinutes,690);
   assert.equal(report.week[1].average,2);
+  assert.deepEqual(report.active[1].shortages,[{a:540,b:780,count:1}]);
+  assert.equal(coverage(days,1).low.length,0);
   assert.equal(report.week[0].count,0);
   assert.equal(coverage(days,3).low.length,3);
 });
@@ -74,4 +77,34 @@ test('all pairs may overlap even when the whole group never does',()=>{
     }
   }
   assert.deepEqual(pairTable(team,[]),[]);
+});
+test('heatmap detects a one-minute shortage, exact handovers and an empty gap',()=>{
+  const data=monthData('2026-12',[
+    shift('A','09:40','10:16'),shift('A','09:45','10:20'),shift('A','10:21','10:40'),
+    shift('B','09:40','10:20'),shift('C','10:20','10:40'),shift('C','11:05','11:30'),
+    shift('B','11:05','11:30'),shift('A','09:00','10:00',8),shift('B','09:00','10:00',8)
+  ]);
+  const report=coverage(data,2);
+  assert.deepEqual(report.low.map(d=>d.num),[1]);
+  assert.deepEqual(report.low[0].shortages,[{a:620,b:621,count:1},{a:640,b:665,count:0}]);
+  assert.equal(report.shortMinutes,26);
+  const daily=heatRows(report,false,true);
+  assert.deepEqual(daily.hours,[9,10,11]);
+  assert.deepEqual(daily.rows[0].cells.map(c=>[c.min,c.max]),[[2,2],[0,2],[0,2]]);
+  assert.deepEqual(daily.rows[0].cells[1].parts[1].names,['C']);
+  const weekly=heatRows(report,true);
+  assert.equal(weekly.rows.length,7);
+  assert.equal(weekly.rows[0].cells[0],null);
+  assert.equal(weekly.rows[1].cells[0].parts.length,2);
+  assert.equal(coverage(data,1).shortMinutes,25);
+});
+test('fixed hours count missing edges, clip shifts and exclude unregistered days',()=>{
+  const data=monthData('2026-12',[shift('A','09:30','14:15'),shift('B','13:00','16:00'),shift('A','17:00','24:00',2)]);
+  const report=coverage(data,1,540,990);
+  assert.equal(report.active.length,2);
+  assert.equal(report.shortMinutes,510);
+  assert.deepEqual(report.active[1].shortages,[{a:540,b:990,count:0}]);
+  assert.equal(coverage(data,2,780,840).shortMinutes,60);
+  assert.equal(heatRows(coverage(data,1)).hours.at(-1),23);
+  assert.deepEqual(heatRows(coverage([],2)),{rows:[],hours:[]});
 });
