@@ -5,6 +5,7 @@ import { prepareResponseLog } from './response-log.js';
 import { buildHubNotifications } from './hub-notifications.js';
 import { createJournalTaskMethods } from './task-service.js';
 import {
+  canonicalWorker,
   compareApplicants,
   compareDailyMemos,
   compareDailyTasks,
@@ -265,6 +266,7 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       if (!rtdbKey(entry.id)) return failure('일정 ID가 올바르지 않습니다.');
       const invalid = validateSchedule(entry, key);
       if (invalid) return failure(invalid);
+      if (payload.recommendation) return assignRecommendation({store,loadStaffDirectory,now,identity,key,entry,guard:payload.recommendation});
       const current = await scheduleEntriesMap(store, key);
       const before = scheduleEntriesForDate(current, entry.date);
       current[entry.id] = entry;
@@ -668,6 +670,12 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       if (!path) return failure('허용되지 않은 포털 설정 경로입니다.');
       if (path === `${PATHS.dailyConfig}/subscriptions`) return failure('구독은 항목별로 저장해 주세요.');
       if (path === `${PATHS.dailyConfig}/responseLogs`) return failure('질문은 항목별로 저장해 주세요.');
+      if (path === PATHS.dailyConfig + '/staffingRules') {
+        if (identity.role !== 'ADMIN' && identity.permissions?.canManageSchedules !== true)
+          throw new ApiError(403, 'schedule_access_required', '근무표 수정 권한이 필요합니다.');
+        const invalid = validateStaffingRules(payload.value);
+        if (invalid) return failure(invalid);
+      }
       if (typeof payload.value === 'undefined') return failure('저장할 포털 설정 값이 없습니다.');
       if (!Object.hasOwn(payload, 'expectedValue') || typeof payload.expectedValue === 'undefined') {
         throw portalConfigConflict('포털 설정의 최신 상태를 확인할 수 없습니다. 새로고침 후 다시 시도해 주세요.');
@@ -757,6 +765,65 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
   }]));
 }
 
+function validateStaffingRules(value) {
+  const integer=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+  const rules=value?.rules??[];
+  if(!integer(value?.minimum,1,50)||!Array.isArray(rules)||rules.length>336||
+     Object.keys(value).some(k=>!['minimum','rules'].includes(k)))return '최소 인원 기준이 올바르지 않습니다.';
+  const end=Array(7).fill(0);
+  for(const r of rules){
+    if(!integer(r?.weekday,0,6)||!integer(r.from,0,1439)||!integer(r.to,r.from+1,1440)||
+       !integer(r.minimum,0,50)||Object.keys(r).length!==4)return '요일, 시간, 인원을 확인해 주세요.';
+    if(r.from<end[r.weekday])return '같은 요일에 겹치는 시간 기준이 있습니다.';
+    end[r.weekday]=r.to;
+  }
+  return '';
+}
+
+// Recommended placements must still match the full, unfiltered day at commit.
+// A transaction may run more than once before the Realtime Database write wins.
+async function assignRecommendation({store,loadStaffDirectory,now,identity,key,entry,guard}) {
+  if(!normalizeTime(entry.start)||!normalizeTime(entry.end)||entry.start>=entry.end||
+     !Array.isArray(guard.day)||!Object.hasOwn(guard,'rules')||
+     Date.parse(seoulLocalTimeIso(entry.date,entry.start))<Date.parse(now()))
+    return failure('배치할 날짜와 시간을 다시 확인해 주세요.');
+  const [staff,config]=await Promise.all([loadStaffDirectory(),store.get(PATHS.dailyConfig+'/staffingRules')]);
+  const matches=staff.filter(s=>canonicalWorker(s.name)===entry.worker);
+  if(matches.length!==1||String(matches[0].status||'ACTIVE').toUpperCase()!=='ACTIVE')
+    return failure('재직 중인 근무자를 확인할 수 없습니다.');
+  if(canonicalJson(config??null)!==canonicalJson(guard.rules))
+    return failure('최소 인원 기준이 변경되었습니다. 기준을 다시 불러와 주세요.');
+  const expected=guard.day.map(row=>scheduleEntry(row,row.id)).sort(compareScheduleEntries);
+  let conflict='',version;
+  await store.transaction(PATHS.schedule+'/'+key,month=>{
+    conflict='';
+    const source=month?.entries??month??{};
+    const rows=Object.fromEntries(Object.entries(source).map(([id,r])=>[id,scheduleEntry(r,id)]));
+    const before=scheduleEntriesForDate(rows,entry.date);
+    if(Object.hasOwn(source,entry.id)||canonicalJson(before)!==canonicalJson(expected)){
+      conflict='근무표가 변경되었습니다. 새로고침 후 다시 확인해 주세요.';
+      return month??null;
+    }
+    if(before.some(s=>s.worker===entry.worker&&(s.unavailable||s.resident||!normalizeTime(s.start)||
+       !normalizeTime(s.end)||s.end<=s.start||(s.start<entry.end&&entry.start<s.end)))){
+      conflict='이미 배치되었거나 근무할 수 없는 시간입니다.';
+      return month;
+    }
+    const after=[...before,entry].sort(compareScheduleEntries);
+    version=buildScheduleVersion({date:entry.date,before,after,identity,now:now()});
+    return {...(month?.entries?month:{}),entries:{...source,[entry.id]:entry}};
+  });
+  if(conflict)return failure(conflict);
+  const result={success:true,monthKey:key,entry};
+  try {
+    await store.set(PATHS.scheduleHistory+'/'+key+'/'+entry.date+'/'+version.id,version);
+    result.latestVersion=compactScheduleVersion(version);
+  } catch {
+    result.warning='근무 배치는 저장됐지만 변경 이력을 남기지 못했습니다.';
+  }
+  return result;
+}
+
 function validateSchedule(entry, key) {
   if (!key) return 'monthKey가 올바르지 않습니다.';
   if (!entry.date || entry.date.slice(0, 7) !== key) return '근무일과 monthKey가 일치하지 않습니다.';
@@ -769,7 +836,7 @@ function validateSchedule(entry, key) {
 function portalConfigPath(scopeValue, keyValue) {
   const scope = String(scopeValue || '').trim();
   const key = String(keyValue || '').trim().replace(/^\/+|\/+$/g, '');
-  const dailyAllowed = /^(subscriptions(?:\/[A-Za-z0-9_-]{1,100})?|memoTemplates|memoTypes|responseGuides|messageTemplates|responseLogs(?:\/[A-Za-z0-9_.:-]{1,160})?)$/;
+  const dailyAllowed = /^(staffingRules|subscriptions(?:\/[A-Za-z0-9_-]{1,100})?|memoTemplates|memoTypes|responseGuides|messageTemplates|responseLogs(?:\/[A-Za-z0-9_.:-]{1,160})?)$/;
   const tuitionAllowed = /^(parentReplyTemplates|carryoverSuppressions\/\d{2}-\d{2}s?)$/;
   if (scope === 'daily' && dailyAllowed.test(key)) return `${PATHS.dailyConfig}/${key}`;
   if (scope === 'tuition' && tuitionAllowed.test(key)) return `${PATHS.tuitionConfig}/${key}`;

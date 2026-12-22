@@ -16,8 +16,19 @@ function fixtures() {
     status:['done','doing','waiting','waiting'][i], active:true, grade:'SABC'[i], weekdays:[0,3,4]
   }));
   const routine = {success:true,canManage:true,templates,staff,schedule:shifts,day:{items:Object.fromEntries(templates.map(t=>[t.id,t]))}};
+  window.sharedRules=null;
+  window.placements=[];
   window.officeSaves=[];
   window.runServer = window.runDeskCloudApi_ = async (method,payload)=>{
+    if(payload?.key==='staffingRules'){
+      if(method==='saveDeskPortalConfig')window.sharedRules=structuredClone(payload.value);
+      return {success:true,value:window.sharedRules};
+    }
+    if(method==='getDeskStaffDirectory')return {success:true,staff:[...staff,...['지원가','지원나','지원다'].map(name=>({name,status:'ACTIVE'}))]};
+    if(method==='saveDeskScheduleEntry'&&payload.recommendation){
+      window.placements.push(structuredClone(payload));
+      return {success:true,entry:payload.entry};
+    }
     if (method==='saveDeskOffice') window.officeSaves.push(payload);
     return /Routine/.test(method) ? routine : {success:true,items:[],rows:[],data:{},workers:staff};
   };
@@ -481,6 +492,77 @@ async function run(){
       assert.equal(await $('#deskKpiStaffing').textContent(),'14일');
       assert.equal(await $('.sm-hour-scroll tbody tr').count(),14);
       assert.equal(await $('.sm-deficit>strong').innerText(),'총 56시간');
+      assert(await p.evaluate(()=>{
+        const shared={scope:'daily',key:'staffingRules'};
+        const api=deskMethodBase_('saveDeskPortalConfig',shared);
+        return api.includes('staffing-1222---') && deskMethodBase_('getDeskPortalConfig',shared)===api &&
+          deskMethodBase_('saveDeskScheduleEntry',{recommendation:{}})===api &&
+          deskMethodBase_('saveDeskScheduleEntry',{})===DESK_CLOUD_API_BASE &&
+          deskMethodBase_('saveDeskPortalConfig',{scope:'daily',key:'memoTypes'})===DESK_CLOUD_API_BASE;
+      }));
+      await click('[data-sm=rules]');
+      await click('.sm-dialog [data-add]');
+      await $('.sm-rule-row [aria-label="시작"]').selectOption('600');
+      await $('.sm-rule-row [aria-label="종료"]').selectOption('660');
+      await $('.sm-rule-row input').fill('3');
+      await click('.sm-dialog [data-add]');
+      await $('.sm-rule-row').last().locator('select').first().selectOption('0');
+      await click('.sm-dialog [data-save]');
+      assert.match(await $('.sm-dialog [role=alert]').innerText(),/겹치는/);
+      await $('.sm-rule-row').last().locator('select').first().selectOption('1');
+      await $('.sm-rule-row').last().locator('input').fill('1');
+      for(const width of [1440,390,320]){
+        await p.setViewportSize({width,height:950});
+        assert(await $('.sm-dialog').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+        if(process.env.PORTAL_QA_DIR)await $('.sm-dialog').screenshot({path:path.join(process.env.PORTAL_QA_DIR,'rules-'+width+'.png')});
+      }
+      await p.setViewportSize({width:1440,height:950});
+      await click('.sm-dialog [data-save]');
+      await shown('.sm-dialog',false);
+      assert.equal(await p.evaluate(()=>window.sharedRules.rules.length),2);
+      await p.evaluate(()=>DeskScheduleInsights.reloadRules());
+      await click('[data-sm=slot][value="21-10"]');
+      assert.match(await $('.sm-hour-detail li strong').first().innerText(),/1 \/ 3명/);
+      await click('[data-sm=slot][value="22-10"]');
+      assert.equal(await $('.sm-hour-detail [data-sm=recommend]').count(),0);
+      await p.evaluate(()=>{
+        window.savedFixed=state.desk.fixedScheduleEntries;
+        state.desk.fixedScheduleEntries=['지원가','지원나','지원다'].map((worker,i)=>({worker,weekday:1,status:i===2?'consult':'available',slotKey:'slot_1000'}));
+      });
+      await click('[data-sm=slot][value="21-10"]');
+      if(process.env.PORTAL_QA_DIR){
+        await $('.sm-rules-note summary').click();
+        await $('[data-desk-view-panel=staffing]').screenshot({path:path.join(process.env.PORTAL_QA_DIR,'configured.png'),animations:'disabled'});
+      }
+      await click('.sm-hour-detail [data-sm=recommend]');
+      await shown('.sm-options button');
+      assert.equal(await $('.sm-options button').count(),2);
+      if(process.env.PORTAL_QA_DIR)await $('.sm-dialog').screenshot({path:path.join(process.env.PORTAL_QA_DIR,'recommend.png')});
+      p.once('dialog',d=>d.dismiss());
+      await click('.sm-options button');
+      assert.equal(await p.evaluate(()=>window.placements.length),0);
+      p.once('dialog',d=>d.accept());
+      await click('.sm-options button');
+      await shown('.sm-dialog',false);
+      assert.equal(await p.evaluate(()=>window.placements.length),1);
+      assert.deepEqual(await p.evaluate(()=>{
+        const {entry,recommendation}=window.placements[0];
+        return [entry.date,entry.start,entry.end,entry.worker,recommendation.day.length,recommendation.rules.rules.length];
+      }),['2026-12-21','10:00','11:00','지원가',3,2]);
+      assert.equal(await $('[data-sm=slot][value="21-10"]').innerText(),'2');
+      await click('.sm-hour-detail [data-sm=recommend]');
+      await shown('.sm-options button');
+      assert.equal(await $('.sm-options button').count(),1);
+      await click('.sm-dialog [data-close]');
+      await p.evaluate(async original=>{
+        state.desk.scheduleItems=JSON.parse(original);
+        state.desk.fixedScheduleEntries=window.savedFixed;
+        window.sharedRules=null;
+        await DeskScheduleInsights.reloadRules();
+        renderDeskMonthlySchedule_();
+      },snapshot);
+      console.log('PASS shared weekday rules, overlap warning, refresh, recommendation, cancellation, placement and conflict exclusion');
+
       await click('[data-sm=slot][value="11-13"]');
       assert.equal(await $('[data-sm=slot][value="11-13"]').innerText(),'1–3');
       assert.deepEqual(await $('.sm-hour-detail li b').allInnerTexts(),['13:00–13:30','13:30–14:00']);
@@ -669,6 +751,8 @@ async function run(){
       for (const s of ['#teacherModuleTab','#openSettingsBtn','#deskNewShiftBtn','#deskCopyPrevDayBtn','[data-desk-view=editor]','[data-desk-view=attendance]'])await shown(s,false);
       await shown('#deskWorkerSearch');
       await shown('#deskResetSchedule');
+      await click('[data-desk-view="staffing"]');
+      assert.equal(await $('[data-sm=rules],[data-sm=recommend]').count(),0);
       console.log('PASS receipts, payment dialog, teacher picker and restricted staff access');
     };
     if(!process.argv[3] || process.argv[3]==='smoke') {

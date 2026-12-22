@@ -17716,7 +17716,7 @@
 <link rel="stylesheet" href="./supplies-workspace.css?v=20261220-blue">
 <link rel="stylesheet" href="./supply-cards.css?v=20261220-blue">
 <link rel="stylesheet" href="./desk-calendar.css?v=20261220-blue">
-<script src="./schedule-insights.js?v=20261222-heat1"></script>
+<script src="./schedule-insights.js?v=20261222-rules1"></script>
 <link rel="preload" as="style" href="./desk-studio.css?v=20261220-blue">
 <script defer src="./desk-calendar.js?v=20261106"></script>
 </head>
@@ -28658,6 +28658,8 @@
           if (!res || !res.success) {
             throw new Error(res && res.message ? res.message : "근무표 데이터를 불러오지 못했습니다.");
           }
+          state.desk.seededMonths = state.desk.seededMonths || {};
+          state.desk.seededMonths[key] = !!res.seeded;
           mergeDeskMonthItems_(key, res.entries || []);
           Object.keys(state.desk.scheduleLatestVersions).forEach(function(dateKey) {
             if (dateKey.slice(0, 7) === key) delete state.desk.scheduleLatestVersions[dateKey];
@@ -38182,7 +38184,7 @@
       document.getElementById("deskRefreshSchedule").addEventListener("click", async function() {
         this.disabled = true;
         this.setAttribute("aria-busy", "true");
-        try { await ensureDeskMonthLoaded_(state.desk.currentMonth, true); }
+        try { await Promise.all([ensureDeskMonthLoaded_(state.desk.currentMonth, true), DeskScheduleInsights.reloadRules()]); }
         finally { this.disabled = false; this.removeAttribute("aria-busy"); }
       });
       document.getElementById("deskResetSchedule").addEventListener("click", function() {
@@ -46965,7 +46967,11 @@ window.SeduHubAdapter={
     }
 
     // Scope feature revisions to the methods they provide.
-    function deskMethodBase_(fnName) {
+    function deskMethodBase_(fnName, payload) {
+      if ((["getDeskPortalConfig", "saveDeskPortalConfig"].includes(fnName) && payload?.scope === "daily" && payload.key === "staffingRules") ||
+          (fnName === "saveDeskScheduleEntry" && payload?.recommendation)) {
+        return "https://staffing-1222---desk-portal-api-furtzykzmq-du.a.run.app";
+      }
       if (fnName === "saveDeskDailyJournalMemo") return "https://memo-guard-1208---desk-portal-api-furtzykzmq-du.a.run.app";
       if (fnName === "saveDeskBreak") return "https://break-edit-1208---desk-portal-api-furtzykzmq-du.a.run.app";
       if (["getPayrollMonthSummary", "getPayrollMonthlyAnalysis", "getPayrollWorkbookExport", "savePayrollFinalization"].includes(fnName)) {
@@ -46984,7 +46990,7 @@ window.SeduHubAdapter={
         var headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
         if (isPayrollCloudMethod_(fnName)) headers["x-payroll-unlock-token"] = state.payroll.unlockToken || "";
         if (isRunServerWriteApi_(fnName)) headers["x-idempotency-key"] = createDeskIdempotencyKey_(fnName, payload);
-        return fetch(deskMethodBase_(fnName) + "/v1/desk/" + encodeURIComponent(fnName), {
+        return fetch(deskMethodBase_(fnName, payload) + "/v1/desk/" + encodeURIComponent(fnName), {
           method: "POST",
           headers: headers,
           signal: signal,
@@ -47267,7 +47273,7 @@ DeskMiniOffice.init({
 <script src="./payroll-export.js?v=20261009"></script>
 <link rel="stylesheet" href="./routine-distribution.css?v=20261220-blue"><script src="./routine-distribution.js?v=20261202-menu-ux"></script>
 <link rel="stylesheet" href="./desk-studio.css?v=20261220-blue">
-<link rel="stylesheet" href="./schedule-insights.css?v=20261222-heat1">
+<link rel="stylesheet" href="./schedule-insights.css?v=20261222-rules1">
 <script src="./desk-studio.js?v=20261220-1"></script>
 </body>
 </html>

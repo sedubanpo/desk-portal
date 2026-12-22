@@ -862,3 +862,40 @@ test('new fourth floor starts empty, survives legacy writes and never reuses the
     '본관':stock(44),'2관':stock(3),'3관':stock(21),'2관(4층)':stock(8)
   });
 });
+
+test('shared staffing requirements require schedule rights, ordered ranges and latest version', async()=>{
+  const h=createDeskHandlers({store:memoryStore()});
+  const manager={role:'STAFF',permissions:{canManageSchedules:true}};
+  const target={scope:'daily',key:'staffingRules'};
+  const rule={weekday:0,from:570,to:780,minimum:3};
+  const req={...target,expectedValue:null,value:{minimum:2,rules:[rule]}};
+  await assert.rejects(h.saveDeskPortalConfig(req,{role:'STAFF'}),e=>e.status===403);
+  for(const bad of [{weekday:7},{from:800},{minimum:-1},{to:1450}]){
+    assert.equal((await h.saveDeskPortalConfig({...req,value:{minimum:2,rules:[{...rule,...bad}]}},manager)).success,false);
+  }
+  assert.equal((await h.saveDeskPortalConfig({...req,value:{minimum:2,rules:[rule,rule]}},manager)).success,false);
+  assert.equal((await h.saveDeskPortalConfig(req,manager)).success,true);
+  assert.deepEqual((await h.getDeskPortalConfig(target)).value,req.value);
+  await assert.rejects(h.saveDeskPortalConfig(req,manager),e=>e.status===409);
+  assert.equal((await h.saveDeskPortalConfig({...req,expectedValue:req.value,value:{minimum:3}},{role:'ADMIN'})).success,true);
+});
+test('recommendation rechecks the employee, time, unfiltered day, and conflicts inside the month transaction',async()=>{
+  const entry={id:'placement',date:'2026-12-24',worker:'예시',start:'13:00',end:'15:00',role:'운영 지원'};
+  const existing={...entry,id:'first',start:'10:00',end:'13:00'};
+  const store=memoryStore({desk_portal:{monthly_schedule:{'2026-12':{entries:{first:existing}}}}});
+  const h=createDeskHandlers({store,now:()=> '2026-12-22T05:00:00.000Z',loadStaffDirectory:async()=>[{name:'예시',status:'ACTIVE'},{name:'퇴사',status:'INACTIVE'}]});
+  const recommendation={day:[existing],rules:null};
+  const save=(changes={},guard=recommendation)=>h.saveDeskScheduleEntry({entry:{...entry,...changes},recommendation:guard},{role:'ADMIN'});
+  for(const changes of [{worker:'퇴사'},{start:'12:59'},{date:'2026-12-21'},{id:'first'},{start:'16:00'}])
+    assert.equal((await save(changes)).success,false);
+  assert.equal((await save({},{day:[],rules:null})).success,false);
+  assert.equal((await save({},{...recommendation,rules:{minimum:2}})).success,false);
+  const result=await save();
+  assert.equal(result.success,true);
+  assert.ok(result.latestVersion);
+  assert.equal((await save({id:'second'})).success,false);
+  assert.equal((await h.getDeskScheduleMonthData({monthKey:'2026-12'})).entries.length,2);
+  const blocked={...existing,unavailable:true};
+  await store.set('desk_portal/monthly_schedule/2026-12/entries',{first:blocked});
+  assert.equal((await save({},{day:[blocked],rules:null})).success,false);
+});

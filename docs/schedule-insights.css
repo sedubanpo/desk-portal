@@ -314,3 +314,61 @@
   .sm-hour-detail li { grid-template-columns:auto 1fr; gap:0 8px; padding:4px 0 8px; }
   .sm-hour-detail li span,.sm-hour-detail li b { text-align:right; }
 }
+
+/* Shared staffing policy and recommended placements */
+.sm-rules-note { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:12px 14px; margin:0 0 12px; background:#f4f7fd; border-radius:12px; font-size:12px; color:#50617e; }
+.sm-rules-note b { color:#233d67; }
+.sm-rules-note span,.sm-rules-note em { display:inline-block; margin:4px 10px 4px 0; }
+.sm-rules-note b+span,.sm-rules-note em { margin-left:10px; }
+.sm-rules-note em { color:#9e4117; font-style:normal; }
+.sm-rules-note details { margin-top:5px; }
+.sm-rules-note summary { color:#205bc1; cursor:pointer; }
+.sm-rules-note button,.sm-panel .sm-recommend { font-size:12px; font-weight:700; background:#245dd7; color:#fff; padding:8px 12px; min-height:40px; border-radius:9px; }
+.sm-panel .sm-recommend { margin-left:8px; padding:6px 9px; background:#e5efff; color:#154dae; white-space:nowrap; }
+.sm-panel .sm-recommend:hover { background:#cfe1ff; }
+.sm-hour-detail li { grid-template-columns:85px 108px 136px 1fr auto; }
+.sm-hour-detail .sm-recommend { text-align:center; margin-block:3px; }
+.sm-coverage li>span span { white-space:normal; }
+.sm-dialog { width:min(650px,calc(100vw - 24px)); max-width:100%; max-height:88dvh; margin:auto; padding:22px; box-sizing:border-box; border:none; border-radius:20px; color:#192943; font:inherit; font-size:14px; box-shadow:0 24px 80px #13274738; }
+.sm-dialog::backdrop { background:#16233e66; }
+.sm-dialog :is(h3,h4,p) { margin:0; }
+.sm-dialog h3 { font-size:19px; letter-spacing:-.03em; }
+.sm-dialog h4 { margin-top:12px; font-size:16px; }
+.sm-dialog p,.sm-dialog footer span,.sm-options small { color:#52637e; font-size:13px; line-height:1.6; word-break:keep-all; }
+.sm-dialog p { margin:8px 0; }
+.sm-dialog [role=alert] { color:#af3323; }
+.sm-dialog [role=alert]:empty { display:none; }
+.sm-dialog :is(header,footer,.sm-rule-base) { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+.sm-dialog :is(button,select,input) { font:inherit; border-radius:9px; padding:6px 10px; min-height:40px; box-sizing:border-box; min-width:0; color:#223352; background:white; border:1px solid #d5dfed; }
+.sm-dialog button { cursor:pointer; color:#2153af; font-weight:650; font-size:13px; }
+.sm-dialog [data-close] { width:40px; background:#f4f6fb; color:#52637e; border:0; font-size:20px; }
+.sm-dialog button:hover { background:#e7f1ff; }
+.sm-dialog .sm-primary { border:none; background:#225bd9; color:white; padding-inline:16px; }
+.sm-dialog .sm-primary:hover,.sm-rules-note button:hover { background:#1747b1; }
+.sm-dialog button:disabled { opacity:.6; cursor:wait; }
+.sm-rule-base,.sm-options { margin-top:16px; background:#f4f7fd; padding:12px; border-radius:12px; }
+.sm-rule-base input { width:64px; margin-right:4px; }
+.sm-rule-row,.sm-options>div { display:grid; align-items:end; grid-template-columns:1fr 1fr 1fr 1fr auto; gap:10px; padding:12px 0; border-bottom:1px solid #e6edf7; }
+.sm-rule-row label { display:grid; gap:5px; min-width:0; font-size:12px; color:#455772; }
+.sm-rule-row :is(input,select) { width:100%; font-size:14px; }
+.sm-rule-row button { color:#aa3723; }
+.sm-dialog footer { margin-top:16px; }
+.sm-options>div { grid-template-columns:1fr 1fr auto; align-items:center; }
+.sm-options>div:last-child { border:none; }
+.sm-options small { display:block; margin-top:3px; font-size:12px; }
+@container planning (max-width:665px) {
+  .sm-hour-detail li { grid-template-columns:auto 1fr; }
+  .sm-hour-detail .sm-recommend { grid-column:1/-1; margin-left:0; }
+  .sm-rules-note b { display:block; }
+  .sm-rules-note b+span,.sm-rules-note em { margin-left:0; }
+}
+@media (max-width:550px) {
+  .sm-dialog { padding:14px; }
+  .sm-dialog h3 { font-size:17px; }
+  .sm-rule-row { grid-template-columns:1fr 1fr; }
+  .sm-rule-row label:nth-child(4) { grid-area:1/2; }
+  .sm-rule-row button,.sm-options button { grid-column:1/-1; }
+  .sm-options>div { grid-template-columns:1fr 1fr; }
+  .sm-dialog footer button { width:100%; }
+}
+.sm-saved { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); z-index:100000; max-width:90vw; width:max-content; box-sizing:border-box; background:#193454; color:white; box-shadow:0 6px 20px #12244129; padding:13px 18px; border-radius:12px; font-size:14px; pointer-events:none; }

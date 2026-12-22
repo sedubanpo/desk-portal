@@ -83,8 +83,9 @@ function pairTable(days,names){
 }
 // Split only at shift boundaries. Count each person once in each half-open
 // interval, including zero-person gaps between the first and last shifts.
-function coverage(days,minimum,windowStart=null,windowEnd=null){
-  const active=days.filter(d=>d.staff.size).map(d=>{
+function coverage(days,minimum,windowStart=null,windowEnd=null,rules=[]){
+  const active=days.map(d=>{
+    const overrides=rules.filter(r=>r.weekday===d.weekday);
     const events=new Map();
     function event(t){
       if(!events.has(t))events.set(t,{enter:[],leave:[]});
@@ -94,8 +95,11 @@ function coverage(days,minimum,windowStart=null,windowEnd=null){
       event(a).enter.push(name);
       event(b).leave.push(name);
     }
+    const first=Math.min(...events.keys()),last=Math.max(...events.keys());
+    for(const rule of overrides){event(rule.from);event(rule.to);}
     const start=windowStart??Math.min(...events.keys());
     const end=windowEnd??Math.max(...events.keys());
+    if(!(start<end))return null;
     event(start);
     event(end);
     const times=[...events.keys()].sort((a,b)=>a-b);
@@ -106,17 +110,22 @@ function coverage(days,minimum,windowStart=null,windowEnd=null){
       for(const name of leave)present.delete(name);
       for(const name of enter)present.add(name);
       if(a<start||a>=end)continue;
+      const rule=overrides.find(r=>r.from<=a&&a<r.to);
+      const baseline=d.staff.size&&(windowStart!==null||(a>=first&&a<last));
+      if(!baseline&&!rule)continue;
+      const required=rule?.minimum??minimum;
+      if(!required)continue;
       const count=present.size;
-      spans.push({a,b,count,names:[...present]});
-      if(count<minimum){
+      spans.push({a,b,count,required,names:[...present]});
+      if(count<required){
         shortMinutes+=b-a;
         const last=shortages.at(-1);
-        if(last&&last.b===a&&last.count===count)last.b=b;
-        else shortages.push({a,b,count});
+        if(last&&last.b===a&&last.count===count&&last.required===required)last.b=b;
+        else shortages.push({a,b,count,required});
       }
     }
-    return {...d,start,end,spans,shortages,shortMinutes};
-  });
+    return spans.length?{...d,start:spans[0].a,end:spans.at(-1).b,spans,shortages,shortMinutes}:null;
+  }).filter(Boolean);
   const low=active.filter(d=>d.shortMinutes);
   const week=weekdays.map((label,i)=>{
     const list=active.filter(d=>d.weekday===i);
@@ -145,14 +154,40 @@ function heatRows(report,byWeekday=false,lowOnly=false){
       }
       if(!parts.length)return null;
       const counts=parts.map(s=>s.count);
-      return {hour,parts,min:Math.min(...counts),max:Math.max(...counts)};
+      return {hour,parts,margin:Math.min(...parts.map(s=>s.count-s.required)),min:Math.min(...counts),max:Math.max(...counts)};
     });
     return {title:g.title,key:g.key,cells};
   });
   return {hours,rows};
 }
+// A recommendation can use only confirmed availability, never inferred gaps.
+// Split availability around existing assignments before ranking the options.
+function availableWorkers(day,a,b,entries,catalog,items,eligible){
+  const slots=new Map(catalog.map(s=>[s.key,[minute(s.start),minute(s.end)]]));
+  const options=[];
+  for(const name of new Set(eligible)){
+    const busy=[],free=[];
+    for(const e of entries){
+      if(e.worker!==name||e.weekday!==(day.weekday+1)%7||!slots.has(e.slotKey))continue;
+      const valid=['regular','available'].includes(e.status)&&!String(e.reason||'').includes('상주');
+      (valid?free:busy).push(slots.get(e.slotKey));
+    }
+    let workload=0;
+    for(const item of items){
+      if(item.worker!==name)continue;
+      const start=minute(item.start),end=minute(item.end);
+      const timed=start<end&&!item.unavailable&&!item.resident;
+      if(timed)workload+=end-start;
+      if(item.date===day.date)busy.push(timed?[start,end]:[0,1440]);
+    }
+    let windows=intersect(merge(free),[[a,b]]);
+    for(const [start,end] of merge(busy))windows=intersect(windows,[[0,start],[end,1440]]);
+    for(const [start,end] of windows)options.push({name,a:start,b:end,workload});
+  }
+  return options.sort((x,y)=>(y.b-y.a)-(x.b-x.a)||x.workload-y.workload||x.name.localeCompare(y.name,'ko'));
+}
 if(typeof document==='undefined' && typeof module==='object' && module.exports){
-  module.exports={monthData,compare,pairTable,coverage,heatRows,ranks,merge,intersect};
+  module.exports={monthData,compare,pairTable,coverage,heatRows,availableWorkers,ranks,merge,intersect};
   return;
 }
 
@@ -163,8 +198,26 @@ const empty=text=>`<p class="sm-empty">${text}</p>`;
 const viewNames=['pattern','ranking','staffing'];
 const defaults=()=>({people:[],selection:'auto',day:0,weekday:-1,metric:'minutes',minimum:2,byWeekday:0,lowOnly:0,fixed:0,from:540,to:1350,slot:null});
 let choice=defaults(), model, previous='', initialized=false;
-let heatResize;
-function reset(){choice=defaults();previous='';}
+let heatResize, config=null, configState='idle', configRequest=0;
+const savedMinimum=()=>config?.minimum??2;
+const overrides=()=>config?.rules||[];
+async function reloadRules(){
+  const id=++configRequest;
+  configState='loading';
+  if(model?.view==='staffing')draw();
+  try {
+    const value=await loadDeskPortalConfig_('daily','staffingRules');
+    if(id!==configRequest)return;
+    config=value??null;
+    choice.minimum=savedMinimum();
+    configState='ready';
+  }catch{
+    if(id!==configRequest)return;
+    configState='error';
+  }
+  if(model)draw();
+}
+function reset(){choice=defaults();choice.minimum=savedMinimum();previous='';}
 function mark(view){
   const analysis=viewNames.includes(view);
   document.querySelector('.sm-tools').hidden=analysis;
@@ -188,7 +241,7 @@ function render(state,visible,peers,summary){
   const {currentMonth:month,view,workerFilter,workerSearch,toneFilter}=state;
   mark(view);
   const data=rows=>rows.map(r=>[r.worker,r.date,r.start,r.end,r.resident,r.unavailable]);
-  const signature=JSON.stringify([month,view,workerFilter,workerSearch,toneFilter,data(visible),data(peers),summary.nightCount]);
+  const signature=JSON.stringify([month,view,canManageDeskSchedule_(),workerFilter,workerSearch,toneFilter,data(visible),data(peers),summary.nightCount]);
   if(previous===signature)return;
   if(!initialized){
     for(const id of viewNames){
@@ -206,6 +259,7 @@ function render(state,visible,peers,summary){
   const others=ranks(team).map(r=>r.name);
   const filtered=!!(workerFilter||(workerSearch||'').trim());
   model={month,view,summary,days,team,names,others,filtered,filters,scope:[workerFilter,workerSearch,toneFilter&&document.getElementById('deskToneFilter').selectedOptions[0]?.textContent].filter(Boolean).join(' · ')};
+  if(configState==='idle')reloadRules();
   draw();
   previous=signature;
 }
@@ -213,6 +267,9 @@ function handle(event){
   const item=event.target.closest('[data-sm]');
   if(!item||!model||event.type!==(item.tagName==='SELECT'?'change':'click'))return;
   const key=item.dataset.sm;
+  if(key==='rules')return editRules();
+  if(key==='reloadRules')return reloadRules();
+  if(key==='recommend')return recommend(item.value);
   if(key==='open'){
     const date=model.month+'-'+pad(item.value);
     state.desk.selectedDateKey=date;
@@ -272,12 +329,13 @@ function draw(change){
   }
   const people=choice.people;
   const result=people.length>=2?compare(team,...people):null;
-  const report=coverage(days,choice.minimum,choice.fixed?choice.from:null,choice.fixed?choice.to:null);
+  const report=coverage(days,choice.minimum,choice.fixed?choice.from:null,choice.fixed?choice.to:null,overrides());
+  model.report=report;
   const all=ranks(days);
   card('ShiftCount',summary.shiftCount+'건', names.length+'명 · '+report.active.length+'일 배치');
   card('Together',result?result.percent+'%':'—',result?(people.length===2?people.join(' · '):people.length+'명 전원')+' 겹침률':'2명 이상 선택');
   card('MonthlyHours',duration(sum(all,'minutes')), '시간 · 일수 · 횟수');
-  card('Staffing',report.active.length?report.low.length+'일':'—', (model.filtered?'필터 내 ':'')+choice.minimum+'명 미만 시간 발생일');
+  card('Staffing',report.active.length?report.low.length+'일':'—', (model.filtered?'필터 내 ':'')+(overrides().length?'기준 미달 날짜':choice.minimum+'명 미만 시간 발생일'));
   heatResize?.disconnect();
   if(!viewNames.includes(view))return;
   const target=panel(view);
@@ -430,6 +488,169 @@ function ranking(){
   }).join('');
   return title+`<div class="sm-line sm-order">${days}<small>요일별 출근 일수</small></div>`+(bars?`<ol class="sm-ranking">${bars}</ol>`:empty('선택한 조건에 해당하는 일정이 없습니다.'));
 }
+function notice(message){
+  const el=document.createElement('div');
+  el.className='sm-saved';
+  el.setAttribute('role','status');
+  el.textContent=message;
+  document.body.append(el);
+  setTimeout(()=>el.remove(),4200);
+}
+function ruleSummary(){
+  if(configState!=='ready')return `<div class="sm-rules-note" role="status">${configState==='error'?'공유 기준을 불러오지 못했습니다. 표시된 값은 임시 기준입니다. <button type="button" data-sm="reloadRules">다시 불러오기</button>':'공유 기준을 불러오는 중…'}</div>`;
+  const rules=overrides();
+  const changed=choice.minimum!==savedMinimum();
+  return `<div class="sm-rules-note"><div><b>공유 기준 · 기본 ${savedMinimum()}명</b>
+    ${changed?'<em>기본 인원 변경은 저장 전까지 미리보기에만 적용됩니다.</em>':''}
+    ${rules.length?`<details><summary>요일·시간대별 기준 ${rules.length}개</summary>${rules.map(r=>`<span>${weekdays[r.weekday]} ${clock(r.from)}–${clock(r.to)} · ${r.minimum?r.minimum+'명':'제외'}</span>`).join('')}</details>`:'<span>모든 요일에 같은 기준 적용</span>'}
+    ${model.scope?'<em>추천 배치는 상단 필터를 초기화한 뒤 이용하세요.</em>':''}</div>
+    ${canManageDeskSchedule_()?'<button type="button" data-sm="rules">요일·시간대 기준 설정</button>':''}</div>`;
+}
+function dialog(title,body){
+  const el=document.createElement('dialog');
+  el.className='sm-dialog';
+  el.setAttribute('aria-label',title);
+  el.innerHTML=`<header><h3>${title}</h3><button type="button" aria-label="닫기" data-close>×</button></header>${body}<p role="alert"></p>`;
+  el.querySelector('[data-close]').onclick=()=>el.close();
+  el.addEventListener('cancel',e=>{if(el.hasAttribute('aria-busy'))e.preventDefault();});
+  el.onclose=()=>el.remove();
+  document.body.append(el);
+  el.showModal();
+  return el;
+}
+function lockDialog(el){
+  el.setAttribute('aria-busy','true');
+  el.querySelectorAll('button,input,select').forEach(b=>b.disabled=true);
+}
+function dialogError(el,message){
+  el.removeAttribute('aria-busy');
+  el.querySelector('[data-close]').disabled=false;
+  const error=el.querySelector('[role=alert]');
+  error.textContent=message;
+  error.scrollIntoView({block:'nearest'});
+}
+function editRules(){
+  if(!requireDeskScheduleWrite_()||configState!=='ready')return;
+  const el=dialog('요일·시간대별 최소 인원',`<p>매주 반복되는 기준으로 모든 달과 PC에 공유합니다. 지정 시간은 일정이 없는 날에도 적용하며 0명인 구간은 분석에서 제외합니다.</p>
+    <div class="sm-rule-base"><label>기본 인원 <input type="number" min="1" max="50" value="${choice.minimum}" required>명</label><button type="button" data-add>＋ 시간대 추가</button></div>
+    <div class="sm-rule-rows"></div>
+    <footer><span>같은 요일에 시간대가 겹치지 않게 설정하세요.</span><button type="button" class="sm-primary" data-save>기준 저장</button></footer>`);
+  const list=el.querySelector('.sm-rule-rows');
+  el.oninput=()=>{el.querySelector('[role=alert]').textContent='';};
+  function append(r){
+    const row=document.createElement('div');
+    row.className='sm-rule-row';
+    const time=(name,n)=>`<label>${name}<select aria-label="${name}">${Array.from({length:49},(_,i)=>i*30).map(m=>`<option value="${m}" ${m===n?'selected':''}>${clock(m)}</option>`).join('')}</select></label>`;
+    row.innerHTML=`<label>요일<select aria-label="요일">${weekdays.map((w,i)=>`<option value="${i}" ${r.weekday===i?'selected':''}>${w}요일</option>`).join('')}</select></label>
+      ${time('시작',r.from)}${time('종료',r.to)}
+      <label>최소 인원<input type="number" min="0" max="50" value="${r.minimum}" required></label><button type="button" aria-label="시간대 삭제">삭제</button>`;
+    row.querySelector('button').onclick=()=>row.remove();
+    list.append(row);
+    return row;
+  }
+  overrides().forEach(append);
+  el.querySelector('[data-add]').onclick=()=>{
+    const last=list.lastElementChild?.querySelector('select');
+    append({weekday:last?(Number(last.value)+1)%7:0,from:570,to:1350,minimum:choice.minimum}).querySelector('select').focus();
+  };
+  el.querySelector('[data-save]').onclick=async()=>{
+    if(!requireDeskScheduleWrite_())return;
+    for(const input of el.querySelectorAll('input'))if(!input.reportValidity())return;
+    const rules=[...list.children].map(row=>{
+      const [weekday,from,to,minimum]=[...row.querySelectorAll('select,input')].map(e=>Number(e.value));
+      return {weekday,from,to,minimum};
+    }).sort((a,b)=>a.weekday-b.weekday||a.from-b.from);
+    for(const [i,r] of rules.entries()){
+      if(r.from>=r.to)return dialogError(el,weekdays[r.weekday]+'요일 종료 시간을 시작 시간보다 늦게 지정하세요.');
+      if(i&&r.weekday===rules[i-1].weekday&&r.from<rules[i-1].to)return dialogError(el,weekdays[r.weekday]+'요일에 겹치는 시간대가 있습니다.');
+    }
+    if(rules.length>336)return dialogError(el,'시간대는 336개까지 저장할 수 있습니다.');
+    const value={minimum:Number(el.querySelector('.sm-rule-base input').value)};
+    if(rules.length)value.rules=rules;
+    lockDialog(el);
+    try{
+      config=await saveDeskPortalConfig_('daily','staffingRules',value);
+      choice.minimum=savedMinimum();
+      choice.slot=null;
+      el.close();
+      if(model)draw();
+      notice('최소 인원 기준을 저장했습니다.');
+    }catch(err){
+      dialogError(el,(err.message||'저장하지 못했습니다.')+' 닫고 최신 기준을 확인한 뒤 다시 시도하세요.');
+      reloadRules();
+    }
+  };
+}
+const seoulClock=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+function earliest(date){
+  const now=new Date();
+  const stamp=seoulClock.format(now);
+  const today=stamp.slice(0,10);
+  return date<today?1440:date>today?0:minute(stamp.slice(-5))+1;
+}
+function recommendButton(d,s){
+  if(configState!=='ready'||model.scope||!canManageDeskSchedule_()||s.count>=s.required||s.b<=earliest(d.date))return '';
+  return `<button class="sm-recommend" type="button" data-sm="recommend" value="${d.num}-${s.a}-${s.b}" aria-label="${label(d)} ${rangeText(s)} 근무자 추천">추천 배치</button>`;
+}
+async function recommend(key){
+  if(!requireDeskScheduleWrite_()||model.scope||configState!=='ready')return;
+  const [num,a,b]=key.split('-').map(Number);
+  const day=model.report.low.find(d=>d.num===num);
+  const gap=day?.shortages.find(g=>g.a<=a&&g.b>=b);
+  if(!gap)return;
+  const {date}=day;
+  const month=date.slice(0,7);
+  const rules=config;
+  const items=getDeskMonthItems_(month);
+  // The empty-month preview is generated on read and has no corresponding database rows.
+  const seeded=state.desk.seededMonths?.[month];
+  const real=s=>!seeded||!s.id.startsWith('seed_'+month+'_');
+  const snapshot=items.filter(s=>s.date===date&&real(s));
+  const el=dialog('근무자 추천',`<h4>${date} (${weekdays[day.weekday]}) · ${rangeText({a,b})}</h4>
+    <p>최소 ${gap.required}명 중 ${gap.count}명 배치 · ${gap.required-gap.count}명 부족</p>
+    ${seeded?'<p>이 달의 기본 예시 일정은 저장되지 않습니다. 실제로 추가한 일정만 남습니다.</p>':''}
+    <p>이 브라우저의 고정 스케줄에서 정규 근무·근무 가능으로 등록된 시간만 추천합니다. 가능한 시간이 길고 이번 달 배정 시간이 적은 순서입니다.</p>
+    <div class="sm-options">근무 가능 시간을 확인하고 있습니다…</div>`);
+  const list=el.querySelector('.sm-options');
+  try{
+    const directory=await runServer('getDeskStaffDirectory',{});
+    if(!el.open)return;
+    if(!directory?.success||!Array.isArray(directory.staff))throw new Error('근무자 목록을 불러오지 못했습니다.');
+    const eligible=directory.staff.filter(s=>s.status==='ACTIVE'&&s.name).map(s=>canonicalizeDeskWorkerName_(s.name))
+      .filter(n=>!isDeskRetiredWorker_(n)&&!state.desk.fixedSchedule.hiddenWorkers.includes(n));
+    const options=()=>availableWorkers(day,Math.max(a,earliest(date)),b,state.desk.fixedScheduleEntries,getDeskFixedTimeSlotCatalog_(),items,eligible);
+    const candidates=options();
+    list.textContent=candidates.length?'':'추천 가능한 근무자가 없습니다. 고정 스케줄의 요일과 근무 가능 시간을 확인하세요.';
+    for(const candidate of candidates){
+      const row=document.createElement('div');
+      const {name,a:start,b:end,workload}=candidate;
+      row.innerHTML=`<div><b>${esc(name)}</b><small>월 배정 ${duration(workload)}</small></div>
+        <div><b>${rangeText(candidate)}</b><small>${start===a&&end===b?'전체 구간':'일부 구간'} · ${duration(end-start)}</small></div>
+        <button class="sm-primary" type="button">배치</button>`;
+      row.querySelector('button').onclick=async()=>{
+        if(!requireDeskScheduleWrite_()||el.hasAttribute('aria-busy'))return;
+        if(!options().some(o=>o.name===name&&o.a===start&&o.b===end)||model?.month!==month)
+          return dialogError(el,'근무 가능 시간이 바뀌었습니다. 추천을 다시 열어 주세요.');
+        if(!confirm(date+' '+rangeText(candidate)+'에 '+name+'님을 운영 지원으로 배치할까요?'))return;
+        lockDialog(el);
+        const entry=normalizeDeskShift_({date,worker:name,start:clock(start),end:clock(end),role:'운영 지원',note:'근무표 분석 · 추천 배치'});
+        try{
+          const saved=await runServer('saveDeskScheduleEntry',{monthKey:month,entry,recommendation:{day:snapshot,rules}});
+          if(!saved?.success)throw new Error(saved?.message||'배치하지 못했습니다.');
+          if(saved.latestVersion)mergeDeskScheduleLatestVersions_({[date]:saved.latestVersion});
+          mergeDeskMonthItems_(month,[...getDeskMonthItems_(month).filter(s=>s.id!==entry.id&&real(s)),saved.entry||entry]);
+          if(seeded)state.desk.seededMonths[month]=false;
+          el.close();
+          renderDeskMonthlySchedule_();
+          notice(saved.warning||name+'님을 '+rangeText(candidate)+'에 배치했습니다.');
+        }catch(err){
+          dialogError(el,(err.message||'저장 결과를 확인할 수 없습니다.')+' 닫고 근무표를 새로고침해 주세요.');
+        }
+      };
+      list.append(row);
+    }
+  }catch(err){list.textContent=err.message||'추천을 불러오지 못했습니다.';}
+}
 function staffingControls(){
   function timeSelect(key,title,offset){
     const options=Array.from({length:48},(_,i)=>{
@@ -439,8 +660,8 @@ function staffingControls(){
     return `<select data-sm="${key}" aria-label="${title}">${options.join('')}</select>`;
   }
   return `<div class="sm-staff-controls">
-    <label class="sm-limit">최소 근무 인원<select data-sm="minimum" aria-label="최소 근무 인원">${Array.from({length:Math.max(10,model.names.length)},(_,i)=>i+1).map(n=>`<option value="${n}" ${n===choice.minimum?'selected':''}>${n}명</option>`).join('')}</select></label>
-    <label class="sm-limit">분석 범위<select data-sm="fixed" aria-label="분석 범위"><option value="0">첫 출근부터 마지막 퇴근</option><option value="1" ${choice.fixed?'selected':''}>시간 직접 지정</option></select></label>
+    <label class="sm-limit">기본 인원<select data-sm="minimum" aria-label="최소 근무 인원">${Array.from({length:Math.max(10,choice.minimum,model.names.length)},(_,i)=>i+1).map(n=>`<option value="${n}" ${n===choice.minimum?'selected':''}>${n}명</option>`).join('')}</select></label>
+    <label class="sm-limit">분석 범위<select data-sm="fixed" aria-label="분석 범위"><option value="0">일정 및 지정 시간</option><option value="1" ${choice.fixed?'selected':''}>시간 직접 지정</option></select></label>
     ${choice.fixed?`<div class="sm-limit">${timeSelect('from','분석 시작 시간',0)}–${timeSelect('to','분석 종료 시간',1)}</div>`:''}
   </div>`;
 }
@@ -451,9 +672,9 @@ function slotDetail(slot){
   const rows=cell.parts.map(s=>`<li>
     <button type="button" data-sm="open" value="${s.day.num}" aria-label="${label(s.day)} 근무표 보기">${label(s.day)} ↗</button>
     <b>${rangeText(s)}</b>
-    <strong class="${s.count<choice.minimum?'sm-short':''}">${s.count}명${s.count<choice.minimum?' · '+(choice.minimum-s.count)+'명 부족':''}</strong>
-    <span>${s.names.map(esc).join(' · ')||'배치 없음'}</span></li>`).join('');
-  return `<h4>${title} · ${clock(cell.hour*60)}–${clock((cell.hour+1)*60)} 배치 상세</h4><ul>${rows}</ul>`;
+    <strong class="${s.count<s.required?'sm-short':''}">${s.count} / ${s.required}명${s.count<s.required?' · '+(s.required-s.count)+'명 부족':''}</strong>
+    <span>${s.names.map(esc).join(' · ')||'배치 없음'}</span>${recommendButton(s.day,s)}</li>`).join('');
+  return `<h4>${title} · ${clock(cell.hour*60)}–${clock((cell.hour+1)*60)} 배치 상세 · 배치 / 기준</h4><ul>${rows}</ul>`;
 }
 function staffHeat(report){
   const {hours,rows}=heatRows(report,choice.byWeekday,choice.lowOnly);
@@ -466,8 +687,8 @@ function staffHeat(report){
       const {hour,min,max}=cell;
       const key=row.key+'-'+hour;
       const amount=min===max?min:min+'–'+max;
-      const low=min<choice.minimum;
-      const tone=min===0?'zero':low?'low':min===choice.minimum?'met':min===choice.minimum+1?'plus':'high';
+      const low=cell.margin<0;
+      const tone=min===0?'zero':low?'low':cell.margin===0?'met':cell.margin===1?'plus':'high';
       const title=row.title+' '+clock(hour*60)+'–'+clock((hour+1)*60)+' · '+amount+'명'+(low?' · 인원 부족':'');
       if(low&&!firstLow)firstLow=key;
       slots.set(key,{title:row.title,cell});
@@ -479,7 +700,7 @@ function staffHeat(report){
   const controls=group('byWeekday',[['0','날짜별'],['1','요일별']],'히트맵 행 기준')+
     `<button type="button" data-sm="lowOnly" value="${choice.lowOnly?0:1}" aria-pressed="${!!choice.lowOnly}">부족한 날만</button>`;
   const key=[['zero','0명'],['low','부족'],['met','기준 충족'],['plus','1명 초과'],['high','2명 이상 초과']];
-  const legend=key.filter(([tone])=>tone!=='low'||choice.minimum>1).map(([tone,text])=>`<span><i class="sm-h-${tone}"></i>${text}</span>`).join('');
+  const legend=key.filter(([tone])=>tone!=='low'||choice.minimum>1||overrides().some(r=>r.minimum>1)).map(([tone,text])=>`<span><i class="sm-h-${tone}"></i>${text}</span>`).join('');
   return `<section class="sm-staff-heat">
     <div class="sm-line"><div class="sm-heat-controls">${controls}</div><div class="sm-heat-key">${legend}</div></div>
     <p>숫자는 한 시간 동안 동시에 근무하는 인원의 최솟값과 최댓값입니다. ${choice.byWeekday?'같은 요일의 여러 날짜를 합쳐 범위를 표시합니다. ':''}잠시라도 인원이 부족하면 붉은색으로 표시합니다. 칸을 눌러 시간과 근무자를 확인하세요.</p>
@@ -492,17 +713,17 @@ function staffHeat(report){
 }
 function staffing(report){
   const {active,low,week,shortMinutes}=report;
-  const title=heading('시간대별 근무 인원',model.scope?'현재 필터에 해당하는 근무자만 집계합니다. 전체 배치는 필터를 초기화해 확인하세요.':'일정이 있는 날만 분석합니다. 교대 사이의 빈 시간은 0명으로 계산합니다.',staffingControls());
+  const title=heading('시간대별 근무 인원',model.scope?'현재 필터에 해당하는 근무자만 집계합니다. 전체 배치는 필터를 초기화해 확인하세요.':'첫 출근부터 마지막 퇴근까지와 별도로 지정한 시간대를 분석합니다.',staffingControls())+ruleSummary();
   if(!active.length)return title+empty('선택한 조건에 시간 지정 근무가 없습니다.');
-  const max=Math.max(...week.map(w=>w.average));
+  const max=Math.max(1,...week.map(w=>w.average));
   const bars=week.map(w=>`<div class="sm-col ${w.low?'sm-low':''}">
     <strong>${w.count?Number(w.average.toFixed(1)):'–'}</strong>
     <div style="height:${w.average/max*120}px"></div>
     <b>${w.label}</b><small>${w.count?w.low+'일':'–'}</small></div>`).join('');
-  const days=low.map(d=>`<li><b>${label(d)}</b><span>${d.shortages.map(s=>`<span>${rangeText(s)} <strong>${s.count}명</strong></span>`).join('')}</span>${openDate(d)}</li>`).join('');
+  const days=low.map(d=>`<li><b>${label(d)}</b><span>${d.shortages.map(s=>`<span>${rangeText(s)} <strong>${s.count} / ${s.required}명</strong>${recommendButton(d,s)}</span>`).join('')}</span>${openDate(d)}</li>`).join('');
   return title+`<div class="sm-deficit ${low.length?'':'sm-sufficient'}" role="status">
-    <b>${choice.minimum}명 미만</b><span>${active.length}일 중 <strong>${low.length}일</strong></span><strong>총 ${duration(shortMinutes)}</strong>
-    <small>일정 없는 ${model.days.length-active.length}일 제외</small></div>`+
+    <b>인원 부족</b><span>${active.length}일 중 <strong>${low.length}일</strong></span><strong>총 ${duration(shortMinutes)}</strong>
+    <small>분석 범위 밖 ${model.days.length-active.length}일 제외</small></div>`+
     staffHeat(report)+`<div class="sm-coverage"><div>
     <h4>요일별 일평균 근무자 수 (명)</h4><div class="sm-cols">${bars}</div>
     <p>막대는 하루에 배치된 전체 근무자 수의 평균입니다. 아래 숫자는 최소 인원에 못 미친 날의 수입니다.</p>
@@ -510,5 +731,5 @@ function staffing(report){
     ${low.length?`<ul>${days}</ul>`:empty('모든 분석 시간대에 기준 인원이 배치되었습니다.')}</div></div>
     <p class="sm-meta">상주 배치 ${model.summary.residentDays}일 · 야간/마감 ${model.summary.nightCount}건 · 주간 최대 ${Number(model.summary.weeklyPeak.toFixed(1))}시간 ${esc(model.summary.weeklyPeakWorker)}</p>`;
 }
-window.DeskScheduleInsights={render,loading,reset};
+window.DeskScheduleInsights={render,loading,reset,reloadRules};
 })();
