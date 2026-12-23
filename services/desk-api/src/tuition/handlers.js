@@ -1,3 +1,4 @@
+import { createAssigneeHandlers } from './assignees.js';
 import { createJointHandlers } from './joint.js';
 import { salesBreakdown, settlementDate } from './sales.js';
 import { createScheduleProfiles, difficultyByName } from './difficulty.js';
@@ -57,20 +58,20 @@ const MONTH_LIMIT = 1500;
 const DAILY_LIMIT = 500;
 
 export const TUITION_READ_METHODS = new Set([
-  'getTuitionJointOptions', 'previewTuitionJointPayment', 'getTuitionAccruals', 'getTuitionDifficulty', 'getTuitionIdentityLinks', 'getTuitionBootstrapData', 'getTuitionMonthSummary', 'getTuitionStudentMonthlyHistory',
+  'getTuitionAssignees', 'getTuitionJointOptions', 'previewTuitionJointPayment', 'getTuitionAccruals', 'getTuitionDifficulty', 'getTuitionIdentityLinks', 'getTuitionBootstrapData', 'getTuitionMonthSummary', 'getTuitionStudentMonthlyHistory',
   'getTuitionStudentMemoNotes', 'getTuitionGuideCalendar', 'getTuitionGuideDashboard', 'getTuitionMonthlySalesOverview', 'getTuitionTeacherSales',
   'getTuitionInactiveStudentCandidates', 'getTuitionPaymentHistory', 'getTuitionPaymentLinkHistory', 'previewTuitionPaymentLink'
 ]);
 
 export const TUITION_WRITE_METHODS = new Set([
-  'appendTuitionJointPayment', 'saveTuitionIdentityLink', 'createTuitionMonth', 'importTuitionPaymentLink',
+  'saveTuitionAssignees', 'appendTuitionJointPayment', 'saveTuitionIdentityLink', 'createTuitionMonth', 'importTuitionPaymentLink',
   'saveTuitionStatusOnly', 'saveTuitionFollowup', 'saveTuitionStudentMemo',
   'saveTuitionAmountAdjustment', 'appendTuitionPaymentEntry', 'updateTuitionPaymentEntry', 'deleteTuitionPaymentEntry'
 ]);
 
 export const TUITION_METHODS = new Set([...TUITION_READ_METHODS, ...TUITION_WRITE_METHODS]);
 
-export function createTuitionHandlers({ store, readJointAccruals, now = () => new Date(), timeZone = 'Asia/Seoul' }) {
+export function createTuitionHandlers({ store, readJointAccruals, loadStaffDirectory, now = () => new Date(), timeZone = 'Asia/Seoul' }) {
   if (!store) throw new TypeError('tuition store is required.');
   const nowDate = () => {
     const value = now();
@@ -80,6 +81,7 @@ export function createTuitionHandlers({ store, readJointAccruals, now = () => ne
 
   const scheduleProfiles = createScheduleProfiles(store);
   const handlers = {
+    ...createAssigneeHandlers({ store, loadStaffDirectory, nowIso, isActiveStudent }),
     ...createJointHandlers({ store, readJointAccruals, planPayment, nowDate, nowIso, timeZone }),
     async getTuitionDifficulty(payload = {}) {
       const month = monthName(payload.monthName);
@@ -1507,6 +1509,7 @@ function monthLabel(value) {
 
 function errorLabel(name) {
   const labels = {
+    getTuitionAssignees: '담당자 조회 오류', saveTuitionAssignees: '담당자 저장 오류',
     createTuitionMonth: '수강료 월 생성 오류',
     getTuitionBootstrapData: '수강료 초기 데이터 로드 오류', getTuitionMonthSummary: '수강료 요약 조회 오류',
     getTuitionStudentMonthlyHistory: '학생 월별 이력 조회 오류', getTuitionStudentMemoNotes: '수강료 메모 조회 오류',

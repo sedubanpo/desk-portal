@@ -89,7 +89,11 @@ export function createFirebaseDependencies({ projectId, checkRevokedTokens, lega
         })
       }),
       getDeskCalendarEvents: workspace.getDeskCalendarEvents,
-      ...createTuitionHandlers({ store: tuitionStore, readJointAccruals: createAccrualReader(firestore, {includeIdentity:true}) }),
+      ...createTuitionHandlers({
+        store: tuitionStore,
+        loadStaffDirectory: () => loadStaffDirectory(firestore, ['STAFF', 'DESK']),
+        readJointAccruals: createAccrualReader(firestore, {includeIdentity:true})
+      }),
       getTuitionAccruals:createAccrualReader(firestore),
       ...workforce,
       ...payroll,

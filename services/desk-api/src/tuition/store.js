@@ -13,8 +13,9 @@ export function createTuitionStore(firestore) {
       const snapshot = await reference(key).get();
       return snapshot.exists ? snapshot.data() : null;
     },
-    async list(collection, limit = 1000) {
-      const snapshot = await firestore.collection(collection).limit(limit).get();
+    async list(collection, limit = 1000, fields) {
+      const query = firestore.collection(collection).limit(limit);
+      const snapshot = await (fields ? query.select(...fields) : query).get();
       return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
     },
     async listWhere(collection, field, operator, value, limit = 1000) {

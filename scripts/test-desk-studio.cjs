@@ -21,6 +21,19 @@ function fixtures() {
   window.placements=[];
   window.officeSaves=[];
   window.runServer = window.runDeskCloudApi_ = async (method,payload)=>{
+    if (method === 'getTuitionAssignees') {
+      if (window.ownersOffline) throw Error('연결 실패');
+      return { success:true, staff:staff.map((user,i) => ({...user,active:true,position:i?'사원':'대리'})),
+        rows:['학생가','학생나','학생다'].map((studentName,i) => ({studentId:'p'+i,studentName,
+          uids:[],revision:0,...window.owners?.['p'+i]})) };
+    }
+    if (method === 'saveTuitionAssignees') {
+      window.owners ||= {};
+      const {studentId,uids,revision} = payload;
+      if (revision !== (window.owners[studentId]?.revision || 0)) return {success:false,stale:true,message:'담당자가 변경되었습니다.'};
+      window.owners[studentId] = {uids,revision:revision+1};
+      return {success:true,...window.owners[studentId]};
+    }
     if(payload?.key==='fixedSchedule'){
       if(window.fixedOffline)throw new Error('연결 실패');
       if(method==='saveDeskPortalConfig'){
@@ -874,6 +887,71 @@ async function run(){
       await workflows();
     }
     if(!process.argv[3] || ['smoke','fixed'].includes(process.argv[3]))await checkFixed();
+    if (!process.argv[3] || process.argv[3]==='owners') {
+      await p.setViewportSize({width:1440,height:950});
+      await selectTab('tuition');
+      await p.evaluate(()=>{
+        state.tuition.difficulty = {month:'26-12s',status:'ready',grades:{학생가:{grade:'S'},학생나:{grade:'B'}}};
+        seedTuition();
+      });
+      const row = '[data-ta-student="학생가"]', panel = '#tuitionAssigneeDialog', filter = $('#tuitionAssigneeFilter');
+      const submit = panel + ' [type=submit]';
+      await shown(row+':enabled');
+      await click(row);
+      await click(panel+' [value=qa0]');
+      await click(panel+' [value=qa1]');
+      await shot('owners-pick');
+      await click(submit);
+      await shown(panel,false);
+      assert.equal(await $(row).innerText(),'김하늘 · 이보라');
+      await p.evaluate(()=>seedTuition());
+      await shown(row+'.ta-assigned');
+      assert.equal(await $('[data-ledger-student="학생가"] .tuition-difficulty').innerText(),'S');
+      await filter.scrollIntoViewIfNeeded();
+      await $(row).evaluate(el=>el.scrollIntoView({block:'center'}));
+      await shot('owners');
+      await filter.selectOption('uid:qa1');
+      assert.equal(await $('.ta-owner').count(),1);
+      await click('.tr-ledger-filters [data-filter-value=B]');
+      assert.equal(await $('.ta-owner').count(),0);
+      await click('.tr-ledger-filters [data-filter-value=S]');
+      assert.equal(await $('.ta-owner').count(),1);
+      await click('[aria-label="수강료 난이도 선택"] [data-filter-value="전체"]');
+      await filter.selectOption('none');
+      assert.equal(await $('.ta-owner').count(),2);
+      await filter.selectOption('mine');
+      await click(row);
+      await click(panel+' [data-clear]');
+      await p.keyboard.press('Escape');
+      assert.equal(await $(row).innerText(),'김하늘 · 이보라');
+      await p.setViewportSize({width:390,height:844});
+      await click(row);
+      await shot('owners-phone');
+      assert.ok(await $(panel).evaluate(el=>el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().right<=innerWidth));
+      await p.evaluate(()=>{window.owners.p0={uids:['qa0'],revision:2};});
+      await click(panel+' [data-clear]');
+      await click(submit);
+      await shown(panel+' [role=alert]');
+      assert.equal(await $(submit).innerText(),'다시 조회');
+      await click(submit);
+      await shown(row+'.ta-assigned');
+      assert.equal(await $(row).innerText(),'김하늘');
+      await click(row);
+      await click(panel+' [data-clear]');
+      await click(submit);
+      await shown(row,false);
+      await filter.selectOption('');
+      assert.equal(await $(row).innerText(),'담당자 지정');
+      await p.evaluate(()=>{window.ownersOffline=true; seedTuition();});
+      await shown('.ta-filter button');
+      await p.evaluate(()=>{window.ownersOffline=false;});
+      await click('.ta-filter button');
+      await shown(row+':enabled');
+      assert.equal(await $(row).innerText(),'담당자 지정');
+      assert.deepEqual(await p.evaluate(()=>window.owners),{p0:{uids:[],revision:3}});
+      console.log('PASS multi-assignee edit, reload, independent difficulty filter, cancel, conflicts, clear, mobile, retry');
+      await p.setViewportSize({width:1440,height:950});
+    }
     if (!process.argv[3] || process.argv[3]==='joint') {
       const {jointPlan}=await import('../services/desk-api/src/tuition/joint.js');
       const people=[781251,3289375,100000].map((due,i)=>({id:'p'+i,name:['학생가','학생나','학생다'][i],

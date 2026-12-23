@@ -324,3 +324,24 @@ test('monthly workbook export requires payroll permission and an unlock token', 
   await request(app).post('/v1/desk/getPayrollWorkbookExport').set('authorization','Bearer valid-token').send({payload:{monthName:'26-09'}}).expect(401);
   await request(app).post('/v1/desk/getPayrollWorkbookExport').set('authorization','Bearer valid-token').set('x-payroll-unlock-token','unlock-staff-1').send({payload:{monthName:'26-09'}}).expect(200);
 });
+
+test('tuition assignee routes require a desk session and only writes enter the idempotency guard', async () => {
+  const calls = [];
+  const app = testApp({
+    deskHandlers: {
+      getTuitionAssignees: async () => ({ success: true, rows: [], staff: [] }),
+      saveTuitionAssignees: async (_, identity) => ({ success: true, actor: identity.uid })
+    },
+    runIdempotent: async (context, execute) => { calls.push(context); return execute(); }
+  });
+  for (const method of ['getTuitionAssignees', 'saveTuitionAssignees']) {
+    await request(app).post('/v1/desk/' + method).send({}).expect(401);
+  }
+  await request(app).post('/v1/desk/getTuitionAssignees')
+    .set('authorization', 'Bearer valid-token').send({ payload: { monthName: '26-12s' } }).expect(200);
+  const result = await request(app).post('/v1/desk/saveTuitionAssignees')
+    .set('authorization', 'Bearer valid-token').set('x-idempotency-key', 'assignees:qa')
+    .send({ payload: { actor: 'spoof', uids: ['u1', 'u2'] } }).expect(200);
+  assert.equal(result.body.actor, 'staff-1');
+  assert.deepEqual(calls.map(c => [c.method, c.key]), [['saveTuitionAssignees', 'assignees:qa']]);
+});

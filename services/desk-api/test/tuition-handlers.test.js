@@ -1165,3 +1165,62 @@ test('three siblings and multiple tenders preserve each won on both axes',async(
     plan.people.forEach((p,i)=>assert.equal(plan.lines.reduce((sum,l)=>sum+l.parts[i],0),p.amount));
   }
 });
+
+test('student assignees persist across months, reject stale changes, and leave ledger and difficulty intact', async () => {
+  const snapshot = 'tuitionMonthSnapshots/' + snapshotId('26-11s');
+  const before = { rows: [{ studentName: '학생가', studentId: 's1', difficulty: 'A', guideAmount: 90000 }] };
+  const staff = [
+    { uid: 'u1', name: '담당가', role: 'STAFF', status: 'ACTIVE', staffPosition: '사원', email: 'private' },
+    { uid: 'u2', name: '담당나', role: 'DESK' },
+    { uid: 'u3', name: '퇴직', role: 'STAFF', status: 'INACTIVE' },
+    { uid: 'u4', name: '강사', role: 'TEACHER' },
+    { uid: 'u5', name: '관리', role: 'ADMIN' }
+  ];
+  const store = memoryStore({
+    [snapshot]: before,
+    'students/s1': { name: '학생가', active: true },
+    'students/s2': { name: '학생나', active: true },
+    ...Object.fromEntries(staff.map(user => ['users/' + user.uid, user]))
+  });
+  const api = createTuitionHandlers({ store, loadStaffDirectory: async () => staff });
+  const query = { monthName: '26-11s' };
+  const initial = await api.getTuitionAssignees(query);
+  assert.deepEqual(initial.staff.map(s => s.uid), ['u1', 'u2']);
+  assert.equal(initial.staff[0].email, undefined);
+  const input = { ...query, studentName: '학생가', studentId: 's1', revision: 0, uids: ['u2','u1','u1'] };
+  const save = changes => api.saveTuitionAssignees({ ...input, ...changes }, { uid: 'editor', name: '담당가' });
+  for (const uids of [['u3'], ['u4'], ['u5'], ['missing'], ['users/u1'], null, 'u1']) {
+    assert.equal((await save({ uids })).success, false);
+  }
+  assert.equal((await save({ studentId: 's2' })).success, false);
+  assert.deepEqual(await save({}), { success: true, uids: ['u1', 'u2'], revision: 1 });
+  assert.equal((await save({ uids: [] })).stale, true);
+  const next = await api.getTuitionAssignees({ monthName: '26-12s' });
+  assert.deepEqual(next.rows.find(row => row.studentId === 's1').uids, ['u1', 'u2']);
+  assert.deepEqual(next.rows.find(row => row.studentId === 's2').uids, []);
+  staff[0].status = 'INACTIVE';
+  assert.equal((await api.getTuitionAssignees(query)).staff.find(u => u.uid === 'u1').active, false);
+  assert.deepEqual(await save({ revision: 1, uids: [] }), { success: true, uids: [], revision: 2 });
+  assert.equal((await save({ revision: 2 })).success, false);
+  assert.deepEqual(await store.get(snapshot), before);
+  const events = await store.list('tuitionAssigneeHistory');
+  assert.equal(events.length, 2);
+  assert.equal(events[0].actorUid, 'editor');
+  assert.deepEqual(events.find(e => e.revision === 2).previousUids, ['u1', 'u2']);
+});
+
+test('tuition assignees respect ambiguous names, linked students and account changes at commit', async () => {
+  const input = { monthName: '26-12s', studentName: '동명', studentId: 's1', revision: 0, uids: ['u1'] };
+  const store = memoryStore({
+    ['tuitionMonthSnapshots/' + snapshotId(input.monthName)]: { rows: [{ studentName: '동명' }] },
+    'students/s1': { name: '동명', active: true }, 'students/s2': { name: '동명', active: true },
+    'users/u1': { role: 'TEACHER' }
+  });
+  const api = createTuitionHandlers({ store, loadStaffDirectory: async () => [{ uid: 'u1', role: 'STAFF', name: '직원' }] });
+  assert.equal((await api.getTuitionAssignees(input)).rows[0].studentId, '');
+  assert.match((await api.saveTuitionAssignees(input)).message, /학생 연결/);
+  await store.transaction([], () => ({ writes: { 'tuitionIdentityLinks/link': { studentName: '동명', studentId: 's1' } } }));
+  assert.equal((await api.getTuitionAssignees(input)).rows[0].studentId, 's1');
+  assert.match((await api.saveTuitionAssignees(input)).message, /데스크 직원/);
+  assert.deepEqual(await store.list('tuitionStudentAssignees'), []);
+});

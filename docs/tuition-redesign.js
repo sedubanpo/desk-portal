@@ -422,9 +422,10 @@
       var amount = fieldAmount(r,field.key);
       return amount!==null && (!min || amount >= Number(min)) && (!max || amount <= Number(max));
     })&&(!ui.onlySelected||ui.selected.has(r.studentName));},
-    hasListFilter:function(){return differenceOnly || incurredDueOnly || blacklistOnly || selectedGrade !== '전체' || selectedDifficulty !== '전체';},
+    hasListFilter:function(){return window.TuitionAssignees?.filtered() || differenceOnly || incurredDueOnly || blacklistOnly || selectedGrade !== '전체' || selectedDifficulty !== '전체';},
     hasDifficultyFilter:function(){return selectedDifficulty !== '전체';},
     listEmptyMessage:function(){
+      if (window.TuitionAssignees?.notice()) return TuitionAssignees.notice();
       if((differenceOnly || incurredDueOnly) && !accrualsReady())return state.tuition.accruals?.status==='error'?'발생액을 불러오지 못했습니다. 위의 다시 조회 버튼을 눌러 주세요.':'인트라넷 발생액을 불러오는 중입니다.';
       if(differenceOnly && !difficultyNotice())return '선택한 조건에서 안내액과 전월 잔액 반영 후 청구액이 다른 학생이 없습니다.';
       return difficultyNotice() || '선택한 조건에 해당하는 학생이 없습니다.';
@@ -433,6 +434,7 @@
       var notice = difficultyNotice();
       var differences = 0;
       var filtered = rows.filter(function(row) {
+        if (window.TuitionAssignees && !TuitionAssignees.matches(row.studentName)) return false;
         if (selectedGrade !== '전체' && tuitionGradeLabel_(row) !== selectedGrade) return false;
         if (selectedDifficulty !== '전체' && (notice || (tuitionDifficultyItem_(row.studentName).grade || '미책정') !== selectedDifficulty)) return false;
         var figures=tuitionAccrualFigures_(row);
@@ -471,7 +473,7 @@
       tuitionStudentBodyEl.querySelectorAll('tr').forEach(function(row){var name=row.querySelector('[data-student-history]');if(!name||row.querySelector('[data-tr-select]'))return;var cb=document.createElement('input');cb.type='checkbox';cb.dataset.trSelect=name.dataset.studentHistory;cb.setAttribute('aria-label',name.dataset.studentHistory+' 선택');cb.checked=ui.selected.has(cb.dataset.trSelect);row.cells[0].prepend(cb);cb.onchange=function(){if(cb.checked)ui.selected.add(cb.dataset.trSelect);else ui.selected.delete(cb.dataset.trSelect);if(ui.onlySelected)applyTuitionLocalFilters_();else TuitionRedesign.afterRows();};});
       $('span',selectedControl).textContent=ui.selected.size+'명';var checks=Array.from(tuitionStudentBodyEl.querySelectorAll('[data-tr-select]'));var selected=checks.filter(function(c){return c.checked;}).length;$('#tuitionSelectPage').checked=checks.length>0&&selected===checks.length;$('#tuitionSelectPage').indeterminate=selected>0&&selected<checks.length;
       var k=state.tuition.kpi||{},pct=k.expectedAmount>0?100*(k.collectedAmount||0)/k.expectedAmount:null;rate.style.setProperty('--rate',Math.max(0,Math.min(100,pct||0))+'%');$('strong',rate).textContent=pct==null?'—':pct.toFixed(1)+'%';rate.setAttribute('aria-label','안내 금액 대비 수납률 '+(pct==null?'산정 불가':pct.toFixed(1)+'%'));
-      tuitionRowsPillEl.textContent=(difficultyNotice() || ((differenceOnly || incurredDueOnly) && !accrualsReady()) ? '—' : listCount+'명');
+      tuitionRowsPillEl.textContent=(window.TuitionAssignees?.notice() || difficultyNotice() || ((differenceOnly || incurredDueOnly) && !accrualsReady()) ? '—' : listCount+'명');
       if(!listCount){counts.textContent='';pager.innerHTML='';}
     },
     historyError:function(message){contactPanel.innerHTML=lastContactSection(state.tuition.studentHistoryTarget,[],false)+'<p class="tr-empty" role="alert">'+esc(message)+' · 패널을 다시 열어 재시도해 주세요.</p>';},
@@ -501,7 +503,7 @@
     dialog.querySelector('[data-close]').onclick=function(){dialog.close();};
     dialog.querySelector('[data-find]').oninput=function(){var q=this.value.trim();dialog.querySelectorAll('[data-name]').forEach(function(a){a.hidden=q&&!a.dataset.name.includes(q);});};
     dialog.querySelectorAll('article select').forEach(function(select){select.onfocus=function(){if(this.dataset.loaded)return;var value=this.value;this.innerHTML='<option value="">자동 연결 사용</option>'+options.map(function(o){return '<option value="'+escapeHtml(o.id)+'">'+escapeHtml(o.name+' · '+o.school+' '+o.grade+' · '+(o.gender==='male'?'남':o.gender==='female'?'여':'성별 미등록')+' · '+o.id)+'</option>';}).join('');this.value=value;this.dataset.loaded='true';};});
-    dialog.querySelectorAll('[data-save]').forEach(function(btn){btn.onclick=async function(){if(loading)return;var row=btn.closest('[data-name]'),id=row.querySelector('select').value;loading=true;btn.disabled=true;var msg=dialog.querySelector('[data-message]');msg.textContent='연결 저장 중…';try{var result=await runServerWriteWithRetry_('saveTuitionIdentityLink',{studentName:row.dataset.name,studentId:id});if(!result.success)throw Error(result.message||'연결 저장 실패');links=links.filter(function(l){return l.studentName!==row.dataset.name;}).concat([result.link]);StudentGenderIcons.setLinks(links);row.querySelector('small').textContent=StudentGenderIcons.connection(row.dataset.name).label;msg.textContent='저장했습니다. 아이콘 연결이 갱신되었습니다.';}catch(e){msg.textContent=e.message||'저장하지 못했습니다. 다시 시도해 주세요.';}finally{loading=false;btn.disabled=false;}};});
+    dialog.querySelectorAll('[data-save]').forEach(function(btn){btn.onclick=async function(){if(loading)return;var row=btn.closest('[data-name]'),id=row.querySelector('select').value;loading=true;btn.disabled=true;var msg=dialog.querySelector('[data-message]');msg.textContent='연결 저장 중…';try{var result=await runServerWriteWithRetry_('saveTuitionIdentityLink',{studentName:row.dataset.name,studentId:id});if(!result.success)throw Error(result.message||'연결 저장 실패');links=links.filter(function(l){return l.studentName!==row.dataset.name;}).concat([result.link]);StudentGenderIcons.setLinks(links);window.TuitionAssignees?.load();row.querySelector('small').textContent=StudentGenderIcons.connection(row.dataset.name).label;msg.textContent='저장했습니다. 아이콘 연결이 갱신되었습니다.';}catch(e){msg.textContent=e.message||'저장하지 못했습니다. 다시 시도해 주세요.';}finally{loading=false;btn.disabled=false;}};});
   }
   launch.onclick=async function(){render('연결 정보를 불러오는 중…');dialog.showModal();try{var result=await runServer('getTuitionIdentityLinks',{});if(!result.success)throw Error(result.message);links=result.links||[];StudentGenderIcons.setLinks(links);render();}catch(e){render('연결 정보를 불러오지 못했습니다. 창을 닫고 다시 시도하세요.');dialog.querySelectorAll('[data-save]').forEach(function(b){b.disabled=true;});}};
   dialog.addEventListener('close',function(){launch.focus();});
