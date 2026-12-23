@@ -73,7 +73,10 @@ export function createBreakHandlers({ firestore, roster, managementUids = async 
       if (!validId(clientRequestId) || !['add', 'edit', 'cancel'].includes(action)) return fail('휴게 요청을 다시 확인해 주세요.');
       if (action !== 'add' && !validId(p.slotId)) return fail('변경할 휴게를 선택해 주세요.');
       const targetUid = p.targetUid ?? actor.uid;
-      if (targetUid !== actor.uid && (action === 'cancel' || !await canAssign(actor))) return fail('다른 근무자의 휴게를 처리할 권한이 없습니다.');
+      const delegatedCancel = targetUid !== actor.uid && action === 'cancel';
+      if (targetUid !== actor.uid && (delegatedCancel ? actor.role !== 'ADMIN' : !await canAssign(actor))) return fail('다른 근무자의 휴게를 처리할 권한이 없습니다.');
+      if (delegatedCancel && (!Number.isInteger(p.expectedStart) || !Number.isInteger(p.expectedEnd)))
+        return fail('취소할 휴게의 기존 구간을 확인해 주세요.');
       const person = breakRoster(await roster(dateKey)).find(w => w.uid === targetUid);
       const days = refs(dateKey), target = days[1], audit = target.collection('history').doc(clientRequestId);
       const slotId = action === 'add' ? clientRequestId : p.slotId;
@@ -82,13 +85,13 @@ export function createBreakHandlers({ firestore, roster, managementUids = async 
         if (event.exists) {
           const e = event.data();
           return (e.actorUid ?? e.uid) === actor.uid && e.uid === targetUid && e.action === action && e.id === slotId &&
-            (action === 'cancel' || (e.start === start && e.end === end)) &&
+            (action === 'cancel' ? (!delegatedCancel || (e.start === p.expectedStart && e.end === p.expectedEnd)) : (e.start === start && e.end === end)) &&
             (action !== 'edit' || (e.previousStart === p.expectedStart && e.previousEnd === p.expectedEnd)) ? { success: true } : fail('이미 사용된 요청입니다.');
         }
         const slots = snapshots[1].data()?.slots || [];
         const previous = action === 'add' ? null : slots.find(s => s.id === slotId && s.uid === targetUid);
         if (action !== 'add' && !previous) return fail(action === 'cancel' ? '본인의 휴게만 취소할 수 있습니다.' : '수정할 휴게를 다시 선택해 주세요.');
-        if (action === 'edit' && (previous.start !== p.expectedStart || previous.end !== p.expectedEnd)) {
+        if ((action === 'edit' || delegatedCancel) && (previous.start !== p.expectedStart || previous.end !== p.expectedEnd)) {
           return fail('휴게시간이 이미 변경되었습니다. 최신 구간을 확인한 뒤 다시 수정해 주세요.');
         }
         let slot = previous;

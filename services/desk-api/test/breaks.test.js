@@ -154,3 +154,25 @@ test('self edits validate other slots, adjacent days, shift bounds and total all
   assert.equal((await edit(1350,1380)).success,true);
   assert.equal((await f.read()).history.filter(e=>e.action==='edit').length,1);
 });
+
+test('only an admin can cancel a coworker break, with the reviewed interval and an actor audit', async () => {
+  const f = fixture();
+  const slotId = 'original-break-002';
+  await f.add('b',600,630,slotId);
+  const cancel = (actor, extra) => f.handlers.saveDeskBreak({
+    dateKey, targetUid:'b', action:'cancel', slotId, clientRequestId:'admin-cancel-slot-02',
+    expectedStart:600, expectedEnd:630, ...extra
+  },actor);
+  const admin = {uid:'admin', name:'관리자',role:'ADMIN'};
+  assert.equal((await cancel(actor('manager-an'))).success,false);
+  assert.equal((await cancel(admin,{expectedEnd:undefined})).success,false);
+  assert.equal((await cancel(admin,{expectedStart:599})).success,false);
+  assert.equal((await cancel(admin,{targetUid:'a'})).success,false);
+  assert.equal((await f.read()).slots.length,1);
+  assert.equal((await cancel(admin)).success,true);
+  assert.equal((await cancel(admin)).success,true);
+  assert.equal((await cancel(admin,{expectedEnd:640})).success,false);
+  const { slots, history } = await f.read();
+  assert.equal(slots.length,0);
+  assert.deepEqual(history.filter(x=>x.action==='cancel').map(x=>[x.uid,x.actorUid]),[['b','admin']]);
+});
