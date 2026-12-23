@@ -1,3 +1,4 @@
+import { createJointHandlers } from './joint.js';
 import { salesBreakdown, settlementDate } from './sales.js';
 import { createScheduleProfiles, difficultyByName } from './difficulty.js';
 import { createHash } from 'node:crypto';
@@ -56,20 +57,20 @@ const MONTH_LIMIT = 1500;
 const DAILY_LIMIT = 500;
 
 export const TUITION_READ_METHODS = new Set([
-  'getTuitionAccruals', 'getTuitionDifficulty', 'getTuitionIdentityLinks', 'getTuitionBootstrapData', 'getTuitionMonthSummary', 'getTuitionStudentMonthlyHistory',
+  'getTuitionJointOptions', 'previewTuitionJointPayment', 'getTuitionAccruals', 'getTuitionDifficulty', 'getTuitionIdentityLinks', 'getTuitionBootstrapData', 'getTuitionMonthSummary', 'getTuitionStudentMonthlyHistory',
   'getTuitionStudentMemoNotes', 'getTuitionGuideCalendar', 'getTuitionGuideDashboard', 'getTuitionMonthlySalesOverview', 'getTuitionTeacherSales',
   'getTuitionInactiveStudentCandidates', 'getTuitionPaymentHistory', 'getTuitionPaymentLinkHistory', 'previewTuitionPaymentLink'
 ]);
 
 export const TUITION_WRITE_METHODS = new Set([
-  'saveTuitionIdentityLink', 'createTuitionMonth', 'importTuitionPaymentLink',
+  'appendTuitionJointPayment', 'saveTuitionIdentityLink', 'createTuitionMonth', 'importTuitionPaymentLink',
   'saveTuitionStatusOnly', 'saveTuitionFollowup', 'saveTuitionStudentMemo',
   'saveTuitionAmountAdjustment', 'appendTuitionPaymentEntry', 'updateTuitionPaymentEntry', 'deleteTuitionPaymentEntry'
 ]);
 
 export const TUITION_METHODS = new Set([...TUITION_READ_METHODS, ...TUITION_WRITE_METHODS]);
 
-export function createTuitionHandlers({ store, now = () => new Date(), timeZone = 'Asia/Seoul' }) {
+export function createTuitionHandlers({ store, readJointAccruals, now = () => new Date(), timeZone = 'Asia/Seoul' }) {
   if (!store) throw new TypeError('tuition store is required.');
   const nowDate = () => {
     const value = now();
@@ -79,6 +80,7 @@ export function createTuitionHandlers({ store, now = () => new Date(), timeZone 
 
   const scheduleProfiles = createScheduleProfiles(store);
   const handlers = {
+    ...createJointHandlers({ store, readJointAccruals, planPayment, nowDate, nowIso, timeZone }),
     async getTuitionDifficulty(payload = {}) {
       const month = monthName(payload.monthName);
       if (!month) return failure('정산 월을 확인해 주세요.');
@@ -776,7 +778,13 @@ async function saveFollowupMutation({ store, payload, identity, nowIso, incremen
   });
 }
 
-async function mutatePayment({ store, action, month, record, requestId, reason = '', identity, nowIso, nowDate, dryRun = false }) {
+async function mutatePayment(args) {
+  const op = planPayment(args);
+  return args.store.transaction(op.keys, op.mutate, op.queries);
+}
+
+// A joint payment folds multiple ordinary changes into one Firestore transaction.
+function planPayment({ action, month, record, requestId, reason = '', identity, nowIso, nowDate, dryRun = false }) {
   const normalized = payment(record);
   const targetId = paymentId(normalized);
   const targetKey = key(COLLECTIONS.payments, targetId);
@@ -800,7 +808,7 @@ async function mutatePayment({ store, action, month, record, requestId, reason =
   if (action === 'append') keys.guard = key('tuitionPaymentImportGuards', paymentLinkKey({ ...normalized, approvalNo: normalized.studentName, amount: 0 }));
   if (action === 'append' && normalized.approvalNo) keys.approvalGuard = key('tuitionPaymentImportGuards', paymentLinkKey(normalized));
   if (importing) keys.importReceipt = key('tuitionPaymentImports', normalized.importKey);
-  return store.transaction(Object.values(keys), documents => {
+  return { keys: Object.values(keys), mutate: documents => {
     if (action === 'append' && !importing) {
       const existing = paymentLinkDuplicate(normalized, (documents.__studentPayments || []).concat(documents.__approvalPayments || []).filter(row => row.source === 'desk_portal_payment_link'));
       if (existing) {
@@ -879,10 +887,10 @@ async function mutatePayment({ store, action, month, record, requestId, reason =
         ? paymentResult(stored, false, Boolean(snapshot))
         : { success: true, deletedPayment: stored, indexWarning: '', snapshotWarning: snapshot ? '' : '월별 요약 스냅샷이 없어 원장과 인덱스만 갱신되었습니다.', sheetMirrorWarning }
     };
-  }, action === 'append' ? [
+  }, queries: action === 'append' ? [
     { key: '__studentPayments', collection: COLLECTIONS.payments, field: 'studentName', value: normalized.studentName },
     ...(normalized.approvalNo ? [{ key: '__approvalPayments', collection: COLLECTIONS.payments, field: 'approvalNo', value: normalized.approvalNo }] : [])
-  ] : []);
+  ] : [] };
 }
 
 function signedTuitionAmount(value, isRefund) {

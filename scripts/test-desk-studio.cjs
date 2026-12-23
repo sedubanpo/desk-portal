@@ -874,6 +874,76 @@ async function run(){
       await workflows();
     }
     if(!process.argv[3] || ['smoke','fixed'].includes(process.argv[3]))await checkFixed();
+    if (!process.argv[3] || process.argv[3]==='joint') {
+      const {jointPlan}=await import('../services/desk-api/src/tuition/joint.js');
+      const people=[781251,3289375,100000].map((due,i)=>({id:'p'+i,name:['학생가','학생나','학생다'][i],
+        school:'예시중',grade:'중2',collected:50000,charge:due+50000,balance:due,due,related:i===1}));
+      const posted=[];
+      await p.exposeFunction('jointMock',(method,input)=>{
+        if (method==='getTuitionJointOptions')return {success:true,people};
+        const plan=jointPlan(input,input.monthName,people);
+        if(method==='appendTuitionJointPayment') posted.push(input);
+        return {success:true,plan,digest:'a'.repeat(64)};
+      });
+      await selectTab('tuition');
+      await p.evaluate(()=>{
+        seedTuition();
+        const original=window.runServer;
+        window.runServer=(name,input)=>name.includes('TuitionJoint')?window.jointMock(name,input):original(name,input);
+        state.tuition.selectedMonth='26-11s';
+        openTuitionPaymentModal('학생가');
+      });
+      await click('#jointMode [data-mode=joint]');
+      await shown('#saveTuitionPaymentBtn',false);
+      await shown('#jpMatches [data-jp=student]');
+      assert.match(await $('#jpMatches').innerText(),/연락처 일치/);
+      await click('[data-jp=student]');
+      await $('#jpSearch').fill('학생다');
+      await click('[data-jp=student]');
+      assert.equal(await $('.jp-person').count(),3);
+      await click('[data-jp=remove][data-index="2"]');
+      await $('#jpDate').fill('2026-12-22');
+      const amounts=[5070000,300000,5000000,3070000];
+      for (const [i,amount] of amounts.entries()) {
+        if(i)await click('[data-jp=line]');
+        const row=$('.jp-line').nth(i);
+        if(i>=2)await row.locator('select').selectOption('현금');
+        else {
+          await row.locator('[data-card]').fill('예시카드');
+          await row.locator('[data-code]').fill('QA00'+i);
+        }
+        await row.locator('[data-amount]').fill(String(amount));
+      }
+      assert.match(await $('#jpSummary').innerText(),/9,369,374원/);
+      assert.ok(await $('#jointAction').isDisabled());
+      await $('#jpCredit').selectOption('equal');
+      await click('#jointAction');
+      await shown('#jpPlan table');
+      assert.match(await $('#jpPlan').innerText(),/13,440,000원/);
+      assert.equal(posted.length,0);
+      await shot('joint-preview');
+      await $('#jpNote').fill('모의 수납');
+      await shown('#jpPlan table',false);
+      await click('#jointAction');
+      await shown('#jpPlan table');
+      await p.setViewportSize({width:390,height:844});
+      await $('#jointAction').scrollIntoViewIfNeeded();
+      await shot('joint-phone');
+      assert.ok(await $('#tuitionPaymentModal .modal-box').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      await p.setViewportSize({width:1440,height:950});
+      await click('#jointAction');
+      await shown('#tuitionPaymentModal',false);
+      assert.equal(posted.length,1);
+      assert.deepEqual(posted[0].lines.map(l=>l.amount),amounts);
+      assert.equal(posted[0].monthName,'26-11s');
+      assert.equal(posted[0].paidAt,'2026-12-22');
+      assert.match(posted[0].clientRequestId,/^[a-f0-9]{32}$/);
+      await p.evaluate(()=>openTuitionRefundModal_('학생가'));
+      await shown('#jointMode',false);
+      await shown('#saveTuitionPaymentBtn');
+      await click('#closeTuitionPaymentBtn');
+      console.log('PASS joint payment preview, mobile, stale review reset, explicit save and single refund isolation');
+    }
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 }

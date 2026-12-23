@@ -89,7 +89,7 @@ export function createFirebaseDependencies({ projectId, checkRevokedTokens, lega
         })
       }),
       getDeskCalendarEvents: workspace.getDeskCalendarEvents,
-      ...createTuitionHandlers({ store: tuitionStore }),
+      ...createTuitionHandlers({ store: tuitionStore, readJointAccruals: createAccrualReader(firestore, {includeIdentity:true}) }),
       getTuitionAccruals:createAccrualReader(firestore),
       ...workforce,
       ...payroll,

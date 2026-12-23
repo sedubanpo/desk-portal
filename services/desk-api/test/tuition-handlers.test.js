@@ -1044,3 +1044,71 @@ test('guide calendar reads the actual Seoul contact month across billing months 
   assert.equal((await api.getTuitionGuideCalendar({calendarMonth:'2026-13'})).success,false);
   assert.equal(calls.length,1);
 });
+
+function jointFixture() {
+  const monthName = '26-11s', snap = 'tuitionMonthSnapshots/'+snapshotId(monthName);
+  const students = [{name:'예시가',id:'one'},{name:'예시나',id:'two'}];
+  const byName = {
+    예시가:{studentId:'one',siblingIds:['two'],incurred:881251,incurredExact:881250.5,opening:100000},
+    예시나:{studentId:'two',incurred:3289375,opening:0}
+  };
+  const store = memoryStore({[snap]:{success:true,selectedMonth:monthName,rows:students.map((s,i)=>({
+    studentName:s.name,collectedAmount:i?0:200000,guideAmount:1100
+  })),payments:[],allPayments:[]}});
+  const handlers = createTuitionHandlers({store,readJointAccruals:async()=>({success:true,monthName,byName})});
+  const input = {studentName:'예시가',students,monthName,business:'반포',paidAt:'2026-12-22',
+    lines:[5070000,300000,5000000,3070000].map((amount,i)=>({amount,paymentType:i<2?'현장카드':'현금',
+      approvalNo:i<2?'AB00'+i:'',cardCompany:i<2?'예시카드':''})),clientRequestId:'1'.repeat(32)};
+  return {handlers,input,byName,store,snap};
+}
+
+test('joint receipts preserve each tender, the actual balances and every ledger projection atomically',async()=>{
+  const {handlers:h,input,store,snap} = jointFixture();
+  const options = await h.getTuitionJointOptions(input);
+  assert.equal(options.people[1].related,true);
+  assert.deepEqual(options.people.map(p=>p.due),[781251,3289375]);
+  assert.equal((await h.previewTuitionJointPayment(input)).success,false);
+  input.credit='equal';
+  const preview = await h.previewTuitionJointPayment(input);
+  assert.equal(preview.success,true,preview.message);
+  assert.equal(preview.plan.total,13440000);
+  assert.equal(preview.plan.excess,9369374);
+  assert.deepEqual(preview.plan.people.map(p=>p.balanceAfter),[-4684687,-4684687]);
+  assert.equal(store.transactionCount(),0);
+  input.digest=preview.digest;
+  const saved = await h.appendTuitionJointPayment(input,{uid:'staff'});
+  assert.equal(saved.success,true,saved.message);
+  const output=store.dump();
+  const docs = prefix=>Object.entries(output).filter(([k])=>k.startsWith(prefix+'/')).map(([,v])=>v);
+  const receipts = docs('tuitionPayments');
+  assert.equal(receipts.length,5);
+  assert.equal(docs('tuitionPaymentHistory').length,5);
+  assert.equal(docs('tuitionJointPayments')[0].actorUid,'staff');
+  assert.ok(receipts.every(p=>p.issueMemo.startsWith('[공동수납 #11111111 ') && p.studentId && p.sourceDueMonth==='26-11s'));
+  assert.deepEqual(input.lines.map((_,i)=>receipts.filter(r=>r.jointLine===i+1).reduce((a,r)=>a-r.amount,0)),input.lines.map(l=>l.amount));
+  assert.deepEqual(output[snap].rows.map(p=>p.collectedAmount),preview.plan.people.map(p=>p.collected+p.amount));
+  for (const key of ['recent','daily_2026_12_22','payment_month_26-11s'])
+    assert.equal(output['tuitionPaymentReadIndexes/'+key].payments.reduce((a,p)=>a-p.amount,0),13440000);
+  assert.equal((await h.appendTuitionJointPayment(input)).duplicate,true);
+  input.clientRequestId='2'.repeat(32);
+  input.digest=(await h.previewTuitionJointPayment(input)).digest;
+  assert.match((await h.appendTuitionJointPayment(input)).message,/기존 원장/);
+  assert.deepEqual(store.dump(),output);
+});
+
+test('joint preview fails closed for unknown balances, changed amounts, duplicate students and duplicate authorizations',async()=>{
+  const {handlers:h,input,byName,store} = jointFixture();
+  const original=store.dump();
+  input.lines=[{amount:100001,paymentType:'현금'}];
+  const preview=await h.previewTuitionJointPayment(input);
+  assert.equal(preview.plan.people.reduce((a,p)=>a+p.amount,0),100001);
+  assert.ok(preview.plan.people.every(p=>Math.abs(p.amount-100001*p.due/preview.plan.due)<1));
+  assert.equal((await h.previewTuitionJointPayment({...input,students:[input.students[0],input.students[0]]})).success,false);
+  const card={amount:10000,paymentType:'현장카드',approvalNo:'123-456'};
+  assert.equal((await h.previewTuitionJointPayment({...input,lines:[card,{...card,approvalNo:'123456'}]})).success,false);
+  byName.예시나.incurred++;
+  assert.equal((await h.appendTuitionJointPayment({...input,digest:preview.digest})).success,false);
+  byName.예시가.opening=null;
+  assert.equal((await h.previewTuitionJointPayment(input)).success,false);
+  assert.deepEqual(store.dump(),original);
+});

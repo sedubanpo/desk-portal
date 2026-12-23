@@ -190,3 +190,21 @@ test('history reads overlap at most two batches across simultaneous month reques
   assert.equal(peak,2);assert.equal(groups,6);
   for(const result of results)assert.equal(Object.keys(result.byName).length,55);
 });
+
+test('joint candidates compare complete guardian numbers and never return contact details',async()=>{
+  const ids=['a','b','c'];
+  const contacts=['010-0000-1234','+82 10 0000 1234','010-9999-1234'];
+  const db=database({
+    students:Object.fromEntries(ids.map((id,i)=>[id,{name:'예시'+id,active:true,motherContact:contacts[i]}])),
+    intranetStudentPeriods:Object.fromEntries(ids.map(id=>[id,{month:m,studentId:id,lessons:[{...lesson,studentId:id}]}])),
+    tuitionMonthSnapshots:{'tm_26-11s':{rows:ids.map(id=>({studentName:'예시'+id}))}}
+  });
+  const now=()=>new Date('2026-11-10T00:00Z');
+  const response=await createAccrualReader(db,{now,includeIdentity:true})({monthName:'26-11s'});
+  assert.deepEqual(response.byName.예시a.siblingIds,['b']);
+  assert.deepEqual(response.byName.예시c.siblingIds,[]);
+  assert.equal(response.byName.예시a.studentId,'a');
+  assert.doesNotMatch(JSON.stringify(response),/motherContact|1234/);
+  const regular=await createAccrualReader(db,{now})({monthName:'26-11s'});
+  assert.equal(regular.byName.예시a.siblingIds,undefined);
+});

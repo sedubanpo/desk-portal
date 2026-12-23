@@ -20974,6 +20974,11 @@
         </div>
         <button class="modal-action ghost" id="closeTuitionPaymentBtn" type="button">닫기</button>
       </div>
+      <div id="jointMode" hidden role="group" aria-label="수납 입력 방식">
+        <button type="button" aria-pressed="true" data-mode="single">개별 수납</button>
+        <button type="button" aria-pressed="false" data-mode="joint" aria-controls="jointPayment">형제·자매 공동 수납</button>
+      </div>
+      <section id="jointPayment" aria-label="공동 수납" hidden></section>
       <div class="tuition-modal-grid">
         <div class="field">
           <label for="tuitionPaymentDueDate">귀속 월 / 납입 기한 <span class="tuition-field-hint">해당 월 1일</span></label>
@@ -21124,6 +21129,7 @@
       getDeskCardUsage: true, saveDeskCardUsage: true, getDeskCardUsageImportPreview: true, importDeskCardUsage: true, getDeskSuppliesData: true, adjustDeskSupplyConsumable: true, saveDeskSupplyConsumable: true, deleteDeskSupplyConsumable: true, saveDeskSupplyAsset: true, deleteDeskSupplyAsset: true, saveDeskSupplyPurchaseState: true, saveDeskSuppliesSnapshot: true,
       getDeskRecruitingApplicantsData: true, saveDeskRecruitingApplicant: true, addDeskRecruitingApplicantComment: true, deleteDeskRecruitingApplicant: true,
       getDeskBreakDay: true, saveDeskBreak: true, getDeskOfficeHistory: true, getDeskOffice: true, saveDeskOffice: true, getDeskRewards: true, getDeskRewardStudents: true, saveDeskReward: true,
+      getTuitionJointOptions: true, previewTuitionJointPayment: true, appendTuitionJointPayment: true,
       getTuitionAccruals: true, getTuitionDifficulty: true, getTuitionIdentityLinks: true, saveTuitionIdentityLink: true, getTuitionBootstrapData: true, getTuitionMonthSummary: true, getTuitionStudentMonthlyHistory: true, getTuitionStudentMemoNotes: true, getTuitionGuideDashboard: true, getTuitionGuideCalendar: true, getTuitionMonthlySalesOverview: true, getTuitionTeacherSales: true, getTuitionInactiveStudentCandidates: true, getTuitionPaymentHistory: true, previewTuitionPaymentLink: true, getTuitionPaymentLinkHistory: true, importTuitionPaymentLink: true,
       createTuitionMonth: true, saveTuitionStatusOnly: true, saveTuitionFollowup: true, saveTuitionStudentMemo: true, saveTuitionAmountAdjustment: true, appendTuitionPaymentEntry: true, updateTuitionPaymentEntry: true, deleteTuitionPaymentEntry: true,
       savePayrollCenterVisit: true, getPayrollCenterHistory: true, getPayrollStaffMonth: true, savePayrollStaffTimes: true, savePayrollStaffFinalization: true, getPayrollFinalizations: true, savePayrollFinalization: true, getPayrollBootstrapData: true, getPayrollMonthSummary: true, getPayrollWorkbookExport: true, getPayrollMonthlyAnalysis: true, getPayrollSettings: true, savePayrollSettings: true, savePayrollIntranetRequest: true, savePayrollOverrides: true
@@ -40908,7 +40914,7 @@
           '<td>' + escapeHtml(row.paymentType || "-") + (row.cardCompany ? '<span class="tuition-payment-card-company">' + escapeHtml(row.cardCompany) + '</span>' : '') + '</td>' +
           '<td>' + escapeHtml(row.approvalNo || "-") + '</td>' +
           '<td class="memo-col">' + (hasIssue
-            ? '<span class="tuition-issue-tooltip" tabindex="0"><span class="tuition-issue-chip has">이슈있음</span><span class="tuition-issue-tooltip-text" role="tooltip">' + escapeHtml(issueMemo) + '</span></span>'
+            ? '<span class="tuition-issue-tooltip" tabindex="0"><span class="tuition-issue-chip ' + (issueMemo.startsWith("[공동수납 #") ? 'joint-badge">공동수납' : 'has">이슈있음') + '</span><span class="tuition-issue-tooltip-text" role="tooltip">' + escapeHtml(issueMemo) + '</span></span>'
             : '<span class="tuition-issue-chip" title="이슈 없음">이슈없음</span>') + '</td>' +
           '<td class="tuition-payment-action-cell"><div class="tuition-payment-actions">' +
             '<button type="button" class="tuition-payment-edit-btn" data-edit-payment-key="' + escapeHtml(getTuitionPaymentClientMergeKey_(row)) + '" aria-label="' + escapeHtml(formatStudentName(row.studentName)) + ' 수납 내역 수정" title="수납 내역 수정">' + tuitionDetailIcon_('edit') + '</button>' +
@@ -43387,6 +43393,7 @@
     }
 
     function setTuitionRefundMode_(enabled, requiresRefundReason) {
+      window.DeskJoint?.reset(!enabled);
       state.tuition.refundMode = enabled;
       document.querySelector('label[for="tuitionPaymentAmount"]').textContent = enabled ? '환불 금액 (원)' : '수납 금액 (원)';
       document.querySelector('label[for="tuitionPaymentPaidAt"]').textContent = enabled ? '환불 일자' : '납부 일자';
@@ -43432,6 +43439,7 @@
 
     function closeTuitionPaymentModal_() {
       if (state.tuition.savingPayment) return;
+      window.DeskJoint?.reset(false);
       tuitionPaymentModalEl.style.display = "none";
       state.tuition.paymentTarget = null;
       state.tuition.paymentEditTarget = null;
@@ -43489,6 +43497,7 @@
       }
       var isRefund = target.itemName === "환불금액" || toNumber(target.amount, 0) > 0;
       setTuitionRefundMode_(isRefund, target.itemName === "환불금액");
+      window.DeskJoint?.reset(false);
       state.tuition.paymentEditTarget = target;
       state.tuition.paymentTarget = findTuitionRowByStudent(target.studentName) || { studentName: target.studentName };
       tuitionPaymentModalTitleEl.textContent = isRefund ? "환불 내역 수정" : "수납 내역 수정";
@@ -43831,6 +43840,7 @@
     }
 
     function saveTuitionPaymentEntry() {
+      if (tuitionPaymentModalEl.classList.contains("is-joint")) return;
       var target = state.tuition.paymentTarget;
       var editTarget = state.tuition.paymentEditTarget;
       var isEdit = Boolean(editTarget);
@@ -46896,6 +46906,8 @@ window.SeduHubAdapter={
 
     // Scope feature revisions to the methods they provide.
     function deskMethodBase_(fnName, payload) {
+      if (["getTuitionJointOptions","previewTuitionJointPayment","appendTuitionJointPayment"].includes(fnName))
+        return "https://joint-1223---desk-portal-api-furtzykzmq-du.a.run.app";
       if ((["getDeskPortalConfig", "saveDeskPortalConfig"].includes(fnName) && payload?.scope === "daily" && payload.key === "fixedSchedule") ||
           (fnName === "saveDeskScheduleEntry" && payload?.recommendation)) {
         return "https://fixed-1222---desk-portal-api-furtzykzmq-du.a.run.app";
@@ -47046,7 +47058,7 @@ window.SeduHubAdapter={
     function getRunServerTimeoutMs_(fnName) {
       var name = String(fnName || "");
       if (name === "getPayrollWorkbookExport") return 180000;
-      if (/^(getPayrollBootstrapData|getPayrollMonthSummary|getPayrollMonthlyAnalysis|getTuitionBootstrapData|getTuitionMonthSummary|getTuitionMonthlySalesOverview|getTuitionTeacherSales|getTuitionAccruals)$/.test(name)) return RUN_SERVER_HEAVY_READ_TIMEOUT_MS;
+      if (/^(getPayrollBootstrapData|getPayrollMonthSummary|getPayrollMonthlyAnalysis|getTuitionBootstrapData|getTuitionMonthSummary|getTuitionMonthlySalesOverview|getTuitionTeacherSales|getTuitionAccruals|getTuitionJointOptions|previewTuitionJointPayment|appendTuitionJointPayment)$/.test(name)) return RUN_SERVER_HEAVY_READ_TIMEOUT_MS;
       if (isRunServerWriteApi_(name)) return RUN_SERVER_WRITE_TIMEOUT_MS;
       return RUN_SERVER_DEFAULT_TIMEOUT_MS;
     }
@@ -47153,7 +47165,8 @@ window.SeduHubAdapter={
 <script src="./tuition-recent.js?v=20261219-business2"></script>
 <link rel="stylesheet" href="./tuition-business-report.css?v=20261220-blue">
 <script src="./tuition-business-report.js?v=20261219-1"></script>
-<script src="./tuition-redesign.js?v=20261208-recent-tabs"></script>
+<script src="./tuition-redesign.js?v=20261223-joint"></script>
+<script src="./joint-payment.js?v=20261223-joint"></script>
 <link rel="stylesheet" href="./tuition-sales.css?v=20261220-blue">
 <script src="./tuition-sales.js?v=20261220-blue"></script>
 <script src="./tuition-groups.js?v=20261104-grade"></script>
@@ -47204,6 +47217,7 @@ DeskMiniOffice.init({
 <script src="./payroll-export.js?v=20261009"></script>
 <link rel="stylesheet" href="./routine-distribution.css?v=20261220-blue"><script src="./routine-distribution.js?v=20261202-menu-ux"></script>
 <link rel="stylesheet" href="./desk-studio.css?v=20261220-blue">
+<link rel="stylesheet" href="./joint-payment.css?v=20261223-joint">
 <link rel="stylesheet" href="./schedule-insights.css?v=20261222-fixed1">
 <script src="./desk-studio.js?v=20261220-1"></script>
 </body>

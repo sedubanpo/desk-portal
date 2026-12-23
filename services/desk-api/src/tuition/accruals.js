@@ -1,3 +1,4 @@
+import {siblingIdsForDocuments} from './student-siblings.js';
 // The student/month charge follows Intranet's saved lessons, fee history and discount rules.
 // This reader has no writes. Future lessons never enlarge today's unpaid amount.
 import {createReadCache} from '../payroll/read-cache.js';
@@ -136,7 +137,7 @@ export function chargesByDeskName(roster, evidence, monthlyLinks, portalLinks,ch
   }
   return Object.fromEntries([...result].filter(([name])=>visibleNames.has(name)));
 }
-export function createAccrualReader(db,{now=()=>new Date()}={}) {
+export function createAccrualReader(db,{now=()=>new Date(),includeIdentity=false}={}) {
   const cache=createReadCache({ttlMs:2*60*1000,maxEntries:4}), inflight=new Map(),runHistory=historyQueue();
   return async function getTuitionAccruals({monthName:input,forceRefresh=false}={}){
     const monthKey=monthName(input);
@@ -148,7 +149,7 @@ export function createAccrualReader(db,{now=()=>new Date()}={}) {
       const inMonth=(collection,field)=>db.collection(collection).where('month','==',month).select(field).limit(5001).get();
       const [current,legacy,drafts,rosterSnap,session,snapshot,monthly,portal]=await Promise.all([
         inMonth('intranetStudentPeriods','studentId'),inMonth('intranetLegacyPeriods','studentId'),inMonth('intranetLessonDrafts','lesson.studentId'),
-        db.collection('students').select('name','studentName','mergedInto','isAlias','status','identityStatus','registrationStatus','enrollmentStatus','active','isActive').limit(5001).get(),
+        db.collection('students').select('name','studentName','mergedInto','isAlias','status','identityStatus','registrationStatus','enrollmentStatus','active','isActive',...(includeIdentity?['motherContact','motherPhone','fatherContact','fatherPhone','canonicalStudentId','campusId','school','grade']:[])).limit(5001).get(),
         db.doc('intranetLessonSessionDecisions/'+month).get(),db.doc('tuitionMonthSnapshots/'+snapshotId(monthKey)).get(),
         db.collection('intranetDeskStudentMappings').where('month','==',month).select('studentId','deskName').limit(5001).get(),
         db.collection('tuitionIdentityLinks').select('studentName','studentId').limit(5001).get()
@@ -165,6 +166,15 @@ export function createAccrualReader(db,{now=()=>new Date()}={}) {
         ...[...monthLinks,...portalLinks].filter(l=>deskNames.has(studentName(l.deskName||l.studentName).normalize('NFC'))).map(l=>l.studentId),
         ...evidence.map(e=>e.studentId)]);
       const charges=await readCharges(db,[...eligible].filter(id=>validIds.has(id)),month,through,decisions,roster,runHistory);
+      if (includeIdentity) {
+        const siblings = siblingIdsForDocuments(rosterSnap.docs);
+        for (const doc of rosterSnap.docs) {
+          const charge = charges.get(doc.id), student = doc.data();
+          if (!charge || (student.campusId && student.campusId !== 'banpo')) continue;
+          charges.set(doc.id, {...charge, studentId:doc.id, siblingIds:[...(siblings.get(doc.id)||[])],
+            school:String(student.school||''), grade:String(student.grade||'')});
+        }
+      }
       const byName=chargesByDeskName(roster,evidence,monthLinks,portalLinks,charges);
       return {success:true,monthName:monthKey,through,computedAt:now().toISOString(),modelVersion:billingModelVersion,byName};
     },{forceRefresh:forceRefresh===true}).then(result=>result.value);
