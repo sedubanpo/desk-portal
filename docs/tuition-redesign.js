@@ -448,17 +448,20 @@
     listRows:function(rows){
       var notice = difficultyNotice();
       var differences = 0;
-      var filtered = rows.filter(function(row) {
-        if (window.TuitionAssignees && !TuitionAssignees.matches(row.studentName)) return false;
+      // Compare all owners under the same list filters, before pagination and owner selection.
+      var scope = rows.filter(function(row) {
         if (selectedGrade !== '전체' && tuitionGradeLabel_(row) !== selectedGrade) return false;
         if (selectedDifficulty !== '전체' && (notice || (tuitionDifficultyItem_(row.studentName).grade || '미책정') !== selectedDifficulty)) return false;
         var figures=tuitionAccrualFigures_(row);
         var differs=TuitionReconciliation.compare(row,figures,'guide').state==='different';
-        if(differs) differences++;
+        if(differs && (!window.TuitionAssignees || TuitionAssignees.matches(row.studentName))) differences++;
         if(differenceOnly && !differs) return false;
         if(incurredDueOnly && !(figures.owed>0)) return false;
         return !blacklistOnly || !!(state.tuition.blacklist && state.tuition.blacklist.has(formatStudentName(row.studentName)));
       });
+      var awaitingAmounts = (differenceOnly || incurredDueOnly) && !accrualsReady();
+      window.TuitionAssignees?.renderSummary(scope, notice || (awaitingAmounts ? TuitionRedesign.listEmptyMessage() : ''));
+      var filtered = window.TuitionAssignees ? scope.filter(function(row){return TuitionAssignees.matches(row.studentName);}) : scope;
       var known = accrualsReady() && !notice && !state.tuition.pendingSummary;
       differenceCount.textContent=known?String(differences):'';
       differenceButton.setAttribute('aria-label',known?'수강료 차이 '+differences+'명':'수강료 차이');

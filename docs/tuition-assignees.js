@@ -26,15 +26,20 @@
   filter.onchange = () => {
     filter.classList.toggle('ta-selected', !!filter.value);
     applyTuitionLocalFilters_();
+    tuitionStudentBodyEl.closest('.tuition-table-wrap')?.scrollTo(0, 0);
   };
   retry.onclick = () => { load(); refreshRows(); };
   function options() {
     const previous = filter.value;
     filter.replaceChildren(new Option('전체', ''), new Option('미지정', 'none'));
+    if (status === 'ready' && state.tuition.allRows?.some(row => !rows.get(key(row.studentName))?.studentId))
+      filter.add(new Option('학생 연결 확인', 'unlinked'));
     if (staff.has(account())) filter.add(new Option('내 담당 학생', 'mine'));
     for (const person of staff.values()) {
       filter.add(new Option(person.name + (person.active ? '' : ' (비활성)'), 'uid:' + person.uid));
     }
+    const former = new Set([...rows.values()].flatMap(row => row.uids).filter(uid => !staff.has(uid)));
+    for (const uid of former) filter.add(new Option(personLabel(uid), 'uid:' + uid));
     if (previous && ![...filter.options].some(option => option.value === previous))
       filter.add(new Option('이전 담당자', previous));
     filter.value = previous;
@@ -44,7 +49,9 @@
   const matches = name => {
     if (!filtered()) return true;
     const item = rows.get(key(name));
-    if (status !== 'ready' || !item?.studentId) return false;
+    if (status !== 'ready') return false;
+    if (filter.value === 'unlinked') return !item?.studentId;
+    if (!item?.studentId) return false;
     if (filter.value === 'none') return !item.uids.length;
     return item.uids.includes(filter.value === 'mine' ? account() : filter.value.slice(4));
   };
@@ -75,6 +82,7 @@
   function refreshRows() {
     syncSelection();
     if (filtered()) return renderTuitionStudentRows();
+    renderSummary();
     // A late response must not replace a status editor, selection or other cells.
     tuitionStudentBodyEl.querySelectorAll('[data-ta-student]').forEach(el => {
       const focused = document.activeElement === el, parent = el.parentElement;
@@ -86,6 +94,8 @@
     generation++;
     status = 'idle';
     currentAccount = currentMonth = '';
+    summaryScope = [];
+    summaryNotice = '';
     rows.clear();
     staff.clear();
     editor = null;
@@ -110,6 +120,7 @@
     currentAccount = account();
     rows.clear();
     status = 'loading';
+    renderSummary();
     syncSelection();
     retry.hidden = true;
     filter.disabled = true;
@@ -121,9 +132,9 @@
       if (!result?.success || !Array.isArray(result.rows) || !Array.isArray(result.staff)) throw Error();
       staff = new Map(result.staff.map(person => [person.uid, person]));
       rows = new Map(result.rows.map(row => [key(row.studentName), row]));
+      status = 'ready';
       options();
       lastRead = Date.now();
-      status = 'ready';
     } catch {
       if (!valid()) return;
       status = 'error';
@@ -162,6 +173,130 @@
     const targets = names.map(name => ({name, item:roster.has(key(name)) ? rows.get(key(name)) : null}));
     openEditor(targets, true);
   };
+
+  // The summary and the table share the filtered, unpaginated set of ledger rows.
+  const grades = ['S','A','B','C','미책정'];
+  const summary = document.createElement('section');
+  summary.className = 'ta-summary';
+  summary.hidden = true;
+  summary.setAttribute('aria-label','담당자별 수납 현황');
+  summary.innerHTML = `<div class="ta-heading">
+    <h3><svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3v14h14M7 4h9M7 9h5M7 14h7"/></svg>담당자별 수납 현황</h3>
+    <span class="ta-current" role="status"></span>
+    <span class="ta-hint">담당자를 누르면 아래에 해당 학생만 표시됩니다.</span>
+    <button type="button" aria-expanded="true" aria-controls="taSummaryBody">접기</button>
+  </div>
+  <div id="taSummaryBody">
+    <div class="ta-matrix"></div>
+    <p class="ta-basis"></p>
+  </div>`;
+  bar.before(summary);
+  const matrix = summary.querySelector('.ta-matrix');
+  const toggle = summary.querySelector('.ta-heading button');
+  const current = summary.querySelector('.ta-current');
+  const basis = summary.querySelector('.ta-basis');
+  const body = summary.querySelector('#taSummaryBody');
+  let summaryScope = [], summaryNotice = '', lastContent = '';
+  toggle.onclick = () => {
+    body.hidden = !body.hidden;
+    toggle.textContent = body.hidden ? '펼치기' : '접기';
+    toggle.setAttribute('aria-expanded', String(!body.hidden));
+  };
+  const selectedGroup = () => filter.value === 'mine' ? 'uid:' + account() : filter.value;
+  matrix.onclick = event => {
+    const trigger = event.target.closest('button[data-ta-group]');
+    if (!trigger || status !== 'ready') return;
+    const value = trigger.dataset.taGroup;
+    filter.value = value === selectedGroup() ? '' : value;
+    filter.dispatchEvent(new Event('change', {bubbles:true}));
+  };
+  function collectGroups() {
+    const groups = new Map();
+    function group(value, label) {
+      if (!groups.has(value)) groups.set(value, {value, label, total:0, paid:0, levels:[0,0,0,0,0]});
+      return groups.get(value);
+    }
+    const all = group('', '전체 학생');
+    for (const uid of staff.keys()) group('uid:' + uid, personLabel(uid));
+    const none = group('none','미지정');
+    let shared = 0;
+    for (const row of summaryScope) {
+      const item = rows.get(key(row.studentName));
+      const index = grades.indexOf(tuitionDifficultyItem_(row.studentName).grade);
+      const paid = isTuitionPaidStatus_(row.unpaidStatus);
+      function count(bucket) {
+        bucket.total++;
+        if (paid) bucket.paid++;
+        bucket.levels[index < 0 ? 4 : index]++;
+      }
+      count(all);
+      if (!item?.studentId) { count(group('unlinked','학생 연결 확인')); continue; }
+      if (!item.uids.length) { count(none); continue; }
+      if (item.uids.length > 1) shared++;
+      for (const uid of item.uids) count(group('uid:' + uid, personLabel(uid)));
+    }
+    const owners = [...groups.values()].filter(g => g.value.startsWith('uid:'));
+    owners.sort((a,b) => b.total - a.total || a.label.localeCompare(b.label, 'ko'));
+    const ordered = [all, ...owners, none];
+    if (groups.has('unlinked') || filter.value === 'unlinked') ordered.push(group('unlinked','학생 연결 확인'));
+    return { ordered, shared, all, active:groups.get(selectedGroup()) };
+  }
+  function summaryRow(group, ready, max) {
+    const {value,label,total,paid,levels} = group, unpaid = total - paid;
+    const percent = total ? (100 * paid / total) : 0;
+    const rate = total ? Number(percent.toFixed(1)) + '%' : '–';
+    const gradeText = ready ? grades.map((grade,i) => grade + ' ' + levels[i] + '명').join(', ')
+      : state.tuition.difficulty?.status === 'error' ? '난이도 조회 실패' : '난이도 확인 중';
+    const description = `${label} ${total}명, ${gradeText}, 납부 완료 ${paid}명, 미납 ${unpaid}명, 완료율 ${rate}`;
+    return `<button type="button" class="ta-line" data-ta-group="${esc(value)}" aria-pressed="${value === selectedGroup()}"
+        aria-label="${esc(description)}" aria-controls="tuitionStudentBody">
+      <span class="ta-label"><span>${esc(label)}</span></span>
+      <span class="ta-load"><strong>${total}명</strong>${value ? `<i><b style="width:${total * 100 / max}%"></b></i>` : ''}</span>
+      <span class="ta-levels">${levels.map((n,i) => `<span data-grade="${grades[i]}" class="${ready && n ? 'ta-populated' : ''}">
+          <small>${grades[i]}</small>${ready ? n : '–'}</span>`).join('')}</span>
+      <span class="ta-paid"><small>완료 </small>${paid}</span>
+      <span class="ta-unpaid"><small>미납 </small>${unpaid}</span>
+      <span class="ta-rate"><i class="${total ? 'ta-filled' : ''}"><b style="width:${percent}%"></b></i>${rate}</span>
+    </button>`;
+  }
+  function renderSummary(scope, message = '') {
+    if (scope) { summaryScope = scope; summaryNotice = message; }
+    summary.hidden = status === 'idle' || !month() || currentAccount !== account();
+    if (summary.hidden) { lastContent = ''; matrix.replaceChildren(); current.textContent = basis.textContent = ''; return; }
+    const pending = state.tuition.pendingSummary || currentMonth !== month() || state.tuition.ledgerMonth !== month();
+    const problem = status === 'error' ? '담당자 조회에 실패했습니다. 담당자 필터 옆에서 다시 조회해 주세요.'
+      : status !== 'ready' || pending ? '담당자별 현황을 불러오는 중입니다.' : summaryNotice;
+    if (problem) {
+      lastContent = '';
+      current.textContent = basis.textContent = '';
+      matrix.innerHTML = `<p role="status">${esc(problem)}</p>`;
+      return;
+    }
+    const difficulty = state.tuition.difficulty;
+    const ready = difficulty?.month === month() && difficulty.status === 'ready';
+    const {ordered, shared, all, active} = collectGroups();
+    const max = Math.max(1, ...ordered.slice(1).map(g => g.total));
+    const focused = matrix.contains(document.activeElement) ? document.activeElement.dataset.taGroup : null;
+    current.textContent = filtered() ? (active?.label || filter.selectedOptions[0]?.textContent || '') + ' · ' + (active?.total || 0) + '명'
+      : '전체 ' + all.total + '명';
+    summary.querySelector('.ta-hint').textContent = filtered() ? '전체 학생을 누르면 담당자 필터가 해제됩니다.' : '담당자를 누르면 아래에 해당 학생만 표시됩니다.';
+    const header = `<div class="ta-line ta-columns" aria-hidden="true">
+      <span>담당자</span><span>학생 수</span><span class="ta-levels">${grades.map(g=>`<span data-grade="${g}">${g}</span>`).join('')}</span>
+      <span class="ta-paid">납부 완료</span><span class="ta-unpaid">미납</span><span class="ta-rate">완료율</span>
+    </div>`;
+    const content = header + ordered.map(group => summaryRow(group, ready, max)).join('');
+    if (lastContent !== content) {
+      lastContent = content;
+      matrix.innerHTML = content;
+      if (focused != null) [...matrix.querySelectorAll('button')].find(el=>el.dataset.taGroup === focused)?.focus({preventScroll:true});
+    }
+    const notes = [];
+    if (!ready) notes.push(difficulty?.status === 'error' ? '난이도 조회 실패 · 새로고침해 주세요.' : '난이도 조회 중');
+    if (shared) notes.push(`공동 담당 ${shared}명은 담당자별로 집계하고 전체에서는 한 번만 셉니다.`);
+    notes.push('이월금은 납부 완료에 포함됩니다.');
+    basis.textContent = notes.join(' ');
+  }
+
 
   const dialog = document.createElement('dialog');
   dialog.id = 'tuitionAssigneeDialog';
@@ -345,6 +480,6 @@
     dialog.showModal();
     (modes[0] || search || checks[0] || form.querySelector('[data-close]')).focus({preventScroll:true});
   }
-  window.TuitionAssignees = { load, ensureLoaded, reset, button, matches, filtered, notice, syncSelection };
+  window.TuitionAssignees = { load, ensureLoaded, reset, button, matches, filtered, notice, syncSelection, renderSummary };
   if (state.tuition.ledgerMonth && state.tuition.allRows?.length) { load(); renderTuitionStudentRows(); }
 })();

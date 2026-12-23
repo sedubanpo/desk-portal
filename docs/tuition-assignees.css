@@ -126,3 +126,96 @@ body #moduleTuition #tuitionStudentListPanel .ta-selection button[data-batch]:en
   #tuitionAssigneeDialog .ta-targets {font-size:12px;}
   #tuitionAssigneeDialog .ta-targets strong {font-size:14px; margin-right:6px;}
 }
+
+/* Owner comparison uses the width of the ledger, which also changes with the side panel. */
+#tuitionStudentListPanel .ta-summary {
+  container:ta-overview / inline-size; margin:14px 0; min-width:0; border:1px solid #dbe4f1;
+  border-radius:12px; background:#fff; color:#1a2c48; font-variant-numeric:tabular-nums;
+}
+.ta-summary [hidden],#tuitionStudentListPanel .ta-summary[hidden] {display:none;}
+.ta-summary .ta-heading,.ta-summary .ta-heading h3 {display:flex; align-items:center; gap:8px;}
+.ta-summary .ta-heading {min-height:48px; padding:0 10px 0 14px; flex-wrap:wrap;}
+#tuitionStudentListPanel .ta-heading h3 {color:#142544; font-size:14px; margin:0; font-weight:750;}
+.ta-summary .ta-heading svg {color:#2258d6;}
+.ta-summary .ta-hint {font-size:12px; color:#576b85; margin-left:6px;}
+.ta-summary:has([aria-expanded=false]) .ta-hint {display:none;}
+.ta-summary .ta-current {font-size:12px; font-weight:650; color:#2252be;}
+body #moduleTuition .ta-heading button {
+  background:transparent; color:#456182; margin-left:auto; min-height:36px; border:none; box-shadow:none;
+  display:inline-flex; align-items:center; gap:8px; padding:0 9px; font-size:12px; font-weight:600; border-radius:7px;
+}
+.ta-heading button::after {content:""; width:6px; height:6px; border:solid currentColor; border-width:1.5px 1.5px 0 0; transform:translateY(2px) rotate(-45deg);}
+.ta-heading button[aria-expanded=false]::after {transform:translateY(-2px) rotate(135deg);}
+body #moduleTuition .ta-heading button:hover {background:#eef3fd;}
+.ta-summary .ta-matrix {max-height:min(456px,53dvh); overflow:auto; overscroll-behavior:auto; scroll-padding-top:36px;}
+#tuitionStudentListPanel .ta-summary p {font-size:12px; color:#546783; margin:0; padding:9px 15px; line-height:1.6; word-break:keep-all;}
+.ta-summary .ta-basis {border-top:1px solid #e9eef6;}
+body #moduleTuition #tuitionStudentListPanel .ta-matrix .ta-line {
+  display:grid; grid-template-columns:minmax(98px,1.1fr) minmax(75px,1fr) minmax(210px,2.2fr) minmax(64px,.65fr) minmax(41px,.5fr) minmax(108px,1.3fr);
+  align-items:center; gap:10px; width:100%; min-height:42px; padding:6px 14px; box-sizing:border-box;
+  margin:0; border:0; border-top:1px solid #eff2f7; border-radius:0; background:#fff; box-shadow:none;
+  font-size:13px; font-weight:550; line-height:1.4; text-align:center; color:#233756; white-space:normal;
+}
+body #moduleTuition #tuitionStudentListPanel .ta-matrix .ta-columns {
+  position:sticky; top:0; z-index:1; background:#f5f7fb; color:#52657e; font-size:12px;
+  font-weight:650; min-height:34px; padding-block:4px; border-top-color:#e7edf5;
+}
+.ta-summary .ta-columns>span:first-child {text-align:left;}
+.ta-line .ta-label {display:flex; align-items:center; gap:6px; text-align:left; font-weight:700; overflow-wrap:anywhere;}
+.ta-line .ta-label::after {
+  content:""; display:block; flex:none; width:5px; height:5px; border:solid #91a3c0;
+  border-width:1.5px 1.5px 0 0; transform:rotate(45deg);
+}
+.ta-line[aria-pressed=true] .ta-label::after {transform:rotate(135deg); margin-top:-3px; border-color:currentColor;}
+.ta-summary .ta-load,.ta-summary .ta-rate {display:flex; align-items:center; justify-content:flex-end; gap:8px; font-weight:700;}
+.ta-summary .ta-load {display:grid; grid-template-columns:3.4em minmax(0,1fr); text-align:right;}
+.ta-summary .ta-load strong {white-space:nowrap;}
+.ta-summary .ta-rate {display:grid; grid-template-columns:minmax(0,1fr) 52px; text-align:right;}
+.ta-summary .ta-columns .ta-rate {display:block; text-align:center;}
+.ta-line i {display:block; min-width:0; width:100%; height:7px; overflow:hidden; border-radius:4px; background:#e9eef6;}
+.ta-line i b {display:block; height:100%; background:#779df3; border-radius:inherit;}
+.ta-line .ta-rate .ta-filled {background:#f1ae97;}
+.ta-line .ta-rate i b {background:#16967e; border-radius:0;}
+.ta-line .ta-paid {color:#087360; font-weight:700;}
+.ta-line .ta-unpaid {color:#ad4626; font-weight:700;}
+.ta-line small {display:none;}
+.ta-summary .ta-levels {display:grid; grid-template-columns:repeat(4,1fr) 1.32fr; align-items:center; gap:4px;}
+.ta-levels [data-grade] {display:block; border-radius:5px; color:#8290a6; padding:4px 0; font-weight:600; font-size:12px;}
+.ta-levels [data-grade="S"] {--grade-bg:#fae6f2; --grade-text:#8d2d65;}
+.ta-levels [data-grade="A"] {--grade-bg:#ffeedb; --grade-text:#904b0d;}
+.ta-levels [data-grade="B"] {--grade-bg:#e6efff; --grade-text:#2456aa;}
+.ta-levels [data-grade="C"] {--grade-bg:#def3e9; --grade-text:#186944;}
+.ta-levels [data-grade="미책정"] {--grade-bg:#eef1f6; --grade-text:#465b79;}
+.ta-levels .ta-populated {background:var(--grade-bg); color:var(--grade-text); font-weight:700;}
+.ta-columns .ta-levels span {color:var(--grade-text); padding:0;}
+body #moduleTuition #tuitionStudentListPanel .ta-matrix button.ta-line:hover {background:#f5f8ff;}
+body #moduleTuition #tuitionStudentListPanel .ta-matrix button.ta-line[aria-pressed=true] {box-shadow:inset 3px 0 #245be2; background:#edf4ff; color:#1648bf;}
+body #moduleTuition #tuitionStudentListPanel .ta-summary button:focus-visible {outline:2px solid #1e55d2; outline-offset:-3px;}
+@container ta-overview (max-width:710px) {
+  body #moduleTuition #tuitionStudentListPanel .ta-matrix .ta-columns {display:none;}
+  body #moduleTuition #tuitionStudentListPanel .ta-matrix button.ta-line {
+    grid-template-columns:1fr auto auto auto; grid-template-areas:"name size paid unpaid" "grades grades grades grades" "rate rate rate rate";
+    gap:6px 12px; padding:10px 13px; font-size:12px;
+  }
+  .ta-summary .ta-label {grid-area:name; font-size:13px;}
+  .ta-summary .ta-levels {grid-area:grades;}
+  .ta-summary .ta-hint {display:none;}
+  .ta-summary .ta-load {grid-area:size; display:block;}
+  .ta-summary .ta-load i {display:none;}
+  .ta-summary .ta-paid {grid-area:paid;}
+  .ta-summary .ta-unpaid {grid-area:unpaid;}
+  .ta-summary .ta-rate {grid-area:rate; font-size:11px; grid-template-columns:minmax(0,1fr) 44px;}
+  .ta-summary .ta-rate i {height:5px;}
+  .ta-summary .ta-line small {display:inline; margin-right:3px; font-size:11px; font-weight:550;}
+  .ta-summary .ta-levels [data-grade] {display:flex; gap:2px; align-items:center; justify-content:center; flex-wrap:wrap; background:var(--grade-bg); color:var(--grade-text);}
+  .ta-summary .ta-matrix {scroll-padding-top:0;}
+  .ta-summary .ta-heading {gap:4px 8px; padding:4px 8px 4px 12px;}
+  #tuitionStudentListPanel .ta-heading h3 {font-size:13px;}
+  .ta-summary .ta-current {font-size:11px;}
+}
+@container ta-overview (max-width:340px) {
+  body #moduleTuition #tuitionStudentListPanel .ta-matrix button.ta-line {gap:5px 7px; padding:9px 8px;}
+  .ta-summary .ta-heading svg {display:none;}
+  .ta-summary .ta-line small {margin:0; font-size:10px;}
+  .ta-summary .ta-levels {gap:3px; grid-template-columns:repeat(4,1fr) 1.55fr;}
+}
