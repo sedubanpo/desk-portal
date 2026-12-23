@@ -28,26 +28,27 @@ function candidates(snapshot, byName, primary) {
     const balance = Math.round(charge - collected);
     if (!Number.isSafeInteger(balance) || Math.abs(balance)>1e11) continue;
     people.push({name, id:row.studentId, school:row.school || '', grade:row.grade || '',
-      related:!!first?.siblingIds?.includes(row.studentId), charge, collected, balance, due:Math.max(0,balance)});
+      related:!!first?.siblingIds?.includes(row.studentId), incurred, charge, collected, balance, due:Math.max(0,balance)});
   }
   if (!people.some(p => p.name === primary)) reject('기준 학생의 연결, 수업 단가 또는 전월 잔액을 확인해 주세요.');
   return people;
 }
 
-// Largest remainders in integer won. Selected order breaks exact ties only.
-function apportion(total, weights) {
+// Largest remainders in whole won. Tie breaks must not depend on who opened the form.
+function apportion(total, weights, people) {
   const sum = BigInt(weights.reduce((a,b)=>a+b,0));
   if (!sum) return weights.map(()=>0);
   const products = weights.map(w => BigInt(w)*BigInt(total));
   const amounts = products.map(v => Number(v/sum));
-  const order = products.map((v,i)=>({i,remainder:v%sum})).sort((a,b)=>Number(b.remainder-a.remainder));
+  const order = products.map((v,i)=>({i,remainder:v%sum})).sort((a,b)=>Number(b.remainder-a.remainder) ||
+    (people[a.i].id<people[b.i].id ? -1 : 1));
   const spare = total-amounts.reduce((a,b)=>a+b,0);
   for (const {i} of order.slice(0,spare)) amounts[i]++;
   return amounts;
 }
 
 export function jointPlan(input, month, options) {
-  const {paidAt,business,students,lines,credit} = input;
+  const {paidAt,business,students,lines} = input;
   if (!/^20\d\d-\d\d-\d\d$/.test(paidAt) || !Number.isFinite(Date.parse(paidAt)) ||
       new Date(paidAt).toISOString().slice(0,10)!==paidAt) reject('납부일을 확인해 주세요.');
   if (!['반포','반포2관','세곡','압구정','대치'].includes(business)) reject('사업자를 선택해 주세요.');
@@ -57,8 +58,9 @@ export function jointPlan(input, month, options) {
   const people = students.map(s => {
     const match = options.find(p => p.id===s?.id && p.name===s?.name);
     if (!match) reject('학생 연결이나 발생 금액이 변경되었습니다. 다시 조회해 주세요.');
-    const {name,id,charge,collected,balance,due} = match;
-    return {name,id,charge,collected,balance,due};
+    if (s.automatic && !match.related) reject('보호자 연락처가 변경되었습니다. 함께 납부할 학생을 다시 확인해 주세요.');
+    const {name,id,incurred,charge,collected,balance,due} = match;
+    return {name,id,incurred,charge,collected,balance,due};
   });
   if (!Array.isArray(lines) || lines.length<1 || lines.length>10) reject('결제는 1~10건까지 입력할 수 있습니다.');
   const approvals = new Set();
@@ -74,11 +76,18 @@ export function jointPlan(input, month, options) {
   const total = tenders.reduce((a,b)=>a+b.amount,0);
   const due = people.reduce((a,p)=>a+p.due,0);
   const excess = Math.max(0,total-due);
-  if (excess && credit!=='equal' && !people.some(p=>p.id===credit)) reject('초과 수납액의 귀속을 선택해 주세요.');
-  const shares = apportion(Math.min(total,due), people.map(p=>p.due));
-  const extra = apportion(excess,people.map(p=>credit==='equal'||credit===p.id ? 1 : 0));
+  // Settle outstanding balances first. Only this month's actual lessons determine
+  // each student's share of new credit. Preserve hundredths of a won for weights.
+  const fees = people.map(p=>Math.max(0, Math.round(p.incurred*100)));
+  if (fees.some(fee=>!Number.isSafeInteger(fee))) reject('해당 월의 실제 수업료를 확인해 주세요.');
+  if (excess && !fees.some(Boolean))
+    reject('선택한 학생의 해당 월 수업료가 모두 0원이어서 초과분을 나눌 수 없습니다. 귀속 월과 결제액을 확인해 주세요.');
+  const shares = apportion(Math.min(total,due),people.map(p=>p.due),people);
+  const extra = apportion(excess,fees,people);
   people.forEach((p,i)=>{
-    p.amount = shares[i]+extra[i];
+    p.applied = shares[i];
+    p.carry = extra[i];
+    p.amount = p.applied+p.carry;
     p.balanceAfter = p.balance-p.amount;
   });
   // Each physical tender remains identifiable even if split across two or more accounts.
@@ -93,7 +102,7 @@ export function jointPlan(input, month, options) {
     });
     if (remaining) reject('결제 합계와 배분액을 확인해 주세요.');
   }
-  return {month,paidAt,business,people,lines:tenders,total,due,excess,credit:excess?credit:'',note:text(input.note,300)};
+  return {month,paidAt,business,people,lines:tenders,total,due,excess,credit:excess?'monthly-incurred':'',note:text(input.note,300)};
 }
 
 function checkDuplicates(plan, documents) {

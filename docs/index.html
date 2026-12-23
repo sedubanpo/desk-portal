@@ -20972,11 +20972,11 @@
           <h3 class="modal-title" id="tuitionPaymentModalTitle" style="font-size:20px;">수강료 납부 입력</h3>
           <div class="modal-sub" id="tuitionPaymentTarget">-</div>
         </div>
+        <div id="jointMode" hidden role="group" aria-label="수납 입력 방식">
+          <button type="button" aria-pressed="true" data-mode="single">개별 수납</button>
+          <button type="button" aria-pressed="false" data-mode="joint" aria-controls="jointPayment">형제·자매 공동 수납</button>
+        </div>
         <button class="modal-action ghost" id="closeTuitionPaymentBtn" type="button">닫기</button>
-      </div>
-      <div id="jointMode" hidden role="group" aria-label="수납 입력 방식">
-        <button type="button" aria-pressed="true" data-mode="single">개별 수납</button>
-        <button type="button" aria-pressed="false" data-mode="joint" aria-controls="jointPayment">형제·자매 공동 수납</button>
       </div>
       <section id="jointPayment" aria-label="공동 수납" hidden></section>
       <div class="tuition-modal-grid">
@@ -46907,7 +46907,7 @@ window.SeduHubAdapter={
     // Scope feature revisions to the methods they provide.
     function deskMethodBase_(fnName, payload) {
       if (["getTuitionJointOptions","previewTuitionJointPayment","appendTuitionJointPayment"].includes(fnName))
-        return "https://joint-1223---desk-portal-api-furtzykzmq-du.a.run.app";
+        return "https://joint-auto-1223---desk-portal-api-furtzykzmq-du.a.run.app";
       if ((["getDeskPortalConfig", "saveDeskPortalConfig"].includes(fnName) && payload?.scope === "daily" && payload.key === "fixedSchedule") ||
           (fnName === "saveDeskScheduleEntry" && payload?.recommendation)) {
         return "https://fixed-1222---desk-portal-api-furtzykzmq-du.a.run.app";
@@ -47166,7 +47166,7 @@ window.SeduHubAdapter={
 <link rel="stylesheet" href="./tuition-business-report.css?v=20261220-blue">
 <script src="./tuition-business-report.js?v=20261219-1"></script>
 <script src="./tuition-redesign.js?v=20261223-joint"></script>
-<script src="./joint-payment.js?v=20261223-joint"></script>
+<script src="./joint-payment.js?v=20261223-auto"></script>
 <link rel="stylesheet" href="./tuition-sales.css?v=20261220-blue">
 <script src="./tuition-sales.js?v=20261220-blue"></script>
 <script src="./tuition-groups.js?v=20261104-grade"></script>
@@ -47217,7 +47217,7 @@ DeskMiniOffice.init({
 <script src="./payroll-export.js?v=20261009"></script>
 <link rel="stylesheet" href="./routine-distribution.css?v=20261220-blue"><script src="./routine-distribution.js?v=20261202-menu-ux"></script>
 <link rel="stylesheet" href="./desk-studio.css?v=20261220-blue">
-<link rel="stylesheet" href="./joint-payment.css?v=20261223-joint">
+<link rel="stylesheet" href="./joint-payment.css?v=20261223-auto">
 <link rel="stylesheet" href="./schedule-insights.css?v=20261222-fixed1">
 <script src="./desk-studio.js?v=20261220-1"></script>
 </body>

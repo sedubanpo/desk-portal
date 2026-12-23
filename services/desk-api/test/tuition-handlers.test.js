@@ -1067,13 +1067,15 @@ test('joint receipts preserve each tender, the actual balances and every ledger 
   const options = await h.getTuitionJointOptions(input);
   assert.equal(options.people[1].related,true);
   assert.deepEqual(options.people.map(p=>p.due),[781251,3289375]);
-  assert.equal((await h.previewTuitionJointPayment(input)).success,false);
-  input.credit='equal';
+  assert.equal(options.people[0].incurred,881250.5);
   const preview = await h.previewTuitionJointPayment(input);
   assert.equal(preview.success,true,preview.message);
   assert.equal(preview.plan.total,13440000);
   assert.equal(preview.plan.excess,9369374);
-  assert.deepEqual(preview.plan.people.map(p=>p.balanceAfter),[-4684687,-4684687]);
+  const firstCarry = Math.round(9369374*881250.5/(881250.5+3289375));
+  assert.deepEqual(preview.plan.people.map(p=>p.balanceAfter),[-firstCarry,firstCarry-9369374]);
+  assert.deepEqual(preview.plan.people.map(p=>p.applied),[781251,3289375]);
+  assert.equal(preview.plan.credit,'monthly-incurred');
   assert.equal(store.transactionCount(),0);
   input.digest=preview.digest;
   const saved = await h.appendTuitionJointPayment(input,{uid:'staff'});
@@ -1111,4 +1113,55 @@ test('joint preview fails closed for unknown balances, changed amounts, duplicat
   byName.예시가.opening=null;
   assert.equal((await h.previewTuitionJointPayment(input)).success,false);
   assert.deepEqual(store.dump(),original);
+});
+
+test('joint overage uses incurred tuition alone, independent of opening, prior receipts and the initiating sibling',async()=>{
+  const {handlers:h,input,byName}=jointFixture();
+  // Prior credit and carry can invert which student owes more.
+  Object.assign(byName.예시가,{incurred:300000,incurredExact:300000,opening:-50000});
+  Object.assign(byName.예시나,{incurred:100000,opening:250000});
+  input.lines=[{paymentType:'현금',amount:500001}];
+  input.students[1].automatic=true;
+  const {plan}=await h.previewTuitionJointPayment(input);
+  assert.deepEqual(plan.people.map(p=>p.applied),[50000,350000]);
+  assert.deepEqual(plan.people.map(p=>p.carry),[75001,25000]);
+  assert.deepEqual(plan.people.map(p=>p.amount),[125001,375000]);
+  assert.equal(plan.people.reduce((sum,p)=>sum+p.amount,0),500001);
+  byName.예시가.siblingIds=[];
+  assert.match((await h.appendTuitionJointPayment({...input,digest:'0'.repeat(64)})).message,/보호자 연락처/);
+  input.students[1].automatic=false;
+  byName.예시가.incurredExact=100000;
+  const one=(await h.previewTuitionJointPayment(input)).plan;
+  input.students.reverse();
+  input.studentName=input.students[0].name;
+  const two=(await h.previewTuitionJointPayment(input)).plan;
+  assert.deepEqual(one.people.map(p=>p.amount),two.people.map(p=>p.amount).reverse());
+  assert.deepEqual(one.people.map(p=>p.carry),[75001,75000]);
+});
+
+test('joint receipts do not allocate excess to a sibling with zero lessons or invent a ratio',async()=>{
+  const {handlers:h,input,byName}=jointFixture();
+  byName.예시가.incurredExact=0;
+  const {plan}=await h.previewTuitionJointPayment(input);
+  assert.equal(plan.people[0].carry,0);
+  assert.equal(plan.people[1].carry,plan.excess);
+  byName.예시나.incurred=0;
+  byName.예시나.opening=20000;
+  assert.match((await h.previewTuitionJointPayment(input)).message,/모두 0원/);
+  input.lines=[{paymentType:'현금',amount:20000}];
+  assert.equal((await h.previewTuitionJointPayment(input)).plan.people[1].applied,20000);
+});
+
+test('three siblings and multiple tenders preserve each won on both axes',async()=>{
+  const {handlers:h,input,byName}=jointFixture();
+  byName.예시다={studentId:'three',incurred:120000,opening:-5000};
+  input.students.push({name:'예시다',id:'three'});
+  for (const amount of [1,901,4185624,4185625,4185626,4185627,10000000]) {
+    input.lines=[{paymentType:'현금',amount},{paymentType:'계좌이체',amount:1}];
+    const {plan}=await h.previewTuitionJointPayment(input);
+    assert.equal(plan.people.reduce((sum,p)=>sum+p.carry,0),plan.excess);
+    assert.equal(plan.people.reduce((sum,p)=>sum+p.applied,0),Math.min(plan.total,plan.due));
+    for (const line of plan.lines) assert.equal(line.parts.reduce((a,b)=>a+b,0),line.amount);
+    plan.people.forEach((p,i)=>assert.equal(plan.lines.reduce((sum,l)=>sum+l.parts[i],0),p.amount));
+  }
 });

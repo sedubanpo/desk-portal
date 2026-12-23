@@ -5,6 +5,8 @@
 }
 #tuitionPaymentModal.is-joint .modal-box > :is(.tuition-modal-grid,.modal-foot),
 #jointMode[hidden],#jointPayment[hidden],#jointPayment [hidden] { display:none!important }
+#tuitionPaymentModal .modal-head {flex-wrap:wrap;align-items:center;gap:10px}
+#tuitionPaymentModal.is-joint .modal-head {margin-bottom:10px;padding-bottom:12px}
 #jointMode {
   display:flex;
   gap:4px;
@@ -12,7 +14,7 @@
   border-radius:12px;
   width:fit-content;
   padding:4px;
-  margin:16px 0;
+  margin:0 0 0 auto;
 }
 #jointMode button,#jointPayment button {
   border:1px solid #d6dfef;
@@ -23,8 +25,15 @@
   font-weight:650;
   font-size:13px;
   border-radius:9px;
-  min-height:36px;
+  min-height:40px;
+  transition:background-color .14s,border-color .14s,scale .12s;
+
   cursor:pointer;
+}
+#jointMode button:active:enabled,#jointPayment button:active:enabled {scale:.96}
+@media(prefers-reduced-motion:reduce) {
+  #jointMode button,#jointPayment button {transition:none}
+  #jointMode button:active:enabled,#jointPayment button:active:enabled {scale:1}
 }
 #jointMode button { background:transparent;border-color:transparent }
 #jointMode button[aria-pressed=true] {color:#fff;background:#1e2c44;box-shadow:0 2px 4px #1b305521}
@@ -52,13 +61,13 @@
 #jointPayment :disabled:not(fieldset),#jointMode button:disabled {opacity:.55;cursor:default}
 #jointPayment input:disabled {background:#eef2f8}
 #jointPayment label {display:block;min-width:0;color:#405574;font-size:13px;font-weight:650}
-#jointPayment .jp-head,#jointPayment .jp-person,#jpSummary,#jointPayment .jp-actions {
+#jointPayment .jp-head,#jpSummary,#jointPayment .jp-actions {
   display:flex;
   align-items:center;
   justify-content:space-between;
   gap:12px;
 }
-#jointPayment .jp-head {font-size:16px;margin:20px 0 8px}
+#jointPayment .jp-head {font-size:16px;margin:10px 0 6px}
 #jointFields>.jp-head:first-child {margin-top:0}
 #jointPayment .jp-head span,#jointPayment p,#jpMatches,#jointStatus,#jointPayment small {
   color:#586c8a;
@@ -66,49 +75,88 @@
   font-weight:500;
 }
 #jointPayment p {margin:4px 0 12px}
-#jpStudents {border:1px solid #d9e4f7;border-radius:12px;background:#f6f9ff;margin-bottom:10px}
-#jointPayment .jp-person {padding:10px 14px}
-#jointPayment .jp-person + .jp-person {border-top:1px solid #d9e4f7}
-#jointPayment .jp-person div {flex:1}
-#jointPayment .jp-person div small:last-child {display:block}
-#jointPayment .jp-person strong,.joint-badge {color:#164ec4!important}
-#jointPayment .jp-person > small {width:50px;text-align:center}
+#jointPayment .jp-head button {padding:6px 10px;color:#2055c5;border-color:transparent;background:transparent}
+#jointPayment .jp-head #jpCount {font-size:14px;margin-left:4px;font-weight:700;color:#225bf3}
+#jpStudents {border:1px solid #dce5f3;border-radius:12px;overflow:hidden;margin-bottom:14px}
+#jpStudents :is(.jp-cols,.jp-person) {
+  display:grid;
+  grid-template-columns:minmax(200px,1.6fr) repeat(3,minmax(100px,1fr)) 48px;
+  gap:10px;
+  align-items:center;
+  text-align:right;
+  padding:9px 14px;
+}
+#jpStudents :is(.jp-cols,.jp-person)>:first-child {text-align:left}
+#jpStudents .jp-cols {background:#f3f6fb;font-size:12px;font-weight:650;color:#516788;padding-block:7px}
+#jpStudents .jp-person {border-top:1px solid #e6edf8;font-weight:600}
+#jpStudents .jp-person div small {display:block;margin-top:3px;font-size:12px}
+#jpStudents .jp-person>small {text-align:center}
+#jpStudents .jp-person button {padding:5px;color:#526581;border-color:transparent}
+#jpStudents .jp-person strong,.joint-badge {color:#164ec4!important}
+#jpStudents .jp-auto {border-radius:5px;background:#eaf1ff;padding:3px 6px;font-size:11px;font-weight:700;color:#164ec4;margin-left:3px}
+#jpChooser {margin-bottom:14px}
 #jpMatches {display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-#jointPayment :is([data-jp=student],[data-jp=line]),.tuition-issue-chip.joint-badge {background:#eff5ff;color:#184fc4;border-color:#cfddff}
+#jointPayment :is([data-jp=student],[data-jp=line],[data-jp=cash]),.tuition-issue-chip.joint-badge {background:#eff5ff;color:#184fc4;border-color:#cfddff}
 #jointPayment .jp-grid,#jointPayment .jp-line {display:grid;gap:10px;align-items:end;margin-bottom:12px}
-#jointPayment .jp-grid {grid-template-columns:1fr 1fr}
+#jointPayment .jp-grid {grid-template-columns:minmax(170px,1fr) 2fr;gap:18px}
+#jpBranchLabel {display:block;color:#405574;font-size:13px;font-weight:650;margin-bottom:5px}
+#jointPayment .tuition-business-buttons {max-width:none}
+#jointPayment .tuition-business-buttons button {padding:5px 2px}
+#jointPayment .tuition-business-buttons button[aria-pressed=true] {background:#1e2c44;border-color:#1e2c44;color:white}
+#jointPayment .jp-tools {display:flex;gap:6px;flex-wrap:wrap}
+#jointPayment .jp-tools [data-jp=memo] {margin-left:auto;color:#506485;border-color:transparent}
+#jointPayment #jpNote {margin:8px 0}
+#jointPayment .jp-line+.jp-line label {font-size:0}
+#jointPayment .jp-line+.jp-line :is(input,select) {margin-top:0}
+#jointPayment .jp-noncard+.jp-line:not(.jp-noncard) label {font-size:13px}
+#jointPayment .jp-noncard+.jp-line:not(.jp-noncard) :is(input,select) {margin-top:5px}
+#jointPayment .jp-line {margin-bottom:8px}
+#jointPayment .jp-line button {padding-inline:10px}
+#jpPlan summary {color:#33588e;cursor:pointer;font-size:13px;font-weight:650;line-height:40px}
+#jpPlan details[open] {margin-bottom:14px}
+
 #jointPayment .jp-line {grid-template-columns:1fr 1.4fr 1fr 1fr auto}
 #jointPayment .jp-line.jp-noncard {grid-template-columns:1fr 3.4fr auto}
 #jointPayment .jp-line button {height:40px}
 #jointPayment #jointAction {scroll-margin-bottom:22px}
-#jpPlan:focus {outline:none}
+
 #jointPayment [data-amount] {text-align:right;font-weight:750;font-size:16px}
-#jointPayment .jp-note {margin:12px 0}
-#jpSummary {padding:14px 16px;background:#edf4ff;border-radius:12px;color:#3e557a;flex-wrap:wrap;font-size:13px}
+
+#jpSummary {margin-top:14px;padding:12px 16px;background:#edf4ff;border-radius:12px;color:#3e557a;flex-wrap:wrap;font-size:13px}
 #jpSummary strong {display:block;color:#184ec4;font-size:18px}
-#jointPayment #jpExtra {margin-top:12px;color:#97430c}
-#jointPayment #jpCredit {border-color:#efbb75}
+
 #jointPayment .jp-scroll {overflow-x:auto;border-radius:10px;border:1px solid #dbe3f0}
 #jointPayment table {width:100%;min-width:0;white-space:nowrap;table-layout:auto;border-collapse:collapse;font-size:13px}
 #jointPayment :is(td,th) {padding:9px 12px;text-align:right;color:#253855;border-bottom:1px solid #e5eaf3}
 #jointPayment th {background:#f4f7fc}
 #jointPayment tfoot th {color:#184ec4}
 #jointPayment :is(td,th):first-child {text-align:left}
-#jointStatus {margin:12px 0}
+#jointStatus {text-wrap:pretty;word-break:keep-all}
 #jointStatus.error {color:#b21a36}
-#jointPayment .jp-actions {justify-content:flex-end}
+#jointPayment .jp-actions {margin-top:10px;gap:14px}
+#jointPayment .jp-actions button {white-space:nowrap}
 #jointPayment #jointAction {background:#225bf3;color:white;font-size:15px;padding:12px 24px;border:0}
 #jointPayment #jointAction:hover:not(:disabled) {background:#1547c6}
-@media(max-width:680px) {
-  #jointPayment .jp-grid,#jointPayment .jp-line,#jointPayment .jp-line.jp-noncard {grid-template-columns:repeat(2,minmax(0,1fr))}
-  #jointPayment .jp-line {padding-top:12px;border-top:1px solid #dbe4f2}
-  #jointPayment .jp-person {flex-wrap:wrap;gap:6px}
-  #jointPayment .jp-person div {flex:1 0 100%}
-  #jointPayment .jp-person>small {width:auto}
+@media(max-width:760px) {
+  #jointMode {order:2;margin:0 auto 0 0}
+  #tuitionPaymentModal .modal-head>div:first-child {flex:1 0 calc(100% - 90px)}
+
+  #jointPayment .jp-grid {grid-template-columns:1fr;gap:10px}
+  #jointPayment .jp-line,#jointPayment .jp-line.jp-noncard {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #jointPayment .jp-line {padding-top:10px;border-top:1px solid #dbe4f2}
+  #jointPayment .jp-line+.jp-line label {font-size:13px}
+  #jointPayment .jp-line+.jp-line :is(input,select) {margin-top:5px}
+  #jpStudents .jp-cols {display:none}
+  #jpStudents .jp-person {grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:13px;padding:10px;text-align:left;overflow-wrap:anywhere}
+  #jpStudents .jp-cols+.jp-person {border-top:none}
+  #jpStudents .jp-person div {grid-column:1/-1;grid-row:1;padding-right:52px}
+  #jpStudents .jp-person>:last-child {grid-column:3;grid-row:1;justify-self:end}
+  #jpStudents [data-label]::before {content:attr(data-label);display:block;font-size:11px;font-weight:500;color:#596d87}
+  #jointPayment .jp-actions {flex-direction:column;align-items:stretch}
+  #jointPayment #jointAction {width:100%}
+  #jointMode button,#jointPayment .jp-tools button {padding-inline:8px}
   #jpSummary {display:grid;grid-template-columns:auto}
   #jpSummary strong {display:inline;font-size:16px;margin-left:8px}
-  #jointPayment #jointAction {width:100%}
-  #jointMode button {padding-inline:9px}
 }
 @media(max-width:540px) {
   #jpPlan thead {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
