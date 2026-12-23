@@ -887,6 +887,134 @@ async function run(){
       await workflows();
     }
     if(!process.argv[3] || ['smoke','fixed'].includes(process.argv[3]))await checkFixed();
+    if (!process.argv[3] || process.argv[3]==='batch') {
+      await p.setViewportSize({width:1440,height:950});
+      const {createTuitionHandlers}=await import('../services/desk-api/src/tuition/handlers.js');
+      const people=['김하늘','이보라','강수빈'].map((name,i)=>({name,uid:'qa'+i,role:'STAFF',staffPosition:i?'사원':'대리'}));
+      const students=Array.from({length:27},(_,i)=>({studentName:'학생'+String(i+1).padStart(2,'0'),studentId:'p'+i,school:'예시중',grade:'중2',guideAmount:300000,unpaidStatus:'안내완료'}));
+      const owner=i=>'tuitionStudentAssignees/p'+i;
+      const records={
+        ...Object.fromEntries(students.map(s=>['students/'+s.studentId,{active:true,name:s.studentName}])),
+        ...Object.fromEntries(people.map(u=>['users/'+u.uid,u])),
+        [owner(0)]:{studentId:'p0',uids:['qa0'],revision:1},
+        [owner(2)]:{studentId:'p2',uids:['qa2'],revision:1}
+      };
+      const writes=[];
+      const api=createTuitionHandlers({loadStaffDirectory:async()=>people,store:{
+        get:async key=>records[key],listWhere:async()=>[],
+        list:async col=>Object.entries(records).filter(([k])=>k.startsWith(col+'/')).map(([k,v])=>({id:k.split('/')[1],...v})),
+        transaction:async (keys,mutate)=>{
+          const change=await mutate(Object.fromEntries(keys.map(k=>[k,records[k]])));
+          if(change.writes){Object.assign(records,change.writes);writes.push(change.writes);}
+          return change.result;
+        }
+      }});
+      await p.exposeFunction('batchApi',(method,payload)=>api[method](payload,{uid:'test-actor'}));
+      await selectTab('tuition');
+      await p.evaluate(rows=>{
+        const original=window.runServer;
+        window.restoreBatchFixture=()=>{window.runServer=original;delete window.batchSeed;};
+        window.runServer=(method,payload)=>method.endsWith('TuitionAssignees')?window.batchApi(method,payload):original(method,payload);
+        window.batchSeed=(month='26-12s',list=rows)=>{
+          state.tuition.selectedMonth=month;
+          state.tuition.loaded=true;
+          state.tuition.difficulty={month,status:'ready',grades:{학생01:{grade:'A'},학생02:{grade:'B'}}};
+          renderTuitionSummary({rows:list,monthAvailability:[{monthName:month,generated:true,hasData:true}]});
+        };
+        batchSeed();
+      },students);
+      const action='.ta-selection [data-batch]', dialog='#tuitionAssigneeDialog', submit=dialog+' [type=submit]';
+      const student=n=>'[data-tr-select="학생'+String(n).padStart(2,'0')+'"]';
+      const staff=i=>dialog+' input[value=qa'+i+']';
+      const mode=m=>dialog+' [data-mode='+m+']';
+      const ready=()=>shown('[data-ta-student]:enabled');
+      const apply=async()=>{await click(submit);await shown(dialog,false);await shown(action,false);};
+      await ready();
+      await $('#tuitionStudentPageSize').selectOption('25');
+      await click(student(1)); await click(student(2));
+      assert.ok(await $('#tuitionSelectPage').evaluate(el=>el.indeterminate));
+      await $('.ta-selection').evaluate(el=>el.scrollIntoView({block:'center'}));
+      await shot('batch-selected');
+      await click('.tr-student-pagination [data-page="2"]');
+      await click(student(26));
+      assert.match(await $('.ta-selection').innerText(),/화면 밖 2명/);
+      await click(action);
+      assert.ok(await $(submit).isDisabled());
+      await click(staff(1)); await click(staff(2));
+      assert.equal(await $('.ta-preview .ta-changed').count(),3);
+      assert.match(await $('.ta-preview tr.ta-changed').first().innerText(),/김하늘 · 이보라 · 강수빈/);
+      await shot('batch-preview');
+      await p.keyboard.press('Escape');
+      assert.equal(writes.length,0);
+      await click(action); await click(staff(1)); await click(staff(2)); await apply();
+      assert.equal(writes.length,1);
+      assert.deepEqual(records[owner(0)].uids,['qa0','qa1','qa2']);
+      assert.deepEqual(records[owner(1)].uids,['qa1','qa2']);
+      assert.deepEqual(records[owner(25)].uids,['qa1','qa2']);
+      assert.deepEqual(records[owner(2)].uids,['qa2']);
+      await $('#tuitionAssigneeFilter').selectOption('uid:qa1');
+      assert.equal(await $('[data-tr-select]').count(),3);
+      await click('#tuitionSelectPage');
+      await click('#tuitionSelectedOnly');
+      await click(action); await click(mode('replace')); await click(staff(0));
+      assert.equal(await $('.ta-preview .ta-changed').count(),3);
+      await apply();
+      assert.equal(await $('#tuitionSelectedOnly').isChecked(),false);
+      assert.equal(await $('[data-tr-select]').count(),0);
+      await $('#tuitionAssigneeFilter').selectOption('uid:qa0');
+      await click('#tuitionSelectPage');
+      await click(action); await click(mode('add')); await click(staff(0));
+      assert.ok(await $(submit).isDisabled());
+      await click(staff(1)); await apply();
+      await click(student(1)); await click(student(2));
+      await click('.tr-ledger-filters [data-filter-value=A]');
+      assert.match(await $('.ta-selection').innerText(),/화면 밖 1명/);
+      await click(action); await click(mode('remove')); await click(staff(1));
+      await apply();
+      assert.deepEqual(records[owner(0)].uids,['qa0']);
+      assert.deepEqual(records[owner(1)].uids,['qa0']);
+      assert.deepEqual(records[owner(25)].uids,['qa0','qa1']);
+      await click('[aria-label="수강료 난이도 선택"] [data-filter-value="전체"]');
+      await click('#tuitionSelectPage');
+      await p.setViewportSize({width:390,height:844});
+      await click(action); await click(mode('clear'));
+      await shown(dialog+' .ta-people',false);
+      await shot('batch-mobile');
+      assert.ok(await $(dialog).evaluate(el=>el.scrollWidth<=el.clientWidth&&el.getBoundingClientRect().right<=innerWidth));
+      records[owner(25)].revision++;
+      await click(submit); await shown(dialog+' [role=alert]');
+      assert.deepEqual(records[owner(0)].uids,['qa0']);
+      assert.equal(await $(submit).innerText(),'다시 조회');
+      await click(submit); await shown(action+':enabled');
+      await click(action); await click(mode('clear')); await apply();
+      assert.deepEqual(records[owner(25)].uids,[]);
+      assert.deepEqual(records[owner(0)].uids,[]);
+      assert.equal(writes.length,5);
+      await $('#tuitionAssigneeFilter').selectOption('');
+      await p.evaluate(()=>batchSeed('26-12s',[...state.tuition.allRows.slice(0,2),{studentName:'연결필요',school:'예시중'}]));
+      await ready(); await click('#tuitionSelectPage'); await click(action); await click(staff(0));
+      assert.ok(await $(submit).isDisabled());
+      await click(dialog+' [data-exclude]');
+      assert.equal(await $('.ta-preview tbody tr').count(),2);
+      await p.keyboard.press('Escape');
+      await click('.ta-selection [data-deselect]');
+      assert.equal(await $('[data-tr-select]:checked').count(),0);
+      await p.evaluate(()=>batchSeed()); await ready();
+      await click('#tuitionSelectPage'); await click(action);
+      await click(staff(0)); await shot('batch-many');
+      await click(mode('replace'));
+      assert.ok(await $(staff(0)).isChecked());
+      await p.setViewportSize({width:320,height:650});
+      assert.ok(await $(dialog).evaluate(el=>el.scrollWidth<=el.clientWidth&&el.getBoundingClientRect().right<=innerWidth));
+      await p.keyboard.press('Escape');
+      await p.evaluate(()=>batchSeed('27-01s')); await ready();
+      await shown(action,false);
+      assert.equal(await $('[data-tr-select]:checked').count(),0);
+      assert.equal(writes.length,5);
+      await p.setViewportSize({width:1440,height:950});
+      await p.evaluate(()=>restoreBatchFixture());
+      console.log('PASS batch assignees against real handlers: page and filter selection, add/replace/remove/clear, cancel, mobile, stale retry, unknown students, month reset');
+    }
     if (!process.argv[3] || process.argv[3]==='owners') {
       await p.setViewportSize({width:1440,height:950});
       await selectTab('tuition');

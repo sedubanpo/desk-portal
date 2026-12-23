@@ -1224,3 +1224,72 @@ test('tuition assignees respect ambiguous names, linked students and account cha
   assert.match((await api.saveTuitionAssignees(input)).message, /데스크 직원/);
   assert.deepEqual(await store.list('tuitionStudentAssignees'), []);
 });
+
+test('batch assignees add, replace, remove and clear across a selection in one transaction per edit', async () => {
+  const staff = ['a','b','c'].map(uid => ({uid, name:'직원' + uid, role:'STAFF', status:'ACTIVE'}));
+  const store = memoryStore({
+    ...Object.fromEntries(staff.map(u => ['users/' + u.uid, u])),
+    'students/p1': {name:'학생가', active:true},
+    'students/p2': {name:'학생나', active:true},
+    'students/p3': {name:'학생다', active:true},
+    'tuitionStudentAssignees/p1': {studentId:'p1', uids:['a','left'], revision:1},
+    'tuitionStudentAssignees/p3': {studentId:'p3', uids:['c'], revision:3}
+  });
+  const api = createTuitionHandlers({store, loadStaffDirectory:async () => staff});
+  const targets = [{studentName:'학생가', studentId:'p1', revision:1}, {studentName:'학생나', studentId:'p2', revision:0}];
+  const save = async (mode, uids) => {
+    const result = await api.batchUpdateTuitionAssignees({monthName:'26-12s', targets, mode, uids}, {uid:'tester'});
+    assert.equal(result.success, true, result.message);
+    for (const row of result.changes) targets.find(t => t.studentId === row.studentId).revision = row.revision;
+    return result.changes.map(r => r.uids);
+  };
+  assert.deepEqual(await save('add', ['a','b','a']), [['a','b','left'], ['a','b']]);
+  assert.equal(store.transactionCount(), 1);
+  assert.deepEqual(await save('add', ['a']), []);
+  assert.deepEqual(await save('remove', ['left']), [['a','b']]);
+  assert.deepEqual(await save('replace', ['c','b']), [['b','c'], ['b','c']]);
+  assert.deepEqual(await save('remove', ['c']), [['b'], ['b']]);
+  assert.deepEqual(await save('clear', []), [[], []]);
+  assert.deepEqual(await store.get('tuitionStudentAssignees/p3'), {studentId:'p3', uids:['c'], revision:3});
+  const history = await store.list('tuitionAssigneeHistory');
+  assert.equal(history.length, 9);
+  assert.equal(new Set(history.map(r => r.batchId)).size, 5);
+  assert.ok(history.every(h => h.actorUid === 'tester'));
+  const nextMonth = await api.getTuitionAssignees({monthName:'27-01s'});
+  assert.deepEqual(nextMonth.rows.find(r => r.studentId === 'p1').uids, []);
+});
+
+test('batch assignees reject a late conflict, ambiguous targets and invalid modes without partial writes', async () => {
+  const staff = {uid:'a', name:'가', role:'STAFF', status:'ACTIVE'};
+  const store = memoryStore({
+    'students/s1': {name:'가', active:true}, 'students/s2': {name:'나', active:true},
+    'users/a': staff, 'tuitionStudentAssignees/s2': {studentId:'s2', uids:['z'], revision:3}
+  });
+  const before = store.dump();
+  const api = createTuitionHandlers({store, loadStaffDirectory:async () => [staff]});
+  const a = {studentName:'가', studentId:'s1', revision:0}, b = {studentName:'나', studentId:'s2', revision:3};
+  const save = changes => api.batchUpdateTuitionAssignees({monthName:'26-11s', mode:'replace', uids:['a'], targets:[a,b], ...changes});
+  assert.equal((await save({targets:[a,{...b,revision:2}]})).stale, true);
+  for (const change of [
+    {targets:[a,a]}, {targets:[a,{...b,studentName:'가'}]}, {targets:[]}, {targets:[null]},
+    {mode:'unknown'}, {uids:[]}, {mode:'clear',uids:['a']}, {mode:'remove',uids:[]},
+    {mode:'add',uids:['invalid']}, {uids:['a/other']}, {uids:['a','missing']}
+  ]) assert.equal((await save(change)).success, false);
+  assert.deepEqual(store.dump(), before);
+});
+
+test('batch assignment resolves the directory once for a hundred students and skips unchanged rows', async () => {
+  const targets = Array.from({length:100}, (_,i) => ({ studentId:'p'+i, studentName:'학생'+i, revision:0 }));
+  const staff = {uid:'staff',name:'직원',role:'DESK'};
+  const store = memoryStore({
+    'users/staff':staff,
+    ...Object.fromEntries(targets.map(t => ['students/' + t.studentId, {name:t.studentName, active:true}]))
+  });
+  let reads = 0;
+  const api = createTuitionHandlers({store,loadStaffDirectory:async () => {reads++; return [staff];}});
+  const result = await api.batchUpdateTuitionAssignees({monthName:'26-12s',mode:'add',uids:['staff'],targets});
+  assert.equal(result.changes.length,100);
+  assert.equal(reads,1);
+  assert.equal(store.transactionCount(),1);
+  assert.equal((await store.list('tuitionAssigneeHistory')).length,100);
+});

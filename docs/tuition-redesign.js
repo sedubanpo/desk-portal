@@ -413,6 +413,21 @@
   }
 
   window.TuitionRedesign={
+    selectedStudents:function(){return Array.from(ui.selected);},
+    deselectStudents:function(names){
+      if (names) names.forEach(function(name){ui.selected.delete(name);});
+      else ui.selected.clear();
+      var only = ui.onlySelected;
+      if (!ui.selected.size) {
+        ui.onlySelected = false;
+        $('#tuitionSelectedOnly').checked = false;
+      }
+      if (only) { applyTuitionLocalFilters_(); return; }
+      tuitionStudentBodyEl.querySelectorAll('[data-tr-select]').forEach(function(cb){
+        cb.checked = ui.selected.has(cb.dataset.trSelect);
+      });
+      TuitionRedesign.afterRows();
+    },
     refreshAccrualAmounts:refreshAccrualAmounts,
     refreshReceiptAmounts:refreshReceiptAmounts,
     toast:function(text,error){var el=document.createElement('div');el.className='tr-toast'+(error?' is-error':'');el.setAttribute('role',error?'alert':'status');var label=document.createElement('span');label.textContent=text;el.appendChild(label);var close=document.createElement('button');close.type='button';close.setAttribute('aria-label','알림 닫기');close.textContent='×';close.onclick=function(){el.remove();};el.appendChild(close);toastStack.appendChild(el);setTimeout(function(){el.remove();},8000);},
@@ -421,7 +436,7 @@
       if (!min && !max) return true;
       var amount = fieldAmount(r,field.key);
       return amount!==null && (!min || amount >= Number(min)) && (!max || amount <= Number(max));
-    })&&(!ui.onlySelected||ui.selected.has(r.studentName));},
+    })&&(!ui.onlySelected||ui.selected.has(formatStudentName(r.studentName)));},
     hasListFilter:function(){return window.TuitionAssignees?.filtered() || differenceOnly || incurredDueOnly || blacklistOnly || selectedGrade !== '전체' || selectedDifficulty !== '전체';},
     hasDifficultyFilter:function(){return selectedDifficulty !== '전체';},
     listEmptyMessage:function(){
@@ -471,6 +486,7 @@
       updateAppliedFilters();
       if(selectionMonth!==state.tuition.selectedMonth){selectionMonth=state.tuition.selectedMonth;ui.selected.clear();ui.onlySelected=false;$('#tuitionSelectedOnly').checked=false;}
       tuitionStudentBodyEl.querySelectorAll('tr').forEach(function(row){var name=row.querySelector('[data-student-history]');if(!name||row.querySelector('[data-tr-select]'))return;var cb=document.createElement('input');cb.type='checkbox';cb.dataset.trSelect=name.dataset.studentHistory;cb.setAttribute('aria-label',name.dataset.studentHistory+' 선택');cb.checked=ui.selected.has(cb.dataset.trSelect);row.cells[0].prepend(cb);cb.onchange=function(){if(cb.checked)ui.selected.add(cb.dataset.trSelect);else ui.selected.delete(cb.dataset.trSelect);if(ui.onlySelected)applyTuitionLocalFilters_();else TuitionRedesign.afterRows();};});
+      window.TuitionAssignees?.syncSelection();
       $('span',selectedControl).textContent=ui.selected.size+'명';var checks=Array.from(tuitionStudentBodyEl.querySelectorAll('[data-tr-select]'));var selected=checks.filter(function(c){return c.checked;}).length;$('#tuitionSelectPage').checked=checks.length>0&&selected===checks.length;$('#tuitionSelectPage').indeterminate=selected>0&&selected<checks.length;
       var k=state.tuition.kpi||{},pct=k.expectedAmount>0?100*(k.collectedAmount||0)/k.expectedAmount:null;rate.style.setProperty('--rate',Math.max(0,Math.min(100,pct||0))+'%');$('strong',rate).textContent=pct==null?'—':pct.toFixed(1)+'%';rate.setAttribute('aria-label','안내 금액 대비 수납률 '+(pct==null?'산정 불가':pct.toFixed(1)+'%'));
       tuitionRowsPillEl.textContent=(window.TuitionAssignees?.notice() || difficultyNotice() || ((differenceOnly || incurredDueOnly) && !accrualsReady()) ? '—' : listCount+'명');

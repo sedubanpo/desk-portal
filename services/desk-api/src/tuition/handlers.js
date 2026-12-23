@@ -64,7 +64,7 @@ export const TUITION_READ_METHODS = new Set([
 ]);
 
 export const TUITION_WRITE_METHODS = new Set([
-  'saveTuitionAssignees', 'appendTuitionJointPayment', 'saveTuitionIdentityLink', 'createTuitionMonth', 'importTuitionPaymentLink',
+  'saveTuitionAssignees', 'batchUpdateTuitionAssignees', 'appendTuitionJointPayment', 'saveTuitionIdentityLink', 'createTuitionMonth', 'importTuitionPaymentLink',
   'saveTuitionStatusOnly', 'saveTuitionFollowup', 'saveTuitionStudentMemo',
   'saveTuitionAmountAdjustment', 'appendTuitionPaymentEntry', 'updateTuitionPaymentEntry', 'deleteTuitionPaymentEntry'
 ]);
@@ -1510,6 +1510,7 @@ function monthLabel(value) {
 function errorLabel(name) {
   const labels = {
     getTuitionAssignees: '담당자 조회 오류', saveTuitionAssignees: '담당자 저장 오류',
+    batchUpdateTuitionAssignees: '담당자 일괄 변경 오류',
     createTuitionMonth: '수강료 월 생성 오류',
     getTuitionBootstrapData: '수강료 초기 데이터 로드 오류', getTuitionMonthSummary: '수강료 요약 조회 오류',
     getTuitionStudentMonthlyHistory: '학생 월별 이력 조회 오류', getTuitionStudentMemoNotes: '수강료 메모 조회 오류',

@@ -330,11 +330,12 @@ test('tuition assignee routes require a desk session and only writes enter the i
   const app = testApp({
     deskHandlers: {
       getTuitionAssignees: async () => ({ success: true, rows: [], staff: [] }),
+      batchUpdateTuitionAssignees: async (_, identity) => ({ success: true, actor: identity.uid }),
       saveTuitionAssignees: async (_, identity) => ({ success: true, actor: identity.uid })
     },
     runIdempotent: async (context, execute) => { calls.push(context); return execute(); }
   });
-  for (const method of ['getTuitionAssignees', 'saveTuitionAssignees']) {
+  for (const method of ['getTuitionAssignees', 'saveTuitionAssignees', 'batchUpdateTuitionAssignees']) {
     await request(app).post('/v1/desk/' + method).send({}).expect(401);
   }
   await request(app).post('/v1/desk/getTuitionAssignees')
@@ -343,5 +344,11 @@ test('tuition assignee routes require a desk session and only writes enter the i
     .set('authorization', 'Bearer valid-token').set('x-idempotency-key', 'assignees:qa')
     .send({ payload: { actor: 'spoof', uids: ['u1', 'u2'] } }).expect(200);
   assert.equal(result.body.actor, 'staff-1');
-  assert.deepEqual(calls.map(c => [c.method, c.key]), [['saveTuitionAssignees', 'assignees:qa']]);
+  const batch = await request(app).post('/v1/desk/batchUpdateTuitionAssignees')
+    .set('authorization', 'Bearer valid-token').set('x-idempotency-key', 'batch:qa')
+    .send({ payload: { actor: 'spoof', uids: ['u1'] } }).expect(200);
+  assert.equal(batch.body.actor, 'staff-1');
+  assert.deepEqual(calls.map(c => [c.method, c.key]), [
+    ['saveTuitionAssignees', 'assignees:qa'], ['batchUpdateTuitionAssignees', 'batch:qa']
+  ]);
 });

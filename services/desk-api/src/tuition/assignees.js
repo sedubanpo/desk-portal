@@ -33,6 +33,64 @@ export function createAssigneeHandlers({ store, loadStaffDirectory, nowIso, isAc
     return deskStudentLinks(roster, evidence, bounded(monthly), bounded(portal));
   }
 
+  // Resolve identities and read the directory once for the whole selection. A stale
+  // student or staff account aborts every change, including the history records.
+  async function update({ monthName: monthInput, targets, mode, uids }, identity, single = false) {
+    const month = monthName(monthInput);
+    if (!month || !Array.isArray(targets) || !targets.length || targets.length > 5000)
+      return failure('학생과 정산 월을 확인해 주세요.');
+    if (!['add', 'replace', 'remove', 'clear'].includes(mode) ||
+        !Array.isArray(uids) || uids.length > 500 || (mode === 'clear') !== (uids.length === 0) ||
+        uids.some(uid => typeof uid !== 'string' || !uid || uid !== uid.trim() || uid.includes('/') || uid.length > 128))
+      return failure('담당자 목록을 확인해 주세요.');
+
+    const students = [], seen = new Set();
+    for (const target of targets) {
+      const id = text(target?.studentId), name = studentName(target?.studentName).normalize('NFC');
+      const revision = target?.revision;
+      if (!name || !id || id.includes('/') || seen.has(id) || !Number.isSafeInteger(revision) || revision < 0)
+        return failure('선택한 학생 정보가 올바르지 않거나 중복되었습니다. 다시 조회해 주세요.', true);
+      seen.add(id);
+      students.push({ id, name, revision, key: collection + '/' + id, studentKey: 'students/' + id });
+    }
+    const chosen = [...new Set(uids)].sort();
+    const assigning = mode === 'add' || mode === 'replace';
+    const [links, directory] = await Promise.all([linksFor(month), assigning ? loadStaffDirectory() : []]);
+    for (const { name, id } of students) {
+      if (links[name]?.studentId !== id) return failure(name + ' 학생 연결이 변경되었습니다. 다시 조회해 주세요.', true);
+    }
+    const eligible = new Set(directory.filter(user => active(user) && text(user.name)).map(user => user.uid));
+    const keys = students.flatMap(s => [s.key, s.studentKey]);
+    if (assigning) keys.push(...chosen.map(uid => 'users/' + uid));
+    const batchId = randomUUID();
+    return store.transaction(keys, docs => {
+      const writes = {}, changes = [], updatedAt = nowIso();
+      const invalid = assigning ? chosen.filter(uid => !eligible.has(uid) || !active(docs['users/' + uid])) : [];
+      for (const { id, name, key, studentKey, revision } of students) {
+        const current = assignment(docs[key]);
+        if (!docs[studentKey] || alias(docs[studentKey]) || current.revision !== revision)
+          return { result: failure(name + ' 학생 정보 또는 담당자가 변경되었습니다. 다시 조회해 주세요.', true) };
+        // Individual edits can retain inactive staff. Bulk assignment only offers active staff.
+        if (invalid.some(uid => !single || !current.uids.includes(uid)))
+          return { result: failure('현재 근무 중인 데스크 직원만 추가할 수 있습니다. 다시 조회해 주세요.', true) };
+        let nextUids = chosen; // replacement, or an explicit clear with an empty list
+        if (mode === 'add') nextUids = [...new Set([...current.uids, ...chosen])].sort();
+        if (mode === 'remove') nextUids = current.uids.filter(uid => !chosen.includes(uid));
+        if (!single && nextUids.length === current.uids.length && nextUids.every(uid => current.uids.includes(uid))) continue;
+        if (nextUids.length > 500) return { result: failure('담당자 목록을 확인해 주세요.') };
+        const next = {
+          studentId: id, uids: nextUids, revision: revision + 1,
+          updatedAt, actorUid: text(identity.uid), actorName: text(identity.name)
+        };
+        writes[key] = next;
+        writes['tuitionAssigneeHistory/' + randomUUID()] = { ...next, previousUids: current.uids, mode, batchId };
+        changes.push({ studentId: id, ...assignment(next) });
+      }
+      const result = single ? { success: true, ...assignment(changes[0]) } : { success: true, changes };
+      return { writes, result };
+    });
+  }
+
   return {
     async getTuitionAssignees(input = {}) {
       const month = monthName(input.monthName);
@@ -51,42 +109,13 @@ export function createAssigneeHandlers({ store, loadStaffDirectory, nowIso, isAc
       return { success: true, rows, staff };
     },
 
-    async saveTuitionAssignees(input = {}, identity = {}) {
-      const month = monthName(input.monthName);
-      const name = studentName(input.studentName).normalize('NFC');
-      const id = text(input.studentId);
-      const { uids, revision } = input;
-      if (!month || !name || !id || id.includes('/') || !Number.isSafeInteger(revision) || revision < 0)
-        return failure('학생과 정산 월을 확인해 주세요.');
-      if (!Array.isArray(uids) || uids.length > 500 || uids.some(uid =>
-        typeof uid !== 'string' || !uid || uid !== uid.trim() || uid.includes('/') || uid.length > 128))
-        return failure('담당자 목록을 확인해 주세요.');
-      const selected = [...new Set(uids)].sort();
-      const [links, directory] = await Promise.all([linksFor(month), loadStaffDirectory()]);
-      if (links[name]?.studentId !== id) return failure('학생 연결이 변경되었습니다. 다시 조회해 주세요.', true);
-      const eligible = new Set(directory.filter(user => active(user) && text(user.name)).map(user => user.uid));
-      const key = collection + '/' + id;
-      const studentKey = 'students/' + id;
-      const staffKeys = selected.map(uid => 'users/' + uid);
-      return store.transaction([key, studentKey, ...staffKeys], docs => {
-        const current = assignment(docs[key]);
-        if (!docs[studentKey] || alias(docs[studentKey]) || current.revision !== revision)
-          return { result: failure('학생 또는 담당자가 변경되었습니다. 다시 조회해 주세요.', true) };
-        // An old inactive assignment may be kept or removed, but cannot be newly selected.
-        if (selected.some((uid, i) => !current.uids.includes(uid) && (!eligible.has(uid) || !active(docs[staffKeys[i]]))))
-          return { result: failure('현재 근무 중인 데스크 직원만 추가할 수 있습니다. 다시 조회해 주세요.', true) };
-        const next = {
-          studentId: id, uids: selected, revision: revision + 1,
-          updatedAt: nowIso(), actorUid: text(identity.uid), actorName: text(identity.name)
-        };
-        return {
-          writes: {
-            [key]: next,
-            ['tuitionAssigneeHistory/' + randomUUID()]: { ...next, previousUids: current.uids }
-          },
-          result: { success: true, ...assignment(next) }
-        };
-      });
+    saveTuitionAssignees(input = {}, identity = {}) {
+      const mode = input.uids?.length === 0 ? 'clear' : 'replace';
+      return update({ ...input, mode, targets: [input] }, identity, true);
+    },
+
+    batchUpdateTuitionAssignees(input = {}, identity = {}) {
+      return update(input, identity);
     }
   };
 }
