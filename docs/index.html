@@ -18,7 +18,9 @@
   <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script src="./journal-outbox.js?v=20261224a"></script>
-  <script src="./journal-drafts.js?v=20261224a"></script>
+  <script src="./journal-cloud.js?v=20261224-journal"></script>
+  <script src="./journal-history.js?v=20261224-journal"></script>
+  <script src="./journal-drafts.js?v=20261224-journal"></script>
   <script src="./vendor/html2canvas-pro-2.5.2.min.js"></script>
   <script>window.html2canvas = window.html2canvas.default || window.html2canvas;</script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -19846,11 +19848,17 @@
             </div>
             <section id="deskMiniOffice" aria-label="실시간 미니 사무실"></section>
             <div class="desk-journal-shell">
-              <details class="desk-memo-recovery" id="deskJournalDrafts">
-                <summary>작성 중인 초안 <strong id="deskDraftCount">조회 중</strong></summary>
-                <p id="deskDraftHint"></p>
-                <ul id="deskDraftList"></ul>
-              </details>
+              <div class="journal-draft-bar">
+                <details class="desk-memo-recovery" id="deskJournalDrafts">
+                  <summary>작성 중인 초안 <strong id="deskDraftCount">조회 중</strong></summary>
+                  <div class="journal-draft-tools">
+                    <p id="deskDraftHint"></p>
+                    <button type="button" id="deskDraftRefresh"><i data-lucide="refresh-cw"></i> 다시 동기화</button>
+                  </div>
+                  <ul id="deskDraftList"></ul>
+                </details>
+                <button type="button" class="journal-history-open" aria-haspopup="dialog" data-journal-history-open><i data-lucide="history"></i> 변경 이력</button>
+              </div>
               <details class="desk-memo-recovery" id="deskDailyRecovery">
                 <summary>이 브라우저의 저장 대기 기록 <strong id="deskDailyPendingWriteCount">조회 중</strong></summary>
                 <p id="deskDailyQueueHint"></p>
@@ -19902,7 +19910,7 @@
                     </div>
                     <div class="desk-memo-action-stack">
                       <div class="desk-memo-feedback">
-                        <div class="desk-memo-submit-hint">Enter 저장 · Shift+Enter 줄바꿈 · 서버 저장 후 다른 PC에서도 볼 수 있습니다.</div>
+                        <div class="desk-memo-submit-hint">초안 자동 저장 · Enter 등록 · Shift+Enter 줄바꿈</div>
                         <div class="desk-memo-save-status" role="status" id="deskJournalMemoSaveStatus"></div>
                       </div>
                       <button class="desk-journal-report-shortcut" id="deskJournalReportShortcutBtn" type="button"><i data-lucide="copy"></i>보고 복사</button>
@@ -20136,7 +20144,10 @@
                         <div class="desk-side-title" id="deskJournalMemoPanelTitle">내 빠른 기록</div>
                         <div class="desk-side-sub" id="deskJournalMemoPanelSub">선택 근무자가 입력한 기록을 수정하거나 삭제합니다.</div>
                       </div>
-                      <span class="desk-count-pill" id="deskJournalMemoMeta">0건</span>
+                      <div class="journal-history-links">
+                        <span class="desk-count-pill" id="deskJournalMemoMeta">0건</span>
+                        <button type="button" class="journal-history-open" aria-haspopup="dialog" data-journal-history-open><i data-lucide="history"></i> 변경 이력</button>
+                      </div>
                     </div>
                     <div class="desk-worker-detail-tabs" id="deskJournalWorkerDetailTabs" role="tablist" aria-label="근무자 기록 보기">
                       <button class="desk-worker-detail-tab active" type="button" data-desk-worker-detail-tab="memos" role="tab" aria-selected="true"><i data-lucide="list-checks"></i>입력 기록</button>
@@ -20535,6 +20546,32 @@
     </div>
   </div>
 
+  <dialog id="journalHistory" aria-labelledby="journalHistoryTitle">
+    <header>
+      <div>
+        <h2 id="journalHistoryTitle">빠른 업무 변경 이력</h2>
+        <p id="journalHistoryScope"></p>
+      </div>
+      <button type="button" id="journalHistoryClose" autofocus>닫기</button>
+    </header>
+    <div class="journal-history-tools">
+      <div role="group" aria-label="변경 이력 종류">
+        <button type="button" data-history-kind="memo" aria-pressed="true">등록한 기록</button>
+        <button type="button" data-history-kind="draft" aria-pressed="false">내 초안</button>
+      </div>
+      <label>업무일 <input id="journalHistoryDate" type="date"></label>
+      <select id="journalHistoryAction" aria-label="변경 유형">
+        <option value="">모든 변경</option>
+        <option value="edit">수정</option>
+        <option value="delete">삭제</option>
+        <option value="restore">복구</option>
+      </select>
+      <button type="button" id="journalHistoryRefresh" aria-label="변경 이력 새로고침"><i data-lucide="refresh-cw"></i></button>
+    </div>
+    <p id="journalHistoryHelp"></p>
+    <p id="journalHistoryStatus" role="status"></p>
+    <ol id="journalHistoryList" aria-label="변경 이력"></ol>
+  </dialog>
   <dialog id="businessReceipts" aria-labelledby="brTitle">
     <header>
       <h2 id="brTitle">사업자별 수납</h2>
@@ -21171,6 +21208,7 @@
       getDeskScheduleMonthData: true, getDeskScheduleDayHistory: true, saveDeskScheduleEntry: true, deleteDeskScheduleEntry: true, batchUpdateDeskScheduleEntries: true,
       getDeskAttendanceMonthData: true, saveDeskAttendancePunch: true, saveDeskAttendanceCorrectionRequest: true, saveDeskAttendanceCorrectionDecision: true,
       getDeskCalendarEvents: true,
+      getDeskJournalDrafts: true, saveDeskJournalDraft: true, deleteDeskJournalDraft: true, getDeskJournalDraftHistory: true, restoreDeskJournalDraft: true, getDeskDailyJournalMemoHistory: true, restoreDeskDailyJournalMemo: true,
       getDeskDailyJournalData: true, getDeskDailyJournalPendingTasks: true, getDeskDailyJournalTaskLedger: true, getDeskDailyJournalTaskHistory: true, getDeskStaffDirectory: true, getDeskStaffIcons: true, saveDeskDailyJournalTask: true, deleteDeskDailyJournalTask: true, saveDeskDailyJournalMemo: true, deleteDeskDailyJournalMemo: true,
       getDeskPortalConfig: true, saveDeskPortalConfig: true, getDeskSubscriptionSyncCapabilities: true, saveDeskSubscriptionSync: true,
       getDeskCardUsage: true, saveDeskCardUsage: true, getDeskCardUsageImportPreview: true, importDeskCardUsage: true, getDeskSuppliesData: true, adjustDeskSupplyConsumable: true, saveDeskSupplyConsumable: true, deleteDeskSupplyConsumable: true, saveDeskSupplyAsset: true, deleteDeskSupplyAsset: true, saveDeskSupplyPurchaseState: true, saveDeskSuppliesSnapshot: true,
@@ -22370,7 +22408,12 @@
       });
       window.addEventListener("online", scheduleDeskDailyMemoSavePump_);
       window.addEventListener("beforeunload", function(event) {
-        if (!String(deskJournalMemoInputEl?.value || "").trim() && !window.DeskMemoDrafts?.hasUnstored() && !hasUnsavedDeskSupplies_() && !Object.keys(deskDailyPendingTaskMutations_).length && !getDeskDailyPendingMemoWriteCount_()) return;
+        var drafts = window.DeskMemoDrafts;
+        var draft = drafts?.current(drafts.composeScope());
+        var unsyncedText = String(deskJournalMemoInputEl?.value || "").trim() &&
+          (!draft?.synced || draft.values.text !== deskJournalMemoInputEl.value);
+        if (!unsyncedText && !drafts?.hasUnstored() && !hasUnsavedDeskSupplies_() &&
+            !Object.keys(deskDailyPendingTaskMutations_).length && !getDeskDailyPendingMemoWriteCount_()) return;
         event.preventDefault();
         event.returnValue = "";
       });
@@ -31266,6 +31309,7 @@
         createdAt: createdAt,
         updatedAt: updatedAt,
         ...(item?.writeGuard ? {writeGuard: item.writeGuard} : {}),
+        ...(item?.restoreId ? {restoreId: item.restoreId} : {}),
         officeCompletedAt: String(item && (item.completedAt || item.officeCompletedAt) || ''),
         officeCompletedBy: String(item && (item.completedBy || item.officeCompletedBy) || ''),
         clientOrder: normalizeDeskDailyMemoClientOrder_(item && item.clientOrder, createdAt || updatedAt)
@@ -31885,7 +31929,7 @@
     function saveDeskDailyMemoServer_(item, requestId) {
       var {writeGuard, ...memo} = item;
       return runDeskDailyJournalServerMutation_("saveDeskDailyJournalMemo", { dateKey: item.dateKey, memo, clientRequestId: requestId,
-        ...(writeGuard ? {expectedVersions: writeGuard.versions} : {}) });
+        ...(writeGuard ? {expectedVersions: writeGuard.versions, draftRefs: writeGuard.draftRefs} : {}) });
     }
 
     function deleteDeskDailyMemoServer_(dateKey, memoId, expectedVersion) {
@@ -36240,7 +36284,7 @@
       } catch (err) {}
     }
 
-    function rememberDeskDailyDeletedMemo_(dateKey, memoId) {
+    function rememberDeskDailyDeletedMemo_(dateKey, memoId, restoreId) {
       var id = String(memoId || "").trim();
       var safeDateKey = String(dateKey || "").trim();
       if (!id) return;
@@ -36250,6 +36294,7 @@
         id: id,
         dateKey: safeDateKey,
         deletedAt: now,
+        restoreId: restoreId || '',
         expiresAt: now + DESK_DAILY_DELETE_TOMBSTONE_MS
       };
       saveDeskDailyDeletedMemos_(deleted);
@@ -36267,6 +36312,15 @@
 
     function filterDeskDailyDeletedMemos_(memos, dateKey) {
       return (memos || []).filter(function(item) {
+        if (item?.restoreId) {
+          // A different server-issued restoration supersedes this device's
+          // earlier deletion marker. A stale read of that same row does not.
+          var deleted = loadDeskDailyDeletedMemos_();
+          if (deleted[item.id] && deleted[item.id].restoreId !== item.restoreId) {
+            delete deleted[item.id];
+            saveDeskDailyDeletedMemos_(deleted);
+          }
+        }
         return item && item.id && !isDeskDailyMemoDeleted_(item.id, dateKey || item.dateKey);
       });
     }
@@ -36465,7 +36519,7 @@
         var requestId = buildClientRequestId_('memo');
         var prior = deskDailyMemoConfirmed_.get(safeItem.id);
         if (prior && safeItem.writeGuard?.versions.includes(prior)) {
-          safeItem.writeGuard = {author:owner, versions:[prior]};
+          safeItem.writeGuard = {...safeItem.writeGuard, author:owner, versions:[prior]};
         }
         var result = await saveDeskDailyMemoRemoteWithRetry_(safeItem, 0, requestId, owner);
         if (result?.cancelled || owner !== deskJournalAuthor_()) return;
@@ -36483,6 +36537,7 @@
           throw new Error('서버에서 같은 기록의 저장을 확인하지 못했습니다.');
         }
         DeskJournalOutbox.remove(safeItem.id,acknowledged);
+        if (safeItem.writeGuard?.draftRefs?.length) window.DeskMemoDrafts?.confirmed?.();
         delete deskDailyMemoSaveRetryAt_[safeItem.id];
         if (DeskJournalOutbox.read(safeItem.id, owner).items[safeItem.id]) {
           deskDailyMemoConfirmed_.set(safeItem.id, getDeskDailyMemoSaveSignature_(result.memo));
@@ -37077,7 +37132,7 @@
         createdAt = leadingTime ? buildDeskJournalDateTime_(dateKey, leadingTime.time, savedAt) : savedAt;
       }
       return upsertDeskDailyMemo_({
-        id: draft ? "memo_" + draft.revision : buildDeskShiftId_("memo", clientOrder, Math.random().toString(36).slice(2)),
+        id: draft ? "memo_" + (draft.draftId || draft.revision) : buildDeskShiftId_("memo", clientOrder, Math.random().toString(36).slice(2)),
         dateKey: dateKey,
         worker: worker,
         text: text,
@@ -37107,7 +37162,7 @@
         state.desk.daily.memoTypeManual = false;
         state.desk.daily.memoHighlight = false;
         syncDeskMemoComposerState_();
-      }, null);
+      }, null, window.DeskMemoDrafts?.reference?.(draft));
     }
 
     // Local storage is an offline aid. If it refuses a write, submit the same guarded
@@ -37151,7 +37206,7 @@
       return promise;
     }
 
-    function upsertDeskDailyMemo_(memo, done, expectedBase) {
+    function upsertDeskDailyMemo_(memo, done, expectedBase, draftRef) {
       var item = normalizeDeskDailyMemo_(memo);
       var author = state.cloudIdentity?.uid || state.firebaseUser?.uid;
       try {
@@ -37168,6 +37223,8 @@
           var inFlight = window.deskDailyMemoSaveInFlight_?.[item.id]?.memoVersion;
           var previous = inFlight || base?.writeGuard?.versions.at(-1);
           item.writeGuard = {author, versions: [...new Set([earliest, previous, version].filter(v => v !== undefined))]};
+          var refs = [...(base?.writeGuard?.draftRefs || []), draftRef].filter(Boolean);
+          if (refs.length) item.writeGuard.draftRefs = refs;
         }
         var sending = deskDirectMemoSaves_.get(JSON.stringify([author,item.dateKey,item.id]));
         if (sending) return sending;
@@ -37191,13 +37248,14 @@
     }
 
     function startDeskDailyMemoEdit_(memoId) {
+      window.DeskMemoDrafts?.resumeEdit?.(memoId);
       state.desk.daily.editingMemoId = String(memoId || "");
       renderDeskDailyJournal_();
     }
 
     function cancelDeskDailyMemoEdit_() {
       var memo = getDeskDailyJournalMemos_(state.desk.daily.dateKey).find(item => item.id === state.desk.daily.editingMemoId);
-      if (memo) window.DeskMemoDrafts?.complete(window.DeskMemoDrafts.scope(memo.worker, memo.id));
+      if (memo) window.DeskMemoDrafts?.complete(window.DeskMemoDrafts.scope(memo.worker, memo.id), false);
       state.desk.daily.editingMemoId = "";
       renderDeskDailyJournal_();
     }
@@ -37237,18 +37295,18 @@
       }
       var editScope = window.DeskMemoDrafts?.scope(current.worker, memoId);
       var editingDraft = window.DeskMemoDrafts?.current(editScope);
-      if (editingDraft) next.updatedAt = window.DeskMemoDrafts.stamp(editingDraft, next.updatedAt, next.clientOrder).savedAt;
       var original = editingDraft?.values.original;
       var latest = window.DeskJournalOutbox?.read(memoId, deskJournalAuthor_()).items[memoId] || current;
       if (original && original !== getDeskDailyMemoSaveSignature_(latest) &&
           !confirm("수정하는 동안 원본 기록이 바뀌었습니다.\n현재 기록: " + latest.text + "\n내 수정: " + next.text + "\n내 수정으로 저장할까요?")) return;
+      if (editingDraft) next.updatedAt = window.DeskMemoDrafts.stamp(editingDraft, next.updatedAt, next.clientOrder).savedAt;
       return upsertDeskDailyMemo_(next, function(delayed) {
         if (delayed && editingDraft && window.DeskMemoDrafts?.current(editScope)?.revision !== editingDraft.revision) return;
         window.DeskMemoDrafts?.complete(editScope);
         if (delayed && (state.desk.daily.dateKey !== dateKey || state.desk.daily.editingMemoId !== memoId)) return;
         state.desk.daily.editingMemoId = "";
         showDeskMemoSaveStatus_("기록 내용을 수정했습니다.", "saved");
-      }, latest);
+      }, latest, window.DeskMemoDrafts?.reference?.(editingDraft));
     }
 
     function saveDeskDailyMemoTime_(memoId, timeValue) {
@@ -37298,10 +37356,10 @@
           return;
         }
         if (!result?.success || result.id !== id || result.dateKey !== key) throw Error("삭제 확인 실패");
-        rememberDeskDailyDeletedMemo_(key, id);
+        rememberDeskDailyDeletedMemo_(key, id, original.restoreId);
         if (state.desk.daily.editingMemoId === id) state.desk.daily.editingMemoId = "";
         acceptDeskJournalMemo_(key, id, null);
-        showDeskMemoSaveStatus_("기록을 삭제했습니다.", "saved");
+        showDeskMemoSaveStatus_("삭제했습니다. 변경 이력에서 복구할 수 있습니다.", "saved");
       } catch (err) {
         if (owner === deskJournalAuthor_()) showDeskMemoSaveStatus_("서버에서 삭제를 확인하지 못했습니다. 화면에 기록을 남겼습니다. 연결 후 다시 확인해 주세요.", "error");
       } finally {
@@ -47511,13 +47569,15 @@ window.SeduHubAdapter={
       if (["getDeskPortalConfig", "saveDeskPortalConfig"].includes(fnName) && payload?.scope === "daily" && payload.key === "staffingRules") {
         return "https://staffing-1222---desk-portal-api-furtzykzmq-du.a.run.app";
       }
-      if (["deleteDeskDailyJournalMemo","appendTuitionPaymentEntry","updateTuitionPaymentEntry",
+      if (["getDeskJournalDrafts","saveDeskJournalDraft","deleteDeskJournalDraft","getDeskJournalDraftHistory","restoreDeskJournalDraft",
+           "getDeskDailyJournalMemoHistory","restoreDeskDailyJournalMemo","getDeskDailyJournalData","saveDeskDailyJournalMemo","deleteDeskDailyJournalMemo"].includes(fnName))
+        return "https://journal-1224---desk-portal-api-furtzykzmq-du.a.run.app";
+      if (["appendTuitionPaymentEntry","updateTuitionPaymentEntry",
            "saveDeskAttendancePunch","saveDeskAttendanceCorrectionRequest","saveDeskAttendanceCorrectionDecision",
            "deleteTuitionPaymentEntry","saveTuitionAmountAdjustment","savePayrollStaffTimes","getPayrollStaffMonth","savePayrollStaffFinalization","saveDeskRecruitingApplicant",
            "getPayrollMonthSummary","getPayrollMonthlyAnalysis","savePayrollFinalization","getPayrollWorkbookExport",
            "deleteDeskRecruitingApplicant","addDeskRecruitingApplicantComment","getDeskBreakDay","saveDeskBreak","adjustDeskSupplyConsumable",
            "getDeskScheduleMonthData","saveDeskScheduleEntry","deleteDeskScheduleEntry","batchUpdateDeskScheduleEntries"].includes(fnName)) return "https://ops-1224---desk-portal-api-furtzykzmq-du.a.run.app";
-      if (fnName === "saveDeskDailyJournalMemo") return "https://memo-guard-1208---desk-portal-api-furtzykzmq-du.a.run.app";
       if (fnName === "getTuitionGuideCalendar") return "https://guide-cal-1205---desk-portal-api-furtzykzmq-du.a.run.app";
       return fnName === "savePayrollIntranetRequest"
         ? "https://req-365f065---desk-portal-api-furtzykzmq-du.a.run.app"
@@ -47540,6 +47600,7 @@ window.SeduHubAdapter={
           method: "POST",
           headers: headers,
           signal: signal,
+          keepalive: /^(save|delete)DeskJournalDraft$/.test(fnName) && document.hidden,
           body: JSON.stringify({ payload: typeof payload === "undefined" ? {} : payload })
         });
       }).then(function(response) {
@@ -47654,7 +47715,7 @@ window.SeduHubAdapter={
     }
 
     function isRunServerWriteApi_(fnName) {
-      return /^(create|save|delete|append|update|batchUpdate|adjust|add|import|prepare)/.test(String(fnName || ""));
+      return /^(create|save|delete|restore|append|update|batchUpdate|adjust|add|import|prepare)/.test(String(fnName || ""));
     }
 
     function shouldRetryRunServer_(fnName) {
@@ -47830,6 +47891,7 @@ DeskMiniOffice.init({
 <script src="./payroll-export.js?v=20261224a"></script>
 <link rel="stylesheet" href="./routine-distribution.css?v=20261220-blue"><script src="./routine-distribution.js?v=20261224-ops"></script>
 <link rel="stylesheet" href="./desk-studio.css?v=20261220-blue">
+<link rel="stylesheet" href="./journal-history.css?v=20261224-journal">
 <link rel="stylesheet" href="./joint-payment.css?v=20261223-auto">
 <link rel="stylesheet" href="./tuition-assignees.css?v=20261223-owner-overview">
 <link rel="stylesheet" href="./schedule-insights.css?v=20261222-fixed1">

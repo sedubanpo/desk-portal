@@ -48,6 +48,7 @@ function fixtures() {
       if(method==='saveDeskPortalConfig')window.sharedRules=structuredClone(payload.value);
       return {success:true,value:window.sharedRules};
     }
+    if(method==='getDeskJournalDrafts')return {success:true,drafts:[]};
     if(method==='getDeskStaffDirectory')return {success:true,staff:[...staff,...['지원가','지원나','지원다'].map(name=>({name,status:'ACTIVE'}))]};
     if(method==='batchUpdateDeskScheduleEntries'){
       return {success:true,monthKey:payload.monthKey,entries:payload.entries,deletedIds:payload.deleteIds};

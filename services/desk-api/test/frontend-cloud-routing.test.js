@@ -267,7 +267,7 @@ test('attendance controls, schedule permissions, and the global shared-work rota
 test('recruiting comments use write idempotency and the applicant table keeps compact filters', async () => {
   const source = await readFile(frontendPath, 'utf8');
 
-  assert.match(source, /\^\(create\|save\|delete\|append\|update\|batchUpdate\|adjust\|add\|import\|prepare\)/);
+  assert.match(source, /\^\(create\|save\|delete\|restore\|append\|update\|batchUpdate\|adjust\|add\|import\|prepare\)/);
   assert.match(source, /addDeskRecruitingApplicantComment: true/);
   assert.match(source, /writeDeskApplicant_\("addDeskRecruitingApplicantComment",\s*\{id,storageId:item\.storageId \|\| id,content\}/);
   assert.match(source, /attempts\.set\(signature, \{\.\.\.payload, clientRequestId:buildClientRequestId_\(method\)/);
@@ -389,10 +389,13 @@ test('payroll reads, exports and finalization use the same billing revision', as
   const fn = source.match(/function deskMethodBase_\(fnName, payload\) \{([\s\S]*?)\n    \}/)[1];
   const base = new Function('fnName', 'DESK_CLOUD_API_BASE', 'payload', fn);
   assert.match(base('savePayrollIntranetRequest', 'existing'), /^https:\/\/req-365f065---desk-portal-api-furtzykzmq-du\.a\.run\.app$/);
+  for (const name of ["getDeskJournalDrafts","saveDeskJournalDraft","deleteDeskJournalDraft","getDeskJournalDraftHistory","restoreDeskJournalDraft","getDeskDailyJournalMemoHistory","restoreDeskDailyJournalMemo","getDeskDailyJournalData","saveDeskDailyJournalMemo","deleteDeskDailyJournalMemo"]) {
+    assert.equal(base(name, 'existing'), 'https://journal-1224---desk-portal-api-furtzykzmq-du.a.run.app', name);
+  }
   const operations = 'https://ops-1224---desk-portal-api-furtzykzmq-du.a.run.app';
   for (const name of ['getPayrollMonthSummary','getPayrollMonthlyAnalysis','getPayrollWorkbookExport','savePayrollFinalization',
     'savePayrollStaffTimes','getPayrollStaffMonth','savePayrollStaffFinalization','getDeskBreakDay','saveDeskBreak','adjustDeskSupplyConsumable',
-    'saveDeskRecruitingApplicant','deleteDeskRecruitingApplicant','addDeskRecruitingApplicantComment','deleteDeskDailyJournalMemo',
+    'saveDeskRecruitingApplicant','deleteDeskRecruitingApplicant','addDeskRecruitingApplicantComment',
     'appendTuitionPaymentEntry','updateTuitionPaymentEntry','deleteTuitionPaymentEntry','saveTuitionAmountAdjustment',
     'saveDeskAttendancePunch','saveDeskAttendanceCorrectionRequest','saveDeskAttendanceCorrectionDecision',
     'getDeskScheduleMonthData','saveDeskScheduleEntry','deleteDeskScheduleEntry','batchUpdateDeskScheduleEntries']) {

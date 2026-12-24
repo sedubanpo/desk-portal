@@ -34,6 +34,17 @@ GOOGLE_CLOUD_PROJECT=fir-lms-prod bash scripts/deploy.sh
 
 쓰기 요청은 반드시 `x-idempotency-key`를 포함해야 하며, 동일 사용자·메서드·키의 완료 응답은 Firestore 영수증에서 재사용됩니다. 수강료 입력은 `clientRequestId`도 함께 저장해 브라우저 재시도와 서버 재시작 뒤에도 중복 입력을 막습니다. 결제 원장, 월·일·최근 인덱스, 월별 스냅샷, 삭제 감사기록은 Firestore 트랜잭션으로 함께 변경됩니다. 비품 수량 변경은 Realtime Database 트랜잭션으로 처리합니다.
 
+## 빠른 업무 초안과 변경 이력
+
+공개된 업무 기록은 기존 일일 업무일지에 유지합니다. 로그인 계정의 초안은 별도 경로에 저장하며 관리자도 다른 계정의 초안을 조회할 수 없습니다.
+
+- `getDeskJournalDrafts`는 인증된 계정의 초안을 반환합니다. `saveDeskJournalDraft`와 `deleteDeskJournalDraft`는 최초 작성 시 `expectedRevision: null`, 이후에는 마지막으로 확인한 서버 리비전을 전송합니다. 충돌한 수정본은 브라우저에서 새 ID로 별도 보관합니다.
+- `getDeskJournalDraftHistory`는 계정별로 최근 수정 전 초안 50건과 삭제한 초안 30건을 보관한 범위에서 업무일과 근무자로 필터링합니다. `restoreDeskJournalDraft`는 새 사본을 만듭니다.
+- `saveDeskDailyJournalMemo`와 `deleteDeskDailyJournalMemo`는 업무일 단위 트랜잭션으로 수정 또는 삭제 직전의 내용과 처리자를 남깁니다. `getDeskDailyJournalMemoHistory`에서 확인한 `expectedVersion`과 최신 이벤트 ID(`expectedHead`)를 `restoreDeskDailyJournalMemo`에 전달합니다. 서버가 당시 저장한 내용으로 복구하며 현재 기록이 바뀌었으면 다시 조회해야 합니다.
+- 포털은 미전송 입력을 임시 보관하고 서버가 해당 버전을 확인하면 기기 사본을 정리합니다. 이전 버전의 미등록 초안은 해당 브라우저에서 작성자가 로그인하면 동기화합니다. 전송 여부가 불분명한 이전 등록 요청은 자동으로 다시 등록하지 않습니다.
+
+검증 시 `FIREBASE_DATABASE_EMULATOR_HOST`와 `FIRESTORE_EMULATOR_HOST`를 각각 로컬 `127.0.0.1`의 에뮬레이터로 설정하고 `node --test test/journal-cloud.test.js`를 실행합니다. 두 에뮬레이터를 사용하는 검사는 임의의 `demo-journal-*` 프로젝트에서만 실행합니다.
+
 ## Firebase 구독 비용 연동
 
 유료 구독 현황의 Firebase 항목은 Cloud Billing BigQuery 내보내기가 준비된 경우에만 프로젝트별 예상 비용을 조회합니다.

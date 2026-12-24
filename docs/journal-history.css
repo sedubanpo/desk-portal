@@ -1,0 +1,80 @@
+/* Quick journal drafts and revision review */
+#moduleExpense .journal-draft-bar {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:10px;
+}
+#moduleExpense #deskJournalDrafts { min-width:0; margin:0; }
+#moduleExpense #deskJournalDrafts summary { line-height:22px; }
+#moduleExpense .journal-history-links, #moduleExpense .journal-draft-tools {
+  display:flex; align-items:center; flex-wrap:wrap; gap:8px;
+}
+#moduleExpense .journal-history-links { justify-content:flex-end; flex-shrink:0; }
+#moduleExpense .journal-draft-tools { justify-content:space-between; margin:12px 0 4px; }
+#moduleExpense #deskDraftHint { margin:0; flex:1 1 220px; color:var(--studio-muted); font-size:13px; }
+#moduleExpense :is(.journal-history-open,#deskJournalDrafts button), #journalHistory :is(input,button,select) {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:36px;
+  border:1px solid var(--studio-control); border-radius:9px; background:#fff;
+  padding:7px 12px; color:var(--studio-text); font:inherit; font-size:13px; font-weight:600; line-height:1.4;
+  white-space:nowrap; cursor:pointer;
+}
+#moduleExpense .journal-draft-bar > .journal-history-open { min-height:44px; }
+#moduleExpense :is(.journal-history-open,#deskDraftRefresh) svg, #journalHistory svg { width:16px; height:16px; }
+#moduleExpense :is(.journal-history-open,#deskJournalDrafts button):hover, #journalHistory button:not(:disabled):hover {
+  color:var(--studio-pressed); border-color:#8aaff9; background:var(--studio-tint);
+}
+#moduleExpense #deskDraftList { list-style:none; max-height:360px; padding:0 4px; margin:0; }
+#moduleExpense #deskDraftList li { padding:14px 0; margin:0; border-top:1px solid var(--studio-line); }
+#moduleExpense #deskDraftList span { margin-left:10px; color:var(--studio-muted); font-size:12px; }
+#moduleExpense #deskDraftList li > div { margin:6px 0 10px; line-height:1.55; }
+#moduleExpense #deskDraftList [data-draft-action=resume] { color:var(--studio-pressed); background:var(--studio-tint); border-color:transparent; }
+#moduleExpense #deskDraftHint.is-error, #moduleExpense #deskDraftStatus.is-error, #journalHistory .is-error { color:#a44310; }
+#journalHistory {
+  width:min(790px,calc(100vw - 32px)); max-height:min(790px,90dvh); padding:0;
+  border:1px solid var(--studio-line); border-radius:18px; margin:auto; overflow:hidden;
+  color:var(--studio-ink); background:#fff; box-shadow:0 20px 80px #14234233;
+  font-size:14px; line-height:1.5; font-variant-numeric:tabular-nums;
+}
+#journalHistory[open] { display:flex; flex-direction:column; }
+#journalHistory::backdrop { background:#101f3f60; backdrop-filter:blur(3px); }
+#journalHistory :focus-visible { outline:2px solid var(--studio-action); outline-offset:2px; }
+#journalHistory > header, #journalHistory .journal-history-tools, #journalHistory .journal-history-heading {
+  display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+}
+#journalHistory > header { justify-content:space-between; padding:20px 24px 16px; border-bottom:1px solid var(--studio-line); }
+#journalHistory h2 { margin:0; font-size:20px; letter-spacing:-.03em; }
+#journalHistory p { margin:0; overflow-wrap:anywhere; }
+#journalHistory #journalHistoryScope, #journalHistory #journalHistoryHelp { color:var(--studio-muted); font-size:13px; }
+#journalHistory .journal-history-tools { padding:16px 24px 10px; }
+#journalHistory .journal-history-tools > div { display:flex; gap:2px; margin-right:auto; padding:3px; border-radius:10px; background:var(--studio-bg); }
+#journalHistory .journal-history-tools [aria-pressed] { border-color:transparent; background:transparent; }
+#journalHistory .journal-history-tools [aria-pressed=true] { color:white; background:var(--studio-ink); }
+#journalHistory .journal-history-tools label { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; }
+#journalHistory button:disabled { cursor:wait; opacity:.65; }
+#journalHistory #journalHistoryHelp, #journalHistory #journalHistoryStatus { padding:0 24px 8px; }
+#journalHistory #journalHistoryStatus { font-weight:600; padding-bottom:14px; }
+#journalHistoryList { overflow:auto; overscroll-behavior:contain; margin:0; padding:0 24px 8px; list-style:none; }
+#journalHistoryList li { border-top:1px solid var(--studio-line); padding:16px 0; }
+#journalHistory .journal-history-heading span { border-radius:6px; background:var(--studio-tint); color:var(--studio-pressed); padding:3px 7px; font-size:12px; font-weight:650; }
+#journalHistory .journal-history-heading .journal-event-delete { color:#a82a29; background:#fff0f0; }
+#journalHistory .journal-history-heading .journal-event-restore { color:#006956; background:#e3f7ef; }
+#journalHistory .journal-history-heading time { margin-left:auto; color:var(--studio-muted); font-size:13px; }
+#journalHistory .journal-history-compare { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:10px; margin:10px 0; }
+#journalHistory .journal-history-preview { padding:12px 14px; border-radius:10px; background:var(--studio-bg); overflow-wrap:anywhere; }
+#journalHistory .journal-history-preview:first-child { background:var(--studio-tint); }
+#journalHistory .journal-history-preview strong { margin-right:8px; color:var(--studio-text); font-size:13px; }
+#journalHistory .journal-history-preview span, #journalHistory .journal-same { font-size:12px; color:var(--studio-muted); }
+#journalHistory .journal-history-preview p { margin-top:5px; white-space:pre-wrap; }
+#journalHistory button.journal-restore { color:white; background:var(--studio-action); border-color:transparent; }
+#journalHistory button.journal-restore:not(:disabled):hover { background:var(--studio-pressed); color:#fff; }
+@media (max-width:650px) {
+  #moduleExpense .journal-draft-bar { gap:6px; }
+  #moduleExpense .journal-draft-bar > .journal-history-open { padding-inline:8px; }
+  #moduleExpense .journal-history-links { flex-direction:column; }
+  #journalHistory :is(header,.journal-history-tools,#journalHistoryHelp,#journalHistoryStatus,#journalHistoryList) { padding-inline:14px; }
+  #journalHistory .journal-history-compare { grid-auto-flow:row; grid-template-columns:minmax(0,1fr); }
+  #journalHistory .journal-history-tools { gap:7px; }
+  #journalHistory .journal-history-tools :is(button,select,input) { padding:6px 8px; }
+  #journalHistory .journal-history-tools label { flex-wrap:wrap; }
+  #journalHistory .journal-history-heading time { margin-left:0; }
+  #journalHistory[open] { overflow:auto; }
+  #journalHistoryList { overflow:visible; }
+}

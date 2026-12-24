@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createDeskHandlers } from '../src/desk/handlers.js';
 
+const memoActor = { uid: 'qa-admin', name: '테스트 관리자', role: 'ADMIN' };
+
 function clone(value) { return value == null ? value : structuredClone(value); }
 
 function memoryStore(seed = {}) {
@@ -80,7 +82,7 @@ test('desk writes reject unsafe RTDB record IDs before constructing storage path
   });
   const memo = await handlers.saveDeskDailyJournalMemo({
     dateKey: '2026-07-15', memo: { id: '../other', worker: '안종성', text: '경로 검사' }
-  });
+  }, memoActor);
   const request = await handlers.saveDeskAttendanceCorrectionDecision({
     monthKey: '2026-07', requestId: '../other', decision: 'APPROVED'
   });
@@ -650,12 +652,12 @@ test('independent clients see memo create, retry, edit, delete and shared notice
   const b = createDeskHandlers({ store });
   const dateKey = '2026-09-16';
   const memo = { id: 'memo-proof', worker: '안종성', text: '현장 기록', createdAt: '2026-09-16T02:00:00Z' };
-  await a.saveDeskDailyJournalMemo({ dateKey, memo });
-  await a.saveDeskDailyJournalMemo({ dateKey, memo });
+  await a.saveDeskDailyJournalMemo({ dateKey, memo }, memoActor);
+  await a.saveDeskDailyJournalMemo({ dateKey, memo }, memoActor);
   assert.equal((await b.getDeskDailyJournalData({ dateKey })).memos.length, 1);
-  await a.saveDeskDailyJournalMemo({ dateKey, memo: { ...memo, text: '수정한 현장 기록' } });
+  await a.saveDeskDailyJournalMemo({ dateKey, memo: { ...memo, text: '수정한 현장 기록' } }, memoActor);
   assert.equal((await b.getDeskDailyJournalData({ dateKey })).memos[0].text, '수정한 현장 기록');
-  await a.deleteDeskDailyJournalMemo({ dateKey, id: memo.id });
+  await a.deleteDeskDailyJournalMemo({ dateKey, id: memo.id }, memoActor);
   assert.equal((await b.getDeskDailyJournalData({ dateKey })).memos.length, 0);
   const notice = await a.saveDeskDailyJournalTask({ dateKey, task: { id: 'notice-proof', worker: '공동업무', category: '__shared__::공지', title: '공동 업무 확인' } }, { role: 'ADMIN', name: '에스에듀' });
   await b.saveDeskDailyJournalTask({ dateKey, task: { ...notice.task, ackWorkers: ['안종성'] } }, { role: 'STAFF', name: '안종성' });
@@ -813,7 +815,7 @@ test('zero maximum disables only that branch, preserves stock and excludes its p
 test('journal saves and reloads 01:30 records under the selected work date', async () => {
   const handlers = createDeskHandlers({ store: memoryStore(), now: () => '2026-10-11T02:00:00+09:00' });
   const memo = { id:'early-morning', dateKey:'2026-10-11', worker:'테스트', text:'마감 정리', createdAt:'2026-10-11T01:30:00', category:'일반' };
-  const saved = await handlers.saveDeskDailyJournalMemo({dateKey:memo.dateKey,memo});
+  const saved = await handlers.saveDeskDailyJournalMemo({dateKey:memo.dateKey,memo}, memoActor);
   assert.equal(saved.success,true);
   const reloaded = await handlers.getDeskDailyJournalData({dateKey:memo.dateKey});
   assert.equal(reloaded.memos.length,1);
@@ -825,12 +827,12 @@ test('journal saves and reloads 01:30 records under the selected work date', asy
 test('journal duration survives save, reload, edit and clearing without affecting older records', async () => {
   const handlers = createDeskHandlers({store:memoryStore()});
   const memo = {id:'duration',dateKey:'2026-10-11',worker:'테스트',text:'상담',createdAt:'2026-10-11T23:30:00',durationMinutes:90};
-  await handlers.saveDeskDailyJournalMemo({dateKey:memo.dateKey,memo});
+  await handlers.saveDeskDailyJournalMemo({dateKey:memo.dateKey,memo}, memoActor);
   let result=await handlers.getDeskDailyJournalData({dateKey:memo.dateKey});
   assert.equal(result.memos[0].durationMinutes,90);
-  await handlers.saveDeskDailyJournalMemo({dateKey:memo.dateKey,memo:{...result.memos[0],text:'상담 완료'}});
+  await handlers.saveDeskDailyJournalMemo({dateKey:memo.dateKey,memo:{...result.memos[0],text:'상담 완료'}}, memoActor);
   assert.equal((await handlers.getDeskDailyJournalData({dateKey:memo.dateKey})).memos[0].durationMinutes,90);
-  await handlers.saveDeskDailyJournalMemo({dateKey:memo.dateKey,memo:{...memo,durationMinutes:0}});
+  await handlers.saveDeskDailyJournalMemo({dateKey:memo.dateKey,memo:{...memo,durationMinutes:0}}, memoActor);
   assert.equal((await handlers.getDeskDailyJournalData({dateKey:memo.dateKey})).memos[0].durationMinutes,0);
 });
 
@@ -838,7 +840,7 @@ test('journal writes compare the original at commit, preserve a concurrent chang
   const handlers = createDeskHandlers({ store:memoryStore(), now:()=> '2026-12-08T10:00:00Z' });
   const dateKey = '2026-12-08';
   const create = { id:'concurrent-memo', dateKey, worker:'시험근무', text:'원문' };
-  const save = (memo,expectedVersions) => handlers.saveDeskDailyJournalMemo({ dateKey,memo,expectedVersions });
+  const save = (memo,expectedVersions) => handlers.saveDeskDailyJournalMemo({ dateKey,memo,expectedVersions }, memoActor);
   const {memo:original} = await save(create,[null]);
   const first = {...original,text:'첫 번째 변경'};
   const second = {...original,text:'두 번째 변경'};
@@ -849,7 +851,7 @@ test('journal writes compare the original at commit, preserve a concurrent chang
   assert.equal(b.currentMemo.text,first.text);
   assert.equal((await save(first,[version])).success,true, 'retry is accepted after a lost response');
   assert.equal((await save(second,[JSON.stringify(a.memo)])).success,true, 'an edit based on the latest record can save');
-  await handlers.deleteDeskDailyJournalMemo({dateKey,id:original.id});
+  await handlers.deleteDeskDailyJournalMemo({dateKey,id:original.id}, memoActor);
   const gone = await save(second,[version]);
   assert.equal(gone.journalConflict,true);
   assert.equal(gone.currentMemo,null);
@@ -967,10 +969,10 @@ test('fixed schedules are shared, guarded by revision and role, and survive clea
 test('guarded journal deletion rejects a newer version and accepts the matching one', async () => {
   const handlers = createDeskHandlers({ store:memoryStore() });
   const dateKey='2026-12-20', id='memo-a';
-  const save = text => handlers.saveDeskDailyJournalMemo({dateKey,memo:{id,worker:'가상근무자',text}});
+  const save = text => handlers.saveDeskDailyJournalMemo({dateKey,memo:{id,worker:'가상근무자',text}}, memoActor);
   const first = await save('변경 전');
   const second = await save('변경 후');
-  const remove = memo => handlers.deleteDeskDailyJournalMemo({dateKey,id,expectedVersion:JSON.stringify(memo)});
+  const remove = memo => handlers.deleteDeskDailyJournalMemo({dateKey,id,expectedVersion:JSON.stringify(memo)}, memoActor);
   assert.equal((await remove(first.memo)).journalConflict,true);
   assert.equal((await handlers.getDeskDailyJournalData({dateKey})).memos[0].text,'변경 후');
   assert.equal((await remove(second.memo)).success,true);

@@ -3,6 +3,8 @@ import { createRewardMethods } from './rewards.js';
 import { prepareMessageTemplates } from './message-templates.js';
 import { prepareResponseLog } from './response-log.js';
 import { buildHubNotifications } from './hub-notifications.js';
+import { createJournalDraftMethods } from './journal-drafts.js';
+import { createJournalMemoMethods } from './journal-memos.js';
 import { createJournalTaskMethods } from './task-service.js';
 import {
   canonicalWorker,
@@ -51,7 +53,7 @@ export const DESK_READ_METHODS = new Set([
   'getDeskScheduleDayHistory',
   'getDeskAttendanceMonthData',
   'getDeskCalendarEvents',
-  'getDeskDailyJournalData',
+  'getDeskDailyJournalData', 'getDeskJournalDrafts', 'getDeskJournalDraftHistory', 'getDeskDailyJournalMemoHistory',
   'getDeskDailyJournalPendingTasks',
   'getDeskDailyJournalTaskLedger',
   'getDeskDailyJournalTaskHistory',
@@ -67,6 +69,7 @@ export const DESK_WRITE_METHODS = new Set([
   'saveDeskRoutineTemplate','deleteDeskRoutineTemplate','prepareDeskRoutineDay','updateDeskRoutineDay', 'saveDeskBreak', 'saveDeskOffice', 'saveDeskReward',
   'saveDeskScheduleEntry', 'deleteDeskScheduleEntry', 'batchUpdateDeskScheduleEntries',
   'saveDeskAttendancePunch', 'saveDeskAttendanceCorrectionRequest', 'saveDeskAttendanceCorrectionDecision',
+  'saveDeskJournalDraft', 'deleteDeskJournalDraft', 'restoreDeskJournalDraft', 'restoreDeskDailyJournalMemo',
   'saveDeskDailyJournalTask', 'deleteDeskDailyJournalTask', 'saveDeskDailyJournalMemo', 'deleteDeskDailyJournalMemo',
   'adjustDeskSupplyConsumable', 'saveDeskSupplyConsumable', 'deleteDeskSupplyConsumable',
   'importDeskCardUsage', 'saveDeskCardUsage', 'saveDeskSupplyAsset', 'deleteDeskSupplyAsset', 'saveDeskSupplyPurchaseState', 'saveDeskSuppliesSnapshot',
@@ -81,13 +84,6 @@ export const DESK_SCHEDULE_WRITE_METHODS = new Set([
 export const DESK_ATTENDANCE_ADMIN_METHODS = new Set(['saveDeskAttendanceCorrectionDecision']);
 
 export const DESK_METHODS = new Set([...DESK_READ_METHODS, ...DESK_WRITE_METHODS]);
-
-function journalMemoVersion(item, id, key, now) {
-  if (!item) return null;
-  const row = dailyMemo(item, id, key, now());
-  return JSON.stringify(Object.fromEntries(['id', 'dateKey', 'worker', 'text', 'category', 'mode',
-    'highlight', 'durationMinutes', 'createdAt', 'updatedAt', 'clientOrder'].map(field => [field, row[field]])));
-}
 
 export function createDeskHandlers({ store, now = () => new Date().toISOString(), loadStaffDirectory = async () => [], loadStaffIcons = async () => [], loadRewardStudents = async () => [], subscriptionBilling = { capabilities: () => ({}), sync: async () => { throw new Error('구독 청구 연동이 설정되지 않았습니다.'); } } }) {
   if (!store) throw new TypeError('desk store is required.');
@@ -455,47 +451,8 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
 
     ...createJournalTaskMethods({ store, now, journalPath: PATHS.journal, pendingPath: PATHS.pending }),
 
-    async saveDeskDailyJournalMemo(payload = {}) {
-      const key = dateKey(payload.dateKey || payload.memo?.dateKey);
-      if (!key) return failure('dateKey가 올바르지 않습니다.');
-      const memo = dailyMemo(payload.memo, payload.memo?.id, key, now());
-      if (!rtdbKey(memo.id)) return failure('기록 ID가 올바르지 않습니다.');
-      if (!memo.worker) return failure('기록 근무자 이름이 필요합니다.');
-      if (!memo.text) return failure('기록 내용을 입력해 주세요.');
-      const path = `${PATHS.journal}/${key}/memos/${memo.id}`;
-      const expected = payload.expectedVersions;
-      if (expected !== undefined && (!Array.isArray(expected) || !expected.length || expected.length > 3 ||
-          expected.some(value => value !== null && typeof value !== 'string'))) return failure('수정 기준이 올바르지 않습니다.');
-      const version = item => journalMemoVersion(item, memo.id, key, now);
-      const requested = version(memo);
-      const saved = await store.transaction(path, prior => {
-        if (expected && version(prior) !== requested && !expected.includes(version(prior))) return prior ?? null;
-        const next = { ...memo };
-        if (prior?.source === 'mini-office') {
-          for (const field of ['source','startedAt','completedAt','completedBy','completedByUid']) next[field] = prior[field] || '';
-        }
-        return next;
-      });
-      if (version(saved) !== requested) {
-        return { success: false, journalConflict: true, currentMemo: saved || null, message: '원본 기록이 수정되었거나 삭제되었습니다.' };
-      }
-      return { success: true, dateKey: key, memo: saved };
-    },
-
-    async deleteDeskDailyJournalMemo(payload = {}) {
-      const key = dateKey(payload.dateKey);
-      const id = rtdbKey(payload.id);
-      if (!key) return failure('dateKey가 올바르지 않습니다.');
-      if (!id) return failure('삭제할 기록 ID가 없습니다.');
-      const expected = payload.expectedVersion;
-      if (expected !== undefined && (typeof expected !== 'string' || !expected)) return failure('삭제 기준이 올바르지 않습니다.');
-      const remaining = await store.transaction(`${PATHS.journal}/${key}/memos/${id}`, prior => {
-        if (prior && expected !== undefined && journalMemoVersion(prior, id, key, now) !== expected) return prior;
-        return null;
-      });
-      if (remaining) return {success:false, journalConflict:true, currentMemo:remaining, message:'삭제 전에 원본이 변경되었습니다.'};
-      return { success: true, dateKey: key, id };
-    },
+    ...createJournalDraftMethods({ store, now }),
+    ...createJournalMemoMethods({ store, now, journalPath: PATHS.journal }),
 
     async getDeskSuppliesData() {
       const stored = await store.get(PATHS.supplies);

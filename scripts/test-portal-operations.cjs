@@ -6,13 +6,13 @@ const {chromium}=require('playwright');
 const {fixtures}=require('./test-desk-studio.cjs');
 const base=path.resolve('docs'), origin='https://desk.test', day='2026-12-20';
 const localPage = fs.readFileSync(path.join(base,'index.html'),'utf8').replace('<script src="./payment-link-parser.js',
-  '<script>('+fixtures.toString()+')()</script><script src="./payment-link-parser.js');
+  '<script>window.qaTransport={runServer,cloud:runDeskCloudApi_};('+fixtures.toString()+')()</script><script src="./payment-link-parser.js');
 const fail=[];
 async function simulate(browser,name,test){
   if (process.env.SCENARIO && !(new RegExp(process.env.SCENARIO)).test(name)) return;
   const context=await browser.newContext({viewport:{width:1360,height:900},timezoneId:'Asia/Seoul',locale:'ko-KR'});
   const page=await context.newPage();
-  const errors=[], dialogs=[];
+  const errors=[], dialogs=[], devices=[];
   page.setDefaultTimeout(5000);
   page.on('pageerror',e=>errors.push(e.stack.slice(0,400)));
   page.on('dialog',async d=>{dialogs.push(d.message()); await d.accept()});
@@ -20,7 +20,7 @@ async function simulate(browser,name,test){
   const shot=async name=>{if(process.env.PORTAL_QA_DIR)await page.screenshot({path:path.join(process.env.PORTAL_QA_DIR,name+'.png'),animations:'disabled'});};
   try{
     await page.clock.setFixedTime(new Date(day+'T13:50:00+09:00'));
-    await page.context().route('**/*',r=>{
+    const serveLocal = r=>{
       const u=new URL(r.request().url());
       if(u.hostname==='unpkg.com')return r.fulfill({path:process.env.LUCIDE_PATH});
       if(u.pathname.endsWith('chart.umd.min.js'))return r.fulfill({path:process.env.CHART_PATH});
@@ -29,12 +29,20 @@ async function simulate(browser,name,test){
       if(u.pathname==='/hub-start.mjs')return r.fulfill({contentType:'text/javascript',body:''});
       const file=path.resolve(base,'.'+u.pathname);
       return file.startsWith(base+path.sep)&&fs.existsSync(file)?r.fulfill({path:file}):r.fulfill({status:404});
-    });
+    };
+    await page.context().route('**/*',serveLocal);
     async function open(target=page){
       await target.goto(origin);
       await target.evaluate(()=>{
         window.qa={attendance:ensureDeskAttendanceMonthLoaded_,logs:ensureDeskResponseLogsRemoteLoaded_,guides:ensureDeskResponseGuidesRemoteLoaded_,loadJournal:ensureDeskDailyJournalLoaded_,loadTuition:ensureTuitionLoaded,
           loadPayroll:ensurePayrollLoaded_,fetchJournal:fetchDeskDailyJournalDataRemote_,server:runServer};
+        // exposeFunction survives navigation. Reattach the same backing server
+        // before initialization, including the first draft read on reload.
+        if (window.journalCall) {
+          window.runServer = window.runDeskCloudApi_ = (method,payload) =>
+            /DeskJournalDraft|DeskDailyJournalMemo|DeskDailyJournalData/.test(method)
+              ? journalCall(method,payload,state.cloudIdentity) : qa.server(method,payload);
+        }
         prepareDeskTest();
         window.routeQA = handler=>{
           window.runServer=window.runDeskCloudApi_=async(method,payload)=>(await handler(method,payload))??qa.server(method,payload);
@@ -43,13 +51,25 @@ async function simulate(browser,name,test){
       });
     }
     await open();
-    await test(page,{$,shot,dialogs,open});
+    async function device(){
+      const other=await browser.newContext({viewport:{width:1360,height:900},timezoneId:'Asia/Seoul',locale:'ko-KR'});
+      devices.push(other);
+      await other.route('**/*', serveLocal);
+      const p=await other.newPage();
+      p.setDefaultTimeout(5000);
+      p.on('pageerror',e=>errors.push(e.stack.slice(0,400)));
+      p.on('dialog',d=>d.accept());
+      await p.clock.setFixedTime(new Date(day+'T13:54:00+09:00'));
+      await open(p);
+      return p;
+    }
+    await test(page,{$,shot,dialogs,open,device});
     assert.deepEqual(errors,[]);
     console.log('PASS',name);
   }catch(e){
     fail.push(name);console.error('FAIL',name,e.stack.slice(0,730),errors,dialogs.slice(-2));
     await shot('failure-'+fail.length).catch(()=>{});
-  }finally{await context.close()}
+  }finally{await Promise.all([context,...devices].map(c=>c.close()))}
 }
 
 function memory(){
@@ -64,12 +84,13 @@ function memory(){
     update:async(k,updates)=>Object.entries(updates).forEach(([child,v])=>set([k,child].filter(Boolean).join('/'),v)),
     transaction:async(k,updater)=>{const v=updater(read(k));return v===undefined?read(k):set(k,v)}};
 }
+const memoActor = {uid:'qa0',name:'김하늘',role:'ADMIN'};
 const worker='[data-desk-journal-worker="김하늘"]';
 const editor='#deskJournalMemoInput';
 async function journal(p,{$},shared){
   const {createDeskHandlers}=await import('../services/desk-api/src/desk/handlers.js');
   const server=shared || createDeskHandlers({store:memory()});
-  await p.exposeFunction('journalCall',(name,payload)=>server[name](payload,{uid:'qa0',name:'김하늘',role:'ADMIN'}));
+  await p.exposeFunction('journalCall',(name,payload,actor=memoActor)=>server[name](payload,actor));
   await p.evaluate(()=>{
     window.writes=[];
     window.deletes=[];
@@ -85,11 +106,18 @@ async function journal(p,{$},shared){
       }else if(name==='saveDeskDailyJournalTask'||name==='deleteDeskDailyJournalTask'){
         (window.taskWrites ||= []).push(payload);
         if(window.rejectTasks)throw Object.assign(Error('업무 연결 실패'),{nonRetryable:true});
-      }else if(name!=='getDeskDailyJournalData')return;
-      return journalCall(name,payload);
+      }else if(name.includes('DeskJournalDraft')){
+        if(window.offlineDraft)throw Error('draft offline');
+        if(name==='saveDeskJournalDraft'){
+          (window.draftWrites||=[]).push(payload);
+          if(window.holdDraft)await holdDraft.promise;
+        }
+      }else if(!['getDeskDailyJournalData','restoreDeskDailyJournalMemo','getDeskDailyJournalMemoHistory'].includes(name))return;
+      return journalCall(name,payload,state.cloudIdentity);
     });
     window.fetchDeskDailyJournalDataRemote_=qa.fetchJournal;
   });
+  await p.evaluate(()=>DeskMemoDrafts.refresh());
   await $(worker).first().click();
   await $(editor).waitFor();
   const send=async text=>{await $(editor).fill(text);await $(editor).press('Enter')};
@@ -725,7 +753,7 @@ async function deskArea(p,tab){
   const requests=[];
   await p.exposeFunction('deskCall',(name,payload)=>{
     requests.push({name,payload});
-    return server[name](payload,{uid:'qa0',name:'김하늘',role:'ADMIN'});
+    return server[name](payload,memoActor);
   });
   await p.evaluate(tab=>{
     window.changes=[];
@@ -1437,7 +1465,398 @@ async function reportingCases(browser){
   });
 }
 
+async function journalCloudCases(browser){
+  const drafts=async server=>(await server.getDeskJournalDrafts({},memoActor)).drafts;
+  const synced=page=>page.waitForFunction(()=>DeskMemoDrafts.current(DeskMemoDrafts.composeScope())?.synced);
+  const secondPC=async(ui,server)=>{
+    const p=await ui.device();
+    const api=await journal(p,{$:s=>p.locator(s)},server);
+    return {p,api};
+  };
+  const history='[data-journal-history-open]';
+  const remove='[data-desk-journal-memo-delete]';
+
+  if (process.env.FIREBASE_DATABASE_EMULATOR_HOST && process.env.FIRESTORE_EMULATOR_HOST)
+    await simulate(browser,'journal cloud authenticated HTTP transport between clean profiles through both emulators',async(p,ui)=>{
+      for(const env of ['FIREBASE_DATABASE_EMULATOR_HOST','FIRESTORE_EMULATOR_HOST'])assert.match(process.env[env],/^127\.0\.0\.1:\d+$/);
+      const fromApi=require('node:module').createRequire(path.resolve('services/desk-api/package.json'));
+      const {initializeApp,deleteApp}=fromApi('firebase-admin/app');
+      const {getDatabase}=fromApi('firebase-admin/database');
+      const {getFirestore}=fromApi('firebase-admin/firestore');
+      const request=fromApi('supertest');
+      const {createDeskHandlers}=await import('../services/desk-api/src/desk/handlers.js');
+      const {createDeskStore}=await import('../services/desk-api/src/desk/store.js');
+      const {createIdempotencyExecutor}=await import('../services/desk-api/src/idempotency.js');
+      const {createApp}=await import('../services/desk-api/src/app.js');
+      const projectId='demo-journal-'+crypto.randomUUID().slice(0,8);
+      const local=initializeApp({projectId,databaseURL:'https://'+projectId+'.firebaseio.com'},projectId);
+      const server=createDeskHandlers({store:createDeskStore(getDatabase(local))});
+      const app=createApp({
+        config:{environment:'test',allowedOrigins:[origin]},payrollAccess:{verify:()=>false},
+        verifyIdToken:async token=>{assert.equal(token,'test');return {uid:memoActor.uid}},
+        loadAccount:async()=>({account:{...memoActor,status:'ACTIVE'},access:{apps:{deskPortal:true}}}),
+        deskHandlers:server,runIdempotent:createIdempotencyExecutor(getFirestore(local))
+      });
+      const seen=new Set();
+      async function connect(page){
+        // Preserve the page's production request code and cross the local HTTP
+        // boundary. The outer route still rejects every external request.
+        await page.exposeFunction('journalHttp',async(url,options)=>{
+          const dest=new URL(url),name=dest.pathname.split('/').at(-1);
+          assert.equal(dest.origin,'https://journal-1224---desk-portal-api-furtzykzmq-du.a.run.app');
+          assert.equal(options.method,'POST');
+          if(!name.startsWith('get'))assert.ok(options.headers['x-idempotency-key']);
+          seen.add(name);
+          const res=await request(app).post(dest.pathname).set('origin',origin).set(options.headers).send(options.body);
+          return {status:res.status,body:res.body};
+        });
+        await page.evaluate(async()=>{
+          const mockFetch=window.fetch, mockServer=window.runServer;
+          window.fetch=async(url,options)=>{
+            if(!String(url).includes('/v1/desk/'))return mockFetch(url,options);
+            const {method,headers,body}=options;
+            const reply=await journalHttp(url,{method,headers,body});
+            return Response.json(reply.body,{status:reply.status});
+          };
+          window.runDeskCloudApi_=qaTransport.cloud;
+          window.runServer=(name,payload)=>/DeskJournalDraft|DeskDailyJournalMemo|DeskDailyJournalData/.test(name)
+            ?qaTransport.runServer(name,payload):mockServer(name,payload);
+          window.fetchDeskDailyJournalDataRemote_=qa.fetchJournal;
+          await DeskMemoDrafts.refresh();
+        });
+        await page.locator(worker).first().click();
+      }
+      try{
+        await connect(p);
+        await ui.$(editor).fill('다른 PC에 이어 쓸 인계 사항');
+        await synced(p);
+        const b=await ui.device();
+        await connect(b);
+        assert.equal(await b.locator(editor).inputValue(),'다른 PC에 이어 쓸 인계 사항');
+        await b.locator(editor).fill('인계한 수납 업무');
+        await synced(b);
+        await b.locator(editor).press('Enter');
+        await b.waitForFunction(()=>!deskDailyMemoSaveActiveCount_&&!getDeskDailyPendingMemoWriteCount_());
+        assert.equal((await drafts(server)).length,0);
+        await p.evaluate(async()=>{await DeskMemoDrafts.refresh();await qa.loadJournal(state.desk.daily.dateKey,true)});
+        assert.equal(await ui.$(editor).inputValue(),'');
+        await ui.$(remove).first().click();
+        await ui.$(remove).first().waitFor({state:'detached'});
+        await b.locator(history).first().click();
+        await b.locator('[data-history-restore]').first().click();
+        await b.locator('#journalHistoryStatus').filter({hasText:'복구했습니다'}).waitFor();
+        const rows=(await server.getDeskDailyJournalData({dateKey:day})).memos;
+        assert.deepEqual(rows.map(m=>m.text),['인계한 수납 업무']);
+        for(const name of ['getDeskJournalDrafts','saveDeskJournalDraft','saveDeskDailyJournalMemo','getDeskDailyJournalData',
+          'deleteDeskDailyJournalMemo','getDeskDailyJournalMemoHistory','restoreDeskDailyJournalMemo'])assert.ok(seen.has(name),name);
+      }finally{await deleteApp(local)}
+    });
+
+  await simulate(browser,'journal cloud resumes fields on another PC with empty storage, isolates worker tabs and publishes once',async(p,ui)=>{
+    const {server,rows}=await journal(p,ui);
+    await ui.$(editor).fill('상담 후 시간표 안내\n담당자 전달 예정');
+    await ui.$('#deskJournalMemoDuration').fill('17');
+    await ui.$('#deskJournalMemoHighlightWrap').click();
+    await synced(p);
+    const [one]=await drafts(server);
+    assert.equal(one.values.duration,'17');
+    assert.equal(one.values.highlight,true);
+    assert.equal(one.scope.worker,'김하늘');
+    assert.equal(await p.evaluate(()=>DeskJournalDraftStore.pending('qa0').items.length),0);
+    assert.deepEqual(await rows(),[]);
+    await ui.shot('draft-saved');
+    const {p:b,api}=await secondPC(ui,server);
+    assert.deepEqual(await b.evaluate(()=>Object.keys(localStorage).filter(k=>k.includes('journal_draft'))),[]);
+    assert.equal(await b.locator(editor).inputValue(),one.values.text);
+    assert.equal(await b.locator('#deskJournalMemoDuration').inputValue(),'17');
+    assert.equal(await b.locator('#deskJournalMemoHighlight').isChecked(),true);
+    await b.locator('[data-desk-journal-worker="이보라"]').first().click();
+    assert.equal(await b.locator(editor).inputValue(),'');
+    await b.locator(editor).fill('이보라 근무 내용');
+    await synced(b);
+    await b.locator(worker).first().click();
+    await b.locator(editor).fill('상담 후 시간표 안내 완료');
+    await synced(b);
+    await p.evaluate(()=>DeskMemoDrafts.refresh());
+    assert.equal(await ui.$(editor).inputValue(),'상담 후 시간표 안내 완료');
+    await b.locator(editor).press('Enter');await api.drain();
+    await p.evaluate(()=>DeskMemoDrafts.refresh());
+    assert.equal(await ui.$(editor).inputValue(),'');
+    assert.deepEqual((await drafts(server)).map(d=>d.scope.worker),['이보라']);
+    assert.equal((await rows()).length,1);
+    assert.equal((await rows())[0].durationMinutes,17);
+    assert.equal((await rows())[0].highlight,true);
+  });
+
+  await simulate(browser,'journal cloud offline buffer, reconnect and slow server replies never regress the latest text',async(p,ui)=>{
+    const {server}=await journal(p,ui);
+    await p.evaluate(()=>window.offlineDraft=true);
+    await ui.$(editor).fill('연결 끊김');
+    await ui.$('#deskDraftStatus').filter({hasText:'대기'}).waitFor();
+    assert.equal(await p.evaluate(()=>DeskJournalDraftStore.pending('qa0').items.length),1);
+    await p.evaluate(()=>{window.offlineDraft=false;window.holdDraft=qaHold();dispatchEvent(new Event('online'));});
+    await p.waitForFunction(()=>window.draftWrites?.length===1);
+    await ui.$(editor).fill('기다리며 두 번째 줄 작성');
+    await ui.$(editor).fill('마지막으로 남긴 상담 내용');
+    await p.evaluate(()=>holdDraft.release());
+    await synced(p);
+    assert.deepEqual((await drafts(server)).map(d=>d.values.text),['마지막으로 남긴 상담 내용']);
+    assert.equal(await p.evaluate(()=>DeskJournalDraftStore.pending('qa0').items.length),0);
+    const {p:b}=await secondPC(ui,server);
+    assert.equal(await b.locator(editor).inputValue(),'마지막으로 남긴 상담 내용');
+  });
+
+  await simulate(browser,'journal cloud reload with an offline draft migrates the unacknowledged local content',async(p,ui)=>{
+    const {server}=await journal(p,ui);
+    await p.evaluate(()=>window.offlineDraft=true);
+    await ui.$(editor).fill('연결이 끊겼을 때 남긴 업무');
+    await ui.$('#deskDraftStatus').filter({hasText:'대기'}).waitFor();
+    assert.deepEqual(await drafts(server),[]);
+    assert.equal(await p.evaluate(()=>DeskJournalDraftStore.pending('qa0').items.length),1);
+    await ui.open();
+    await ui.$(worker).first().click();
+    await synced(p);
+    assert.equal(await ui.$(editor).inputValue(),'연결이 끊겼을 때 남긴 업무');
+    assert.deepEqual((await drafts(server)).map(d=>d.values.text),['연결이 끊겼을 때 남긴 업무']);
+    assert.equal(await p.evaluate(()=>DeskJournalDraftStore.pending('qa0').items.length),0);
+  });
+
+  await simulate(browser,'journal cloud publishes during autosave and fences the late autosave on another PC',async(p,ui)=>{
+    const {server,rows,drain}=await journal(p,ui);
+    await p.evaluate(()=>window.holdDraft=qaHold());
+    await ui.$(editor).fill('작성한 원문');
+    await p.waitForFunction(()=>window.draftWrites?.length===1);
+    await ui.$(editor).fill('등록할 최종본');
+    await ui.$(editor).press('Enter');await drain();
+    await p.evaluate(()=>holdDraft.release());
+    await ui.$(editor).fill('다음 기록');
+    await synced(p);
+    assert.deepEqual((await rows()).map(m=>m.text),['등록할 최종본']);
+    assert.deepEqual((await drafts(server)).map(d=>d.values.text),['다음 기록']);
+    const {p:b}=await secondPC(ui,server);
+    assert.equal(await b.locator(editor).inputValue(),'다음 기록');
+  });
+
+  await simulate(browser,'journal cloud concurrent PC edits keep both versions and allow choosing either',async(p,ui)=>{
+    const {server,rows}=await journal(p,ui);
+    await ui.$(editor).fill('공통 업무 인수인계');await synced(p);
+    const {p:b}=await secondPC(ui,server);
+    await b.evaluate(()=>window.holdDraft=qaHold());
+    await b.locator(editor).fill('다른 PC에서 작성한 인수인계');
+    await b.waitForFunction(()=>window.draftWrites?.length===1);
+    await ui.$(editor).fill('첫 번째 PC의 상담 결과');await synced(p);
+    await b.evaluate(()=>holdDraft.release());
+    await synced(b);
+    await p.evaluate(()=>DeskMemoDrafts.refresh());
+    await ui.$('#deskJournalDrafts summary').click();
+    await ui.$('#deskDraftList li').nth(1).waitFor();
+    assert.equal((await drafts(server)).length,2);
+    assert.equal((await rows()).length,0);
+    await ui.shot('draft-conflict');
+    await ui.$('#deskDraftList li').filter({hasText:'다른 PC에서'}).locator('[data-draft-action=resume]').click();
+    assert.equal(await ui.$(editor).inputValue(),'다른 PC에서 작성한 인수인계');
+  });
+
+  await simulate(browser,'journal cloud legacy migration synchronizes only the authenticated author and keeps unknown data intact',async(p,ui)=>{
+    const {server}=await journal(p,ui);
+    await p.evaluate(async()=>{
+      const base='desk_portal_journal_draft_v1/';
+      const draft={scope:{author:'qa0',date:state.desk.daily.dateKey,worker:'김하늘',memoId:''},
+        revision:'local-before-release',savedAt:Date.now(),values:{text:'이전 버전의 초안',category:'시설',mode:'record',duration:'24',manual:true,highlight:true}};
+      localStorage.setItem(base+'qa0/local-before-release',JSON.stringify(draft));
+      localStorage.setItem(base+'qa1/other',JSON.stringify({...draft,scope:{...draft.scope,author:'qa1'},revision:'other'}));
+      localStorage.setItem(base+'qa0/invalid','{');
+      DeskMemoDrafts.resetView();
+      await DeskMemoDrafts.refresh();
+    });
+    await synced(p);
+    assert.equal((await drafts(server)).length,1);
+    assert.equal((await drafts(server))[0].values.text,'이전 버전의 초안');
+    assert.deepEqual(await p.evaluate(()=>Object.keys(localStorage).filter(k=>k.includes('journal_draft')).map(k=>k.split('/').at(-1)).sort()),['invalid','other']);
+    const {p:b}=await secondPC(ui,server);
+    assert.equal(await b.locator(editor).inputValue(),'이전 버전의 초안');
+    assert.equal(await b.locator('#deskJournalMemoDuration').inputValue(),'24');
+    await b.evaluate(async()=>{
+      state.firebaseUser={uid:'qa1'};
+      state.cloudIdentity={uid:'qa1',name:'이보라',role:'ADMIN'};
+      DeskMemoDrafts.resetView();await DeskMemoDrafts.refresh();
+    });
+    assert.equal(await b.locator(editor).inputValue(),'');
+    assert.equal(await b.locator('#deskDraftList').textContent(),'');
+  });
+
+  await simulate(browser,'journal cloud resumes an edit on a clean PC and preserves time, type and duration until explicit publication',async(p,ui)=>{
+    const {server,rows,send,drain}=await journal(p,ui);
+    await send('출근 시 지시 사항');await drain();
+    await ui.$('[data-desk-journal-memo-edit]').first().click();
+    await ui.$('[data-desk-journal-memo-edit-input]').fill('교재 인수인계 완료');
+    await ui.$('[data-desk-journal-memo-time]').fill('14:25');
+    await ui.$('[data-desk-journal-memo-type]').selectOption('자료');
+    await ui.$('[data-desk-journal-memo-duration]').fill('31');
+    await p.waitForFunction(()=>DeskJournalDraftStore.list('qa0').items.some(d=>d.synced&&d.values.duration==='31'));
+    assert.equal((await rows())[0].text,'출근 시 지시 사항');
+    const {p:b,api}=await secondPC(ui,server);
+    await b.evaluate(()=>qa.loadJournal(state.desk.daily.dateKey,true));
+    await b.locator('[data-desk-journal-memo-edit]').first().click();
+    assert.equal(await b.locator('[data-desk-journal-memo-edit-input]').inputValue(),'교재 인수인계 완료');
+    assert.equal(await b.locator('[data-desk-journal-memo-time]').inputValue(),'14:25');
+    assert.equal(await b.locator('[data-desk-journal-memo-duration]').inputValue(),'31');
+    assert.equal(await b.locator('[data-desk-journal-memo-type]').inputValue(),'자료');
+    await b.locator('[data-desk-journal-memo-save]').first().click();
+    await api.drain();
+    assert.equal((await rows()).length,1);
+    assert.equal((await rows())[0].text,'교재 인수인계 완료');
+    assert.equal((await rows())[0].durationMinutes,31);
+    assert.deepEqual(await drafts(server),[]);
+  });
+
+  await simulate(browser,'journal cloud refreshes inactive worker draft and survives browser storage being full',async(p,ui)=>{
+    const {server}=await journal(p,ui);
+    await p.evaluate(()=>{
+      const saved=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(key,value){
+        if(key.includes('journal_draft'))throw Error('storage full');
+        return saved.call(this,key,value);
+      };
+    });
+    await ui.$(editor).fill('업무 전 확인');await synced(p);
+    assert.equal(await p.evaluate(()=>DeskJournalDraftStore.hasUnstored('qa0')),false);
+    await ui.$('[data-desk-journal-worker="이보라"]').first().click();
+    const {p:b}=await secondPC(ui,server);
+    assert.equal(await b.locator(editor).inputValue(),'업무 전 확인');
+    await b.locator(editor).fill('다른 기기에서 보완한 업무');await synced(b);
+    await p.evaluate(()=>DeskMemoDrafts.refresh());
+    await ui.$(worker).first().click();
+    assert.equal(await ui.$(editor).inputValue(),'다른 기기에서 보완한 업무');
+    await ui.$(editor).fill('');
+    await ui.$('#deskDraftStatus').filter({hasText:'삭제했습니다'}).waitFor();
+    assert.deepEqual(await drafts(server),[]);
+    await b.evaluate(()=>DeskMemoDrafts.refresh());
+    assert.equal(await b.locator(editor).inputValue(),'');
+  });
+
+  await simulate(browser,'journal cloud remote restore overrides the original deleting device marker but cannot duplicate the row',async(p,ui)=>{
+    const {send,drain,server,rows}=await journal(p,ui);
+    await send('삭제 후 복구할 내용');await drain();
+    await ui.$(remove).first().click();
+    await p.waitForFunction(()=>deletes.length>0&&!deskDailyDeletingMemos_.size);
+    assert.equal((await rows()).length,0);
+    const {p:b}=await secondPC(ui,server);
+    await b.locator(history).first().click();
+    await b.locator('[data-history-restore]').first().click();
+    await b.locator('#journalHistoryStatus').filter({hasText:'복구했습니다'}).waitFor();
+    await p.evaluate(()=>qa.loadJournal(state.desk.daily.dateKey,true));
+    assert.equal(await ui.$('[data-desk-journal-memo-card]').count(),1);
+    await ui.$('[data-desk-journal-memo-edit]').first().click();
+    await ui.$('[data-desk-journal-memo-edit-input]').fill('복구 후 편집도 가능');
+    await ui.$('[data-desk-journal-memo-save]').click();await drain();
+    assert.deepEqual((await rows()).map(m=>m.text),['복구 후 편집도 가능']);
+  });
+
+  await simulate(browser,'journal cloud deleted and overwritten private drafts restore into independent copies',async(p,ui)=>{
+    const {server,rows}=await journal(p,ui);
+    await ui.$(editor).fill('상담 원문');await synced(p);
+    await ui.$(editor).fill('고쳐 쓴 내용');await synced(p);
+    await ui.$('#deskJournalDrafts summary').click();
+    await ui.$('[data-draft-action=discard]').first().click();
+    await ui.$('#deskDraftStatus').filter({hasText:'삭제했습니다'}).waitFor();
+    assert.deepEqual(await drafts(server),[]);
+    await ui.$(editor).fill('다음 업무 작성 중');await synced(p);
+    await ui.$(history).first().click();
+    await ui.$('[data-history-kind=draft]').click();
+    await ui.$('#journalHistoryList li').nth(1).waitFor();
+    await ui.shot('draft-history');
+    await ui.$('#journalHistoryList li').filter({hasText:'상담 원문'}).locator('button').click();
+    await ui.$('#journalHistory').waitFor({state:'hidden'});
+    assert.equal(await ui.$(editor).inputValue(),'다음 업무 작성 중');
+    await ui.$('#deskDraftList li').filter({hasText:'상담 원문'}).locator('[data-draft-action=resume]').click();
+    assert.equal(await ui.$(editor).inputValue(),'상담 원문');
+    assert.equal((await drafts(server)).length,2);
+    assert.deepEqual(await rows(),[]);
+  });
+
+  await simulate(browser,'journal cloud deleting a stale copy cannot erase a newer PC draft, and deleted originals allow a new copy',async(p,ui)=>{
+    const {server,send,drain,rows}=await journal(p,ui);
+    await ui.$(editor).fill('복사한 메모');await synced(p);
+    const {p:b}=await secondPC(ui,server);
+    await ui.$('#deskJournalDrafts summary').click();
+    await ui.$('[data-draft-action=discard]').waitFor();
+    await b.locator(editor).fill('최신 메모');await synced(b);
+    await ui.$('[data-draft-action=discard]').click();
+    await p.waitForFunction(()=>document.getElementById('deskJournalMemoInput').value==='최신 메모');
+    assert.deepEqual((await drafts(server)).map(d=>d.values.text),['최신 메모']);
+    await send('원본 업무');await drain();
+    await ui.$('[data-desk-journal-memo-edit]').first().click();
+    await ui.$('[data-desk-journal-memo-edit-input]').fill('삭제된 원본에 이어 쓸 내용');
+    await p.waitForFunction(()=>DeskJournalDraftStore.list('qa0').items.some(d=>d.synced&&d.scope.memoId));
+    const [row]=await rows();
+    await server.deleteDeskDailyJournalMemo({dateKey:day,id:row.id},memoActor);
+    await p.evaluate(()=>qa.loadJournal(state.desk.daily.dateKey,true));
+    await ui.$('[data-draft-action=copy]').first().click();
+    await synced(p);
+    assert.equal(await ui.$(editor).inputValue(),'삭제된 원본에 이어 쓸 내용');
+    assert.equal((await drafts(server)).length,2);
+    assert.equal((await rows()).length,0);
+  });
+
+  await simulate(browser,'journal cloud account switch ignores a pending write response and closes private history',async(p,ui)=>{
+    const {server}=await journal(p,ui);
+    await ui.$(editor).fill('개인 초안');await synced(p);
+    await p.evaluate(()=>{window.holdDraft=qaHold()});
+    await ui.$(editor).fill('개인 초안의 마지막 수정');
+    await p.waitForFunction(()=>window.draftWrites?.length===2);
+    await ui.$(history).first().click();
+    await ui.$('[data-history-kind=draft]').click();
+    await p.evaluate(async()=>{
+      state.firebaseUser={uid:'qa1'};
+      state.cloudIdentity={uid:'qa1',name:'이보라',role:'ADMIN'};
+      DeskMemoDrafts.resetView();holdDraft.release();await DeskMemoDrafts.refresh();
+    });
+    await ui.$('#journalHistory').waitFor({state:'hidden'});
+    assert.equal(await ui.$(editor).inputValue(),'');
+    assert.equal(await ui.$('#journalHistoryList').textContent(),'');
+    assert.equal(await ui.$('#deskDraftList').textContent(),'');
+    assert.equal((await server.getDeskJournalDrafts({}, {uid:'qa1',name:'이보라',role:'ADMIN'})).drafts.length,0);
+  });
+
+  await simulate(browser,'journal cloud edit and delete restoration from the UI, phone layout and stale history protection',async(p,ui)=>{
+    const {send,drain,edit,server,rows}=await journal(p,ui);
+    await send('상담 전 교재 3권 준비');await drain();
+    await edit('상담 후 교재 전달 완료');await drain();
+    const [first]=await rows();
+    await ui.$(history).first().click();
+    await ui.$('[data-history-restore]').first().waitFor();
+    await ui.shot('memo-history');
+    await server.saveDeskDailyJournalMemo({dateKey:day,memo:{...first,text:'인계 완료 · 수납 확인 필요'}},memoActor);
+    await ui.$('[data-history-restore]').first().click();
+    await ui.$('#journalHistoryStatus').filter({hasText:'다른 창'}).waitFor();
+    assert.equal((await rows())[0].text,'인계 완료 · 수납 확인 필요');
+    await ui.$('#journalHistoryList li').filter({hasText:'상담 전 교재 3권 준비'}).locator('button').click();
+    await ui.$('#journalHistoryStatus').filter({hasText:'복구했습니다'}).waitFor();
+    await ui.$('#journalHistoryClose').click();
+    assert.equal((await rows())[0].text,'상담 전 교재 3권 준비');
+    await ui.$(remove).first().click();
+    await p.waitForFunction(()=>deletes.length>0&&!deskDailyDeletingMemos_.size);
+    assert.deepEqual(await rows(),[]);
+    await ui.$(history).first().click();
+    await ui.$('#journalHistoryAction').selectOption('delete');
+    await ui.$('[data-history-restore]').first().waitFor();
+    await p.setViewportSize({width:390,height:760});
+    await ui.shot('memo-history-phone');
+    assert.ok(await p.evaluate(()=>document.getElementById('journalHistory').scrollWidth<=document.getElementById('journalHistory').clientWidth+1));
+    await ui.$('[data-history-restore]').first().click();
+    await ui.$('#journalHistoryStatus').filter({hasText:'복구했습니다'}).waitFor();
+    await ui.$('#journalHistoryClose').click();
+    assert.equal((await rows()).length,1);
+    assert.equal((await rows())[0].id,first.id);
+    assert.equal(await p.evaluate(()=>getDeskDailyJournalMemos_(state.desk.daily.dateKey)[0].text),'상담 전 교재 3권 준비');
+    await p.evaluate(()=>qa.loadJournal(state.desk.daily.dateKey,true));
+    assert.equal(await p.evaluate(()=>getDeskDailyJournalMemos_(state.desk.daily.dateKey).length),1);
+  });
+}
+
 async function run(browser){
+  await journalCloudCases(browser);
   await payrollCases(browser);
   await receiptCases(browser);
   await handoffCases(browser);
@@ -1450,15 +1869,19 @@ async function run(browser){
   await mobileViews(browser);
   await simulate(browser,'journal draft reload, worker isolation and IME',async(p,ui)=>{
     const {$,open,shot}=ui;
-    await journal(p,ui);
+    const {server}=await journal(p,ui);
     await $(editor).fill('미완료 상담 기록');
     await $('#deskJournalMemoDuration').fill('17');
     await $('[data-desk-journal-worker="이보라"]').first().click();
     assert.equal(await $(editor).inputValue(),'');
     await $(worker).first().click();
     assert.equal(await $(editor).inputValue(),'미완료 상담 기록');
+    await p.waitForFunction(()=>DeskMemoDrafts.current(DeskMemoDrafts.composeScope())?.synced);
+    assert.equal((await server.getDeskJournalDrafts({},memoActor)).drafts[0].values.duration,'17');
+    assert.equal(await p.evaluate(()=>DeskJournalDraftStore.pending('qa0').items.length),0);
     await open();
     await $(worker).first().click();
+    await p.waitForFunction(()=>DeskMemoDrafts.current(DeskMemoDrafts.composeScope())?.synced);
     await $(editor).scrollIntoViewIfNeeded();
     await shot('journal-reload');
     assert.equal(await $(editor).inputValue(),'미완료 상담 기록');
@@ -1480,7 +1903,7 @@ async function run(browser){
   });
   await simulate(browser,'journal first load interrupted by a local write still reads coworkers and keeps confirmed rows on an incomplete response',async(p,ui)=>{
     const {send,drain,server}=await journal(p,ui);
-    await server.saveDeskDailyJournalMemo({dateKey:day,memo:{dateKey:day,id:'earlier',worker:'김하늘',text:'먼저 저장한 안내'}});
+    await server.saveDeskDailyJournalMemo({dateKey:day,memo:{dateKey:day,id:'earlier',worker:'김하늘',text:'먼저 저장한 안내'}}, memoActor);
     await p.evaluate(()=>{
       const day=state.desk.daily.dateKey;
       state.desk.daily.loadedDates[day]=false;
@@ -1601,7 +2024,7 @@ async function run(browser){
     const {send,drain,rows,server}=await journal(p,ui);
     await send('전화');await drain();
     const first=(await rows())[0];
-    await server.saveDeskDailyJournalMemo({dateKey:day,memo:{...first,text:'다른 근무자의 새 기록'}});
+    await server.saveDeskDailyJournalMemo({dateKey:day,memo:{...first,text:'다른 근무자의 새 기록'}}, memoActor);
     await ui.$('[data-desk-journal-memo-delete]').first().click();
     await p.waitForFunction(()=>deletes.length>0);
     await p.waitForFunction(()=>!window.deskDailyDeletingMemos_?.size);
