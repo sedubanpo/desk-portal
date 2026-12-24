@@ -730,7 +730,7 @@ async function deskArea(p,tab){
   await p.evaluate(tab=>{
     window.changes=[];
     routeQA(async(name,payload)=>{
-      if (!/^(saveDeskScheduleEntry|getDeskScheduleMonthData|deleteDeskScheduleEntry|saveDeskRecruitingApplicant|deleteDeskRecruitingApplicant|addDeskRecruitingApplicantComment|getDeskRecruitingApplicantsData)$/.test(name)) return;
+      if (!/^(saveDeskScheduleEntry|getDeskScheduleMonthData|deleteDeskScheduleEntry|batchUpdateDeskScheduleEntries|saveDeskRecruitingApplicant|deleteDeskRecruitingApplicant|addDeskRecruitingApplicantComment|getDeskRecruitingApplicantsData)$/.test(name)) return;
       changes.push({name,payload});
       if (window.blockWrite) await blockWrite.promise;
       if (window.failWrite || (window.rejectName && payload.applicant?.applicantName===rejectName)) throw Error('모의 연결 실패');
@@ -786,6 +786,134 @@ async function scheduleAndHiringCases(browser){
     await $('#deskShiftModalDeleteBtn').click();
     await p.waitForFunction(id=>!state.desk.scheduleItems.find(r=>r.id===id),id);
     assert.equal((await rows('2027-01')).length,0);
+  });
+  for (const operation of ['delete','clear day','copy day']) {
+    await simulate(browser,'schedule two operators protect a changed shift on '+operation,async(p,ui)=>{
+      const {server,requests}=await deskArea(p,'monthlySchedule');
+      const monthKey='2026-12';
+      const row={id:'workDay',date:day,worker:'김하늘',role:'오전 데스크',start:'09:30',end:'16:00'};
+      const source={...row,id:'prior',date:'2026-12-19'};
+      for (const entry of [row,source])assert.ok((await server.saveDeskScheduleEntry({entry})).success);
+      const list=async()=>(await server.getDeskScheduleMonthData({monthKey})).entries;
+      await p.evaluate(rows=>{mergeDeskMonthItems_('2026-12',rows); renderDeskMonthlySchedule_()},await list());
+      const change=await server.saveDeskScheduleEntry({entry:{...row,end:'17:00'},previousEntry:row});
+      assert.ok(change.success);
+      const modified=await list();
+      await p.evaluate(action=>{
+        const previousLoading=setLoading;
+        window.setLoading=(busy,...args)=>{
+          previousLoading(busy,...args);
+          if(!busy && changes.length) window.shiftRequestFinished=true;
+        };
+        if(action==='delete')deleteDeskShiftById_('workDay','2026-12');
+        if(action==='clear day')deleteDeskDateSchedule_('2026-12-20');
+        if(action==='copy day')copyDeskPreviousDaySchedule_('2026-12-20');
+      },operation);
+      await p.waitForFunction(()=>changes.some(c=>['batchUpdateDeskScheduleEntries','deleteDeskScheduleEntry'].includes(c.name)));
+      await p.waitForFunction(()=>window.shiftRequestFinished);
+      assert.deepEqual(await list(),modified);
+      assert.ok(ui.dialogs.some(d=>d.includes('변경')),ui.dialogs.join(' / '));
+      assert.equal(requests.filter(r=>['batchUpdateDeskScheduleEntries','deleteDeskScheduleEntry'].includes(r.name)).length,1);
+    });
+  }
+  await simulate(browser,'schedule unavailable does not repeatedly interrupt the journal and a single retry restores the list',async(p,ui)=>{
+    const {send,drain,rows}=await journal(p,ui);
+    await p.evaluate(()=>{
+      const original=runServer;
+      window.monthReads=0;
+      window.runServer=async(method,payload)=>{
+        if(method!=='getDeskScheduleMonthData')return original(method,payload);
+        window.monthReads++;
+        if(!window.monthReady)return {success:true};
+        return {success:true,monthKey:payload.monthKey,entries:state.desk.scheduleItems};
+      };
+      delete state.desk.loadedMonths['2026-12'];
+      renderDeskDailyJournal_();
+    });
+    const retry=ui.$('#deskJournalScheduleRetry');
+    await retry.waitFor();
+    await send('근무표 조회 실패 중의 인계');
+    await drain();
+    assert.equal((await rows())[0].text,'근무표 조회 실패 중의 인계');
+    await ui.$(editor).fill('작성 중인 내용은 그대로');
+    await p.evaluate(()=>{renderDeskDailyJournal_();renderDeskDailyJournal_();window.monthReady=true});
+    assert.equal(await p.evaluate(()=>monthReads),1);
+    await retry.click();
+    await retry.waitFor({state:'hidden'});
+    assert.equal(await p.evaluate(()=>monthReads),2);
+    assert.equal(await ui.$(editor).inputValue(),'작성 중인 내용은 그대로');
+    assert.deepEqual(ui.dialogs,[]);
+  });
+  await simulate(browser,'schedule wrong month response hides outdated figures, blocks copying, and recovers on refresh',async(p,ui)=>{
+    await deskArea(p,'monthlySchedule');
+    await p.evaluate(()=>{
+      window.loadScheduleCalls=0;
+      routeQA(async (method,payload)=>{
+        if(method!=='getDeskScheduleMonthData')return;
+        window.loadScheduleCalls++;
+        return {success:true,monthKey:loadScheduleCalls===1?'2027-01':payload.monthKey,entries:[{
+          id:'qa-shift',worker:'김하늘',date:payload.monthKey+'-20',start:'11:00',end:'18:00'}]};
+      });
+      window.clipboardCalls=0;
+      Object.defineProperty(navigator,'clipboard',{configurable:true,value:{write:async()=>{window.clipboardCalls++}}});
+    });
+    const refresh=ui.$('#deskRefreshSchedule');
+    await refresh.click();
+    await ui.$('#deskScheduleLoadError').filter({hasText:'조회 실패'}).waitFor();
+    assert.equal(await ui.$('#deskKpiShiftCount').textContent(),'—');
+    await p.evaluate(async()=>{renderDeskMonthlySchedule_();await copyDeskReportImage_('2026-12-20')});
+    assert.deepEqual(await p.evaluate(()=>[loadScheduleCalls,clipboardCalls]),[1,0]);
+    assert.equal(await ui.$('#deskSelectedDateSub').textContent(),'');
+    assert.equal(await ui.$('#deskSelectedDateCard').isVisible(),false);
+    await ui.shot('schedule-retry');
+    await ui.$('#deskScheduleRetryBtn').click();
+    await p.waitForFunction(()=>state.desk.loadedMonths['2026-12']&&state.desk.scheduleItems.length===1);
+    assert.equal(await ui.$('#deskScheduleLoadError').textContent(),'');
+    assert.equal(await p.evaluate(()=>loadScheduleCalls),2);
+    assert.ok((await ui.$('#deskKpiShiftCount').textContent()).includes('1'));
+    assert.ok(await ui.$('#deskSelectedDateCard').isVisible());
+    assert.ok((await ui.$('#deskSelectedDateSub').textContent()).includes('1건'));
+  });
+  await simulate(browser,'schedule fixed import saves all workers together and safely retries after an offline attempt',async(p,ui)=>{
+    const {server,requests}=await deskArea(p,'monthlySchedule');
+    await p.evaluate(()=>{
+      window.fixedRemote={revision:'test',entries:['예시가','예시나'].map(worker=>({worker,weekday:0,slotKey:'open_0930',status:'regular'})),hiddenWorkers:[]};
+      window.failWrite=true;
+      mergeDeskMonthItems_('2026-12',[]);
+    });
+    const apply=()=>p.evaluate(()=>applyDeskFixedScheduleToDate_('2026-12-20',deskApplyFixedScheduleQuickBtnEl));
+    const rows=async()=>(await server.getDeskScheduleMonthData({monthKey:'2026-12'})).entries;
+    await apply();
+    assert.equal((await rows()).length,0);
+    assert.equal(await p.evaluate(()=>state.desk.scheduleItems.length),0);
+    assert.ok(ui.dialogs.some(text=>text.includes('모의 연결 실패')),ui.dialogs.join(' '));
+    await p.evaluate(()=>{window.failWrite=false;});
+    await apply();await apply();
+    assert.equal(requests.filter(r=>r.name==='batchUpdateDeskScheduleEntries').length,1);
+    assert.equal(requests.filter(r=>r.name==='saveDeskScheduleEntry').length,0);
+    assert.deepEqual((await rows()).map(row=>row.worker),['예시가','예시나']);
+    assert.equal(await p.evaluate(()=>state.desk.scheduleItems.length),2);
+    const history=await server.getDeskScheduleDayHistory({dateKey:day});
+    assert.equal(history.versions.length,1);
+  });
+  await simulate(browser,'schedule copy confirms replacement, keeps other staff, and clears the reviewed week only',async(p,ui)=>{
+    const {server}=await deskArea(p,'monthlySchedule');
+    const monthKey='2026-12';
+    const row={id:'workDay',date:day,worker:'예시가',role:'오전',start:'09:30',end:'16:00'};
+    const list=async()=>(await server.getDeskScheduleMonthData({monthKey})).entries;
+    for(const entry of [row,{...row,id:'other',worker:'예시나'},{...row,id:'prior',date:'2026-12-19',end:'18:00'},
+      {...row,id:'later',date:'2026-12-21'}])assert.ok((await server.saveDeskScheduleEntry({entry})).success);
+    await p.evaluate(rows=>{
+      mergeDeskMonthItems_('2026-12',rows);
+      copyDeskPreviousDaySchedule_('2026-12-20');
+    },await list());
+    await p.waitForFunction(()=>state.desk.scheduleItems.some(r=>r.date==='2026-12-20'&&r.end==='18:00'));
+    assert.ok(ui.dialogs.some(msg=>msg.includes('기존 일정 1건')),ui.dialogs.join(' '));
+    assert.equal((await list()).length,4);
+    assert.ok((await list()).some(r=>r.id==='other'));
+    await p.evaluate(()=>deleteDeskWeekSchedule_('2026-12_week_3'));
+    await p.waitForFunction(()=>state.desk.scheduleItems.length===1);
+    assert.deepEqual((await list()).map(r=>r.id),['later']);
   });
   await simulate(browser,'recruitment save, retry, comment, edit, stage and delete failure',async(p,ui)=>{
     const {server,requests}=await deskArea(p,'recruiting');

@@ -17738,7 +17738,7 @@
 <link rel="stylesheet" href="./supply-cards.css?v=20261220-blue">
 <link rel="stylesheet" href="./desk-calendar.css?v=20261220-blue">
 <script src="./fixed-schedule.js?v=20261224-ops"></script>
-<script src="./schedule-insights.js?v=20261224-ops1"></script>
+<script src="./schedule-insights.js?v=20261224-ops2"></script>
 <link rel="preload" as="style" href="./desk-studio.css?v=20261220-blue">
 <script defer src="./desk-calendar.js?v=20261106"></script>
 </head>
@@ -18424,6 +18424,10 @@
                 </div>
               </section>
 
+              <div class="desk-attendance-result">
+                <span id="deskScheduleLoadError" class="is-error" role="status"></span>
+                <button class="desk-attendance-btn" type="button" id="deskScheduleRetryBtn">근무표 다시 불러오기</button>
+              </div>
               <section class="sm-cards" aria-label="월별 근무표 보기">
                 <button type="button" class="sm-card" id="smHome" aria-pressed="true">
                   <svg viewBox="0 0 96 88" aria-hidden="true"><use href="./assets/desk-metrics.svg#calendar"/></svg>
@@ -19836,6 +19840,10 @@
               </div>
             </header>
 
+            <div class="desk-attendance-result">
+              <span id="deskJournalScheduleError" class="is-error" role="status"></span>
+              <button class="desk-attendance-btn" id="deskJournalScheduleRetry" type="button" hidden>근무표 다시 불러오기</button>
+            </div>
             <section id="deskMiniOffice" aria-label="실시간 미니 사무실"></section>
             <div class="desk-journal-shell">
               <details class="desk-memo-recovery" id="deskJournalDrafts">
@@ -21371,6 +21379,7 @@
         fixedScheduleEntries: [],
         loadedMonths: {},
         loadingMonths: {},
+        scheduleMonthErrors: {},
         scheduleLatestVersions: {},
         scheduleHistoryByDate: {},
         scheduleHistoryLoading: {},
@@ -28425,9 +28434,14 @@
       ensureDeskSelectedDate_();
       syncDeskMonthControl_();
       renderDeskCalendarWeekdays_();
+      var failed = state.desk.scheduleMonthErrors[state.desk.currentMonth];
+      document.getElementById("deskScheduleLoadError").textContent = failed
+        ? state.desk.currentMonth + " 근무표 조회 실패 · 연결을 확인하고 다시 시도해 주세요." : "";
+      document.querySelectorAll('[data-desk-panel="monthlySchedule"] .desk-panel-head .desk-status-chip, [data-desk-panel="monthlySchedule"] .desk-toolbar .desk-action-row')
+        .forEach(el => el.classList.toggle("hidden", !!failed));
       if (!state.desk.loadedMonths[state.desk.currentMonth]) {
-        renderDeskLoadingState_();
-        ensureDeskMonthLoaded_(state.desk.currentMonth);
+        renderDeskLoadingState_(failed);
+        if (!failed) ensureDeskMonthLoaded_(state.desk.currentMonth);
         return;
       }
       renderDeskWorkerFilterOptions_();
@@ -28450,9 +28464,19 @@
       refreshLucideIcons_();
     }
 
-    function renderDeskLoadingState_() {
+    function renderDeskLoadingState_(failed) {
       renderDeskViewState_();
-      DeskScheduleInsights.loading(state.desk.view);
+      DeskScheduleInsights.loading(state.desk.view, failed);
+      if (deskSelectedDateSubEl) deskSelectedDateSubEl.textContent = "";
+      if (deskSelectedDateTitleEl) deskSelectedDateTitleEl.textContent = "";
+      if (failed) {
+        document.querySelector(".sm-tools").hidden = true;
+        Array.prototype.forEach.call(deskViewPanelEls, panel => panel.classList.add("hidden"));
+        [deskCalendarGridEl,deskSelectedDateListEl,deskInsightTabsEl,deskInsightsListEl,deskAnalyticsStatGridEl,
+          deskAnalyticsBodyEl,deskAnalyticsHighlightsEl,deskAnalyticsReportGridEl,deskAnalyticsOverviewGridEl,deskScheduleTableBodyEl]
+          .forEach(function(el) { if (el) el.replaceChildren(); });
+        return;
+      }
       if (deskCalendarGridEl) deskCalendarGridEl.innerHTML = '<div class="desk-empty" style="grid-column:1 / -1;">월별 근무표 데이터를 불러오는 중입니다...</div>';
       if (deskSelectedDateListEl) deskSelectedDateListEl.innerHTML = '<div class="desk-empty">선택 날짜 일정 정보를 준비하고 있습니다.</div>';
       if (deskInsightTabsEl) deskInsightTabsEl.innerHTML = "";
@@ -28601,58 +28625,41 @@
       return runServer("saveDeskScheduleEntry", { monthKey: safeMonthKey, entry: item });
     }
 
-    function deleteDeskScheduleEntryRemote_(monthKey, id) {
-      var safeMonthKey = String(monthKey || "").trim();
-      var safeId = String(id || "").trim();
-      if (!safeMonthKey || !safeId) return Promise.reject(new Error("삭제할 근무 일정 정보가 부족합니다."));
-      if (canUseDeskCloudApi_("deleteDeskScheduleEntry")) return runServer("deleteDeskScheduleEntry", { monthKey: safeMonthKey, id: safeId });
-      if (DESK_SCHEDULE_DIRECT_RTDB_ENABLED) {
-        return deskRealtimeFetchJson_("DELETE", buildDeskScheduleRealtimeUrl_(safeMonthKey, "entries/" + safeId), null)
-          .then(function() {
-            return { success: true, source: "firebase", monthKey: safeMonthKey, id: safeId };
-          })
-          .catch(function(err) {
-            console.warn("desk schedule direct delete fallback", err && err.message ? err.message : err);
-            return runServer("deleteDeskScheduleEntry", { monthKey: safeMonthKey, id: safeId });
-          });
+    function deleteDeskScheduleEntryRemote_(monthKey, id, original) {
+      var previous = original || state.desk.scheduleItems.find(row => row.id === id);
+      if (!previous || previous.id !== id || previous.date.slice(0, 7) !== monthKey) {
+        return Promise.reject(new Error("삭제할 근무표가 변경되었습니다. 새로고침 후 다시 확인해 주세요."));
       }
-      return runServer("deleteDeskScheduleEntry", { monthKey: safeMonthKey, id: safeId });
+      return runServer("deleteDeskScheduleEntry", { monthKey, id, previousEntry:normalizeDeskShift_(previous) });
     }
 
-    function batchUpdateDeskScheduleEntriesRemote_(monthKey, deleteIds, entries) {
-      var safeMonthKey = String(monthKey || "").trim();
-      if (!safeMonthKey) return Promise.reject(new Error("monthKey가 올바르지 않습니다."));
-      var safeDeleteIds = (deleteIds || []).map(function(id) { return String(id || "").trim(); }).filter(Boolean);
-      var safeEntries;
+    async function batchUpdateDeskScheduleEntriesRemote_(monthKey, deleteIds, entries, dates) {
+      var reviewedDays = {};
+      for (var date of dates) {
+        if (!state.desk.loadedMonths[date.slice(0, 7)]) {
+          throw new Error("근무표를 불러온 후 다시 시도해 주세요.");
+        }
+        reviewedDays[date] = state.desk.scheduleItems.filter(row => row.date === date).map(normalizeDeskShift_);
+      }
+      var changes = (entries || []).map(item => validateDeskScheduleEntry_(item, monthKey));
+      var desk = state.desk;
+      if (desk.savingScheduleBatch) throw new Error("먼저 요청한 근무표 저장이 끝날 때까지 기다려 주세요.");
+      desk.savingScheduleBatch = true;
       try {
-        safeEntries = (entries || []).map(function(item) {
-          return validateDeskScheduleEntry_(item, safeMonthKey);
+        var result = await runServer("batchUpdateDeskScheduleEntries", {
+          monthKey, deleteIds, entries:changes, reviewedDays
         });
-      } catch (err) {
-        return Promise.reject(err);
+      } finally {
+        desk.savingScheduleBatch = false;
       }
-      if (canUseDeskCloudApi_("batchUpdateDeskScheduleEntries")) return runServer("batchUpdateDeskScheduleEntries", { monthKey: safeMonthKey, deleteIds: safeDeleteIds, entries: safeEntries });
-      if (!DESK_SCHEDULE_DIRECT_RTDB_ENABLED) {
-        return runServer("batchUpdateDeskScheduleEntries", { monthKey: safeMonthKey, deleteIds: safeDeleteIds, entries: safeEntries });
+      if (!result?.success) throw new Error(result?.message || "근무표 저장 결과를 확인하지 못했습니다.");
+      if (result.monthKey !== monthKey || !Array.isArray(result.entries) || !Array.isArray(result.deletedIds) ||
+          result.entries.length !== changes.length || result.deletedIds.length !== deleteIds.length ||
+          changes.some(item => !result.entries.some(row => row.id === item.id && row.date === item.date)) ||
+          deleteIds.some(id => !result.deletedIds.includes(id))) {
+        throw new Error("반영된 일정을 확인하지 못했습니다. 새로고침 후 확인해 주세요.");
       }
-      var updates = {};
-      safeDeleteIds.forEach(function(id) {
-        updates[id] = null;
-      });
-      safeEntries.forEach(function(item) {
-        updates[item.id] = item;
-      });
-      if (!Object.keys(updates).length) {
-        return Promise.resolve({ success: true, source: "firebase", monthKey: safeMonthKey, entries: [], deletedIds: [] });
-      }
-      return deskRealtimeFetchJson_("PATCH", buildDeskScheduleRealtimeUrl_(safeMonthKey, "entries"), updates)
-        .then(function() {
-          return { success: true, source: "firebase", monthKey: safeMonthKey, entries: safeEntries, deletedIds: safeDeleteIds };
-        })
-        .catch(function(err) {
-          console.warn("desk schedule direct batch fallback", err && err.message ? err.message : err);
-          return runServer("batchUpdateDeskScheduleEntries", { monthKey: safeMonthKey, deleteIds: safeDeleteIds, entries: safeEntries });
-        });
+      return result;
     }
 
     function ensureDeskMonthLoaded_(monthKey, force) {
@@ -28668,10 +28675,11 @@
           return runServer("getDeskScheduleMonthData", { monthKey: key });
         })
         .then(function(res) {
-          if (!res || !res.success) {
-            throw new Error(res && res.message ? res.message : "근무표 데이터를 불러오지 못했습니다.");
+          if (!res?.success || !Array.isArray(res.entries) || (res.monthKey && res.monthKey !== key)) {
+            throw new Error(res?.message || "근무표 데이터를 불러오지 못했습니다.");
           }
           if (state.desk.loadingMonths[key] !== request) return;
+          delete state.desk.scheduleMonthErrors[key];
           state.desk.seededMonths = state.desk.seededMonths || {};
           state.desk.seededMonths[key] = !!res.seeded;
           mergeDeskMonthItems_(key, res.entries || []);
@@ -28685,10 +28693,18 @@
           renderDeskMonthlySchedule_();
         })
         .catch(function(err) {
-          alert("월별 근무표 로드 오류: " + (err.message || String(err)));
+          if (state.desk.loadingMonths[key] !== request) return;
+          delete state.desk.loadedMonths[key];
+          state.desk.scheduleMonthErrors[key] = true;
+          if (state.desk.currentMonth === key) renderDeskMonthlySchedule_();
+          else if (state.desk.activeTab === "monthlySchedule") alert(key + " 근무표 조회 실패로 작업을 중단했습니다. 다시 시도해 주세요.");
         })
         .finally(function() {
-          if (state.desk.loadingMonths[key] === request) delete state.desk.loadingMonths[key];
+          if (state.desk.loadingMonths[key] === request) {
+            delete state.desk.loadingMonths[key];
+            updateDeskScheduleRetry_();
+            renderDeskTodayWorkers_();
+          }
         });
 
       state.desk.loadingMonths[key] = request;
@@ -29974,6 +29990,10 @@
         ? Promise.resolve()
         : ensureDeskMonthLoaded_(targetMonthKey);
       return ensureTargetMonth.then(function() {
+        if (!state.desk.loadedMonths[targetMonthKey]) {
+          buttonEl.disabled = false;
+          return;
+        }
         var existingTargetItems = state.desk.scheduleItems.filter(function(item) {
           return item.date === safeDateKey;
         });
@@ -30003,20 +30023,9 @@
           return;
         }
         setLoading(true, "고정 스케줄을 선택 날짜에 불러오는 중입니다...");
-        var savedEntries = [];
-        var chain = Promise.resolve();
-        pendingEntries.forEach(function(entry) {
-          chain = chain.then(function() {
-            return saveDeskScheduleEntryRemote_(entry, targetMonthKey).then(function(res) {
-              if (!res || !res.success) {
-                throw new Error(res && res.message ? res.message : "고정 스케줄 저장 실패");
-              }
-              if (res.latestVersion) mergeDeskScheduleLatestVersions_({ [entry.date]: res.latestVersion });
-              savedEntries.push(normalizeDeskShift_(res.entry || entry));
-            });
-          });
-        });
-        return chain.then(function() {
+        return batchUpdateDeskScheduleEntriesRemote_(targetMonthKey, [], pendingEntries, [safeDateKey]).then(function(res) {
+          mergeDeskScheduleLatestVersions_(res.latestVersions || {});
+          var savedEntries = res.entries.map(normalizeDeskShift_);
           var merged = getDeskMonthItems_(targetMonthKey).slice();
           Array.prototype.push.apply(merged, savedEntries);
           mergeDeskMonthItems_(targetMonthKey, merged);
@@ -30116,6 +30125,10 @@
 
     async function copyDeskReportImage_(dateKey, button, hideManager) {
       if (!dateKey || button && button.disabled) return;
+      if (state.desk.scheduleMonthErrors[dateKey.slice(0,7)]) {
+        showClientMessage("근무표를 다시 불러온 뒤 이미지를 복사해 주세요.");
+        return;
+      }
       if (!navigator.clipboard || !navigator.clipboard.write || typeof ClipboardItem === 'undefined' || typeof window.html2canvas !== 'function') {
         showClientMessage('이미지 복사를 지원하지 않는 브라우저입니다. Chrome에서 다시 시도해 주세요.');
         return;
@@ -30189,6 +30202,11 @@
         return item.date === todayKey && !item.unavailable;
       }).sort(compareDeskShift_);
       if (deskWorkerDateLabelEl) deskWorkerDateLabelEl.textContent = formatDeskTodayLabel_();
+      if (state.desk.scheduleMonthErrors[todayKey.slice(0, 7)]) {
+        deskTodayWorkerListEl.textContent = "오늘 근무표 조회 실패";
+        if (deskTodayWorkerMetaEl) deskTodayWorkerMetaEl.textContent = "근무표를 다시 불러와 주세요.";
+        return;
+      }
       if (!items.length) {
         deskTodayWorkerListEl.innerHTML = '<div class="desk-empty">오늘 등록된 근무자가 없습니다. 월별 근무표에서 일정을 추가해 주세요.</div>';
         if (deskTodayWorkerMetaEl) deskTodayWorkerMetaEl.textContent = "오늘 일정 0건 · 월별 근무표와 자동 연결";
@@ -30933,7 +30951,8 @@
       if (desk.savingShift) return;
       var operator = state.firebaseUser;
       var month = item.date.slice(0,7);
-      var original = desk.scheduleItems.find(row => row.id === item.id);
+      var original = form === deskShiftModalFormEl && form.originalShift?.id === item.id
+        ? form.originalShift : desk.scheduleItems.find(row => row.id === item.id);
       var signature = JSON.stringify([operator?.uid,original,{...item,id:original?.id}]);
       var retry = form.saveAttempt;
       if (retry?.signature === signature) item.id = retry.id;
@@ -31030,12 +31049,12 @@
       });
     }
 
-    function deleteDeskShiftById_(deleteId, monthKey, done) {
+    function deleteDeskShiftById_(deleteId, monthKey, done, original) {
       if (!requireDeskScheduleWrite_()) return;
       if (!deleteId || !monthKey) return;
       setLoading(true, "근무 일정을 서버에서 삭제하는 중입니다...");
-      deleteDeskScheduleEntryRemote_(monthKey, deleteId).then(function(res) {
-        if (!res || !res.success) {
+      return deleteDeskScheduleEntryRemote_(monthKey, deleteId, original).then(function(res) {
+        if (!res?.success || res.id !== deleteId || res.monthKey !== monthKey) {
           throw new Error(res && res.message ? res.message : "근무표 삭제 실패");
         }
         if (res.latestVersion) mergeDeskScheduleLatestVersions_({ [res.latestVersion.dateKey]: res.latestVersion });
@@ -31060,6 +31079,7 @@
       var currentDateKey = dateKey || (item && item.date) || state.desk.selectedDateKey || getDeskDateKey_(new Date());
       state.desk.selectedDateKey = currentDateKey;
       state.desk.selectedShiftId = item ? item.id : "";
+      deskShiftModalFormEl.originalShift = item ? normalizeDeskShift_(item) : null;
       if (deskShiftModalTitleEl) {
         deskShiftModalTitleEl.textContent = item ? "근무 일정 수정" : "근무 일정 추가";
       }
@@ -31154,13 +31174,14 @@
     function deleteDeskShiftFromModal_() {
       if (!requireDeskScheduleWrite_()) return;
       var deleteId = String(deskShiftModalIdEl && deskShiftModalIdEl.value || "").trim();
-      var monthKey = state.desk.scheduleItems.find(row => row.id === deleteId)?.date.slice(0,7);
+      var original = deskShiftModalFormEl.originalShift;
+      var monthKey = original?.date.slice(0,7);
       if (!deleteId || !monthKey || state.desk.savingShift) return;
       deleteDeskShiftById_(deleteId, monthKey, function() {
         closeDeskShiftModal_();
         state.desk.selectedShiftId = "";
         renderDeskMonthlySchedule_();
-      });
+      }, original);
     }
 
     function normalizeDeskDailyTask_(item) {
@@ -32707,6 +32728,7 @@
         ? [ensureDeskMonthLoaded_(sourceMonthKey)]
         : [ensureDeskMonthLoaded_(sourceMonthKey), ensureDeskMonthLoaded_(targetMonthKey)];
       Promise.all(monthLoads).then(function() {
+        if (!state.desk.loadedMonths[sourceMonthKey] || !state.desk.loadedMonths[targetMonthKey]) return;
         var sourceItems = state.desk.scheduleItems.filter(function(item) {
           return item.date === safeSourceDateKey;
         }).sort(compareDeskShift_);
@@ -32736,8 +32758,11 @@
           return item.date === safeTargetDateKey && !!replacingWorkerKeys[normalizeDeskWorkerKey_(item.worker)];
         });
         var deleteIds = targetReplaceItems.map(function(item) { return item.id; }).filter(Boolean);
+        if (deleteIds.length && !confirm(formatDeskDateLabel_(safeSourceDateKey, true) + " 일정 " +
+            pendingEntries.length + "건을 " + formatDeskDateLabel_(safeTargetDateKey, true) + "에 복사할까요?\n" +
+            "같은 근무자의 기존 일정 " + deleteIds.length + "건은 교체됩니다. 다른 근무자의 일정은 유지됩니다.")) return;
         setLoading(true, loadingMessage || "근무표를 복사하는 중입니다...");
-        batchUpdateDeskScheduleEntriesRemote_(targetMonthKey, deleteIds, pendingEntries).then(function(res) {
+        batchUpdateDeskScheduleEntriesRemote_(targetMonthKey, deleteIds, pendingEntries, [safeSourceDateKey, safeTargetDateKey]).then(function(res) {
           if (!res || !res.success) {
             throw new Error(res && res.message ? res.message : "근무표 복사 실패");
           }
@@ -32766,6 +32791,7 @@
       if (!safeDateKey) return;
       var monthKey = safeDateKey.slice(0, 7);
       ensureDeskMonthLoaded_(monthKey).then(function() {
+        if (!state.desk.loadedMonths[monthKey]) return;
         var dayItems = state.desk.scheduleItems.filter(function(item) {
           return item.date === safeDateKey;
         });
@@ -32777,7 +32803,7 @@
           return;
         }
         setLoading(true, "선택 날짜 근무자를 모두 삭제하는 중입니다...");
-        batchUpdateDeskScheduleEntriesRemote_(monthKey, dayItems.map(function(item) { return item.id; }).filter(Boolean), []).then(function(res) {
+        batchUpdateDeskScheduleEntriesRemote_(monthKey, dayItems.map(function(item) { return item.id; }).filter(Boolean), [], [safeDateKey]).then(function(res) {
           if (!res || !res.success) {
             throw new Error(res && res.message ? res.message : "근무표 삭제 실패");
           }
@@ -32809,6 +32835,7 @@
       var weekIndex = Number(weekMatch[2] || 0);
       if (!monthKey || !weekIndex) return;
       ensureDeskMonthLoaded_(monthKey).then(function() {
+        if (!state.desk.loadedMonths[monthKey]) return;
         var cells = buildDeskCalendarCells_(monthKey).slice((weekIndex - 1) * 7, weekIndex * 7);
         var weekDates = cells.map(function(cell) { return cell.date; });
         var weekItems = state.desk.scheduleItems.filter(function(item) {
@@ -32824,7 +32851,7 @@
         }
         setLoading(true, weekIndex + "주차 근무자를 모두 삭제하는 중입니다...");
         var deleteIds = weekItems.map(function(item) { return item.id; }).filter(Boolean);
-        batchUpdateDeskScheduleEntriesRemote_(monthKey, deleteIds, []).then(function(res) {
+        batchUpdateDeskScheduleEntriesRemote_(monthKey, deleteIds, [], weekDates.filter(date => date.slice(0,7) === monthKey)).then(function(res) {
           if (!res || !res.success) {
             throw new Error(res && res.message ? res.message : "주간 근무표 삭제 실패");
           }
@@ -32886,6 +32913,7 @@
         ? Promise.resolve()
         : ensureDeskMonthLoaded_(targetMonthKey);
       ensureTargetMonth.then(function() {
+        if (!state.desk.loadedMonths[targetMonthKey]) return;
         var existingTargetItems = state.desk.scheduleItems.filter(function(item) {
           return item.date === targetDateKey;
         });
@@ -32900,18 +32928,15 @@
           return;
         }
         setLoading(true, "선택한 근무 셀을 다음 날짜로 복사하는 중입니다...");
-        saveDeskScheduleEntryRemote_(entry, targetMonthKey).then(function(res) {
-          if (!res || !res.success) {
-            throw new Error(res && res.message ? res.message : "다음 날짜 복사 실패");
-          }
-          if (res.latestVersion) mergeDeskScheduleLatestVersions_({ [entry.date]: res.latestVersion });
+        batchUpdateDeskScheduleEntriesRemote_(targetMonthKey, [], [entry], [sourceItem.date, targetDateKey]).then(function(res) {
+          mergeDeskScheduleLatestVersions_(res.latestVersions || {});
           var merged = getDeskMonthItems_(targetMonthKey).slice();
-          merged.push(normalizeDeskShift_(res.entry || entry));
+          merged.push(normalizeDeskShift_(res.entries[0]));
           mergeDeskMonthItems_(targetMonthKey, merged);
           state.desk.loadedMonths[targetMonthKey] = true;
           state.desk.currentMonth = targetMonthKey;
           state.desk.selectedDateKey = targetDateKey;
-          state.desk.selectedShiftId = res && res.entry ? res.entry.id : entry.id;
+          state.desk.selectedShiftId = res.entries[0].id;
           renderDeskMonthlySchedule_();
         }).catch(function(err) {
           alert("다음 날짜 복사 오류: " + (err.message || String(err)));
@@ -33193,9 +33218,18 @@
       }
     }
 
+    function updateDeskScheduleRetry_() {
+      var month = (state.desk.daily.dateKey || "").slice(0, 7);
+      var failed = state.desk.scheduleMonthErrors[month];
+      document.getElementById("deskJournalScheduleError").textContent = failed
+        ? "근무표를 불러오지 못했습니다. 업무일지는 계속 작성할 수 있습니다." : "";
+      document.getElementById("deskJournalScheduleRetry").hidden = !failed;
+    }
+
     function ensureDeskDailyScheduleMonthLoaded_(dateKey) {
       var monthKey = String(dateKey || "").slice(0, 7);
-      if (!monthKey || state.desk.loadedMonths[monthKey] || state.desk.loadingMonths[monthKey]) return;
+      updateDeskScheduleRetry_();
+      if (!monthKey || state.desk.scheduleMonthErrors[monthKey] || state.desk.loadedMonths[monthKey] || state.desk.loadingMonths[monthKey]) return;
       ensureDeskMonthLoaded_(monthKey).then(function() {
         if (state.activeModule === "expense" && state.desk.activeTab === "dailyJournal" && state.desk.daily.dateKey === dateKey) {
           renderDeskDailyJournal_();
@@ -37359,6 +37393,16 @@
         });
       });
 
+      document.getElementById("deskJournalScheduleRetry").addEventListener("click", async function() {
+        var desk = state.desk;
+        var month = desk.daily.dateKey.slice(0,7);
+        this.disabled = true;
+        try {
+          await ensureDeskMonthLoaded_(month, true);
+          if (state.desk === desk && desk.daily.dateKey.startsWith(month)) renderDeskDailyJournal_();
+        } finally { this.disabled = false; }
+      });
+
       document.getElementById("deskAttendanceRetry").addEventListener("click",function() {
         ensureDeskAttendanceMonthLoaded_((state.desk.daily.dateKey || getDeskSeoulDateKey_()).slice(0,7),true);
       });
@@ -38404,6 +38448,11 @@
       document.getElementById("smHome").addEventListener("click", function() {
         state.desk.view = "calendar";
         renderDeskMonthlySchedule_();
+      });
+      document.getElementById("deskScheduleRetryBtn").addEventListener("click", async function() {
+        this.disabled = true;
+        try { await ensureDeskMonthLoaded_(state.desk.currentMonth, true); }
+        finally { this.disabled = false; }
       });
       document.getElementById("deskRefreshSchedule").addEventListener("click", async function() {
         this.disabled = true;

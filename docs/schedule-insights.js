@@ -225,13 +225,13 @@ function mark(view){
     b.setAttribute('aria-pressed',String(b.id==='smHome'?!analysis:b.dataset.deskView===view));
   });
 }
-function loading(view){
+function loading(view,failed){
   heatResize?.disconnect();
   previous='';
   model=null;
   mark(view);
-  for(const el of document.querySelectorAll('.sm-card strong,.sm-card small'))el.textContent=el.tagName==='SMALL'?'불러오는 중':'—';
-  for(const id of viewNames)panel(id).innerHTML=empty('근무표를 불러오고 있습니다.');
+  for(const el of document.querySelectorAll('.sm-card strong,.sm-card small'))el.textContent=el.tagName==='SMALL'?(failed?'조회 실패':'불러오는 중'):'—';
+  for(const id of viewNames)panel(id).innerHTML=empty(failed?'근무표를 다시 불러와 주세요.':'근무표를 불러오고 있습니다.');
 }
 function card(id,value,sub){
   document.getElementById('deskKpi'+id).textContent=value;

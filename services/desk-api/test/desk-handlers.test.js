@@ -1028,3 +1028,42 @@ test('recruitment: stale edits and deletes cannot erase a new comment or restore
   assert.equal((await h.deleteDeskRecruitingApplicant({id,expectedUpdatedAt:fresh.applicant.updatedAt})).success,true);
   assert.equal((await h.saveDeskRecruitingApplicant({applicant:first.applicant,expectedUpdatedAt})).success,false);
 });
+
+test('schedule deletion checks the displayed record and a stale weekly batch leaves the whole week and history untouched', async () => {
+  const store=memoryStore(), h=createDeskHandlers({store});
+  const day='2026-12-20', monthKey='2026-12';
+  const one={date:day,id:'x',worker:'예시가',start:'09:30',end:'16:00'};
+  const two={...one,id:'y',worker:'예시나',date:'2026-12-19'};
+  for (const entry of [one,two]) assert.ok((await h.saveDeskScheduleEntry({entry})).success);
+  const updated={...one,end:'17:00'};
+  await h.saveDeskScheduleEntry({entry:updated,previousEntry:one});
+  const before=structuredClone(store.dump());
+  const reviewedDays={[day]:[one],[two.date]:[two]};
+  const batch={monthKey,deleteIds:['x','y'],entries:[],reviewedDays};
+  assert.equal((await h.deleteDeskScheduleEntry({id:'x',monthKey,previousEntry:one})).scheduleConflict,true);
+  assert.equal((await h.batchUpdateDeskScheduleEntries(batch)).scheduleConflict,true);
+  assert.equal((await h.batchUpdateDeskScheduleEntries({...batch,reviewedDays:{[day]:[updated]}})).scheduleConflict,true);
+  assert.deepEqual(store.dump(),before);
+  reviewedDays[day]=[updated];
+  assert.ok((await h.batchUpdateDeskScheduleEntries(batch)).success);
+  assert.equal((await h.getDeskScheduleMonthData({monthKey})).entries.length,0);
+});
+
+test('copy across months verifies the source and a formerly empty day, regardless of display order', async () => {
+  const store=memoryStore(), h=createDeskHandlers({store});
+  const one={id:'source',date:'2026-12-31',worker:'예시가',start:'09:30',end:'16:00'};
+  const next={...one,id:'copy',date:'2027-01-01'};
+  const second={...one,id:'other',worker:'예시나'};
+  const monthKey='2027-01';
+  for (const entry of [one,second]) assert.ok((await h.saveDeskScheduleEntry({entry})).success);
+  const reviewedDays={[one.date]:[second,one],[next.date]:[]};
+  const request={monthKey,reviewedDays,entries:[next]};
+  const updated={...one,note:'근무 변경'};
+  await h.saveDeskScheduleEntry({entry:updated,previousEntry:one});
+  assert.equal((await h.batchUpdateDeskScheduleEntries(request)).scheduleConflict,true);
+  assert.equal((await h.getDeskScheduleMonthData({monthKey})).entries.length,0);
+  reviewedDays[one.date]=[second,updated];
+  assert.equal((await h.batchUpdateDeskScheduleEntries(request)).success,true);
+  assert.equal((await h.batchUpdateDeskScheduleEntries({...request,entries:[{...next,id:'retry'}]})).scheduleConflict,true);
+  assert.equal((await h.getDeskScheduleMonthData({monthKey})).entries.length,1);
+});

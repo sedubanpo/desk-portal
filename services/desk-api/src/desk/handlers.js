@@ -321,6 +321,8 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       if (!id) return failure('삭제할 일정 ID가 없습니다.');
       const {rows:current, path} = await scheduleBucket(store, key);
       const existing = current[id];
+      if (payload.previousEntry !== undefined && (!payload.previousEntry?.id ||
+          JSON.stringify(existing) !== JSON.stringify(scheduleEntry(payload.previousEntry)))) return scheduleChanged();
       if (!existing) return failure('삭제할 근무 일정을 찾을 수 없습니다.');
       const before = scheduleEntriesForDate(current, existing.date);
       delete current[id];
@@ -355,6 +357,11 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
         if (current[entry.id]?.date) affectedDates.add(current[entry.id].date);
         affectedDates.add(entry.date);
       });
+      if (payload.reviewedDays !== undefined) {
+        if (deleteIds.some(id => !current[id])) return scheduleChanged();
+        const conflict = await checkReviewedSchedule(store, key, current, payload.reviewedDays, affectedDates);
+        if (conflict) return conflict;
+      }
       const beforeByDate = Object.fromEntries([...affectedDates].map(day => [day, scheduleEntriesForDate(current, day)]));
       deleteIds.forEach(id => delete current[id]);
       entries.forEach(entry => { current[entry.id] = entry; });
@@ -1020,6 +1027,37 @@ async function mutateSupplies(store, mutation) {
 }
 
 function failure(message) { return { success: false, message }; }
+
+function scheduleChanged() {
+  return { ...failure('확인한 근무표가 변경되거나 삭제되었습니다. 새로고침 후 내용을 다시 확인해 주세요.'), scheduleConflict: true };
+}
+
+// Check the days shown to the operator, including an empty destination and the source
+// of a copy across months. Omission remains compatible with older, already open tabs.
+async function checkReviewedSchedule(store, key, current, reviewedDays, affectedDates) {
+  const invalid = () => failure('근무표의 확인 범위가 올바르지 않습니다.');
+  if (!reviewedDays || typeof reviewedDays !== 'object' || Array.isArray(reviewedDays)) return invalid();
+  const days = Object.keys(reviewedDays);
+  if (!days.length || days.length > 7 || days.some(day => !dateKey(day) || !Array.isArray(reviewedDays[day]))) return invalid();
+  if ([...affectedDates].some(day => !days.includes(day))) return scheduleChanged();
+  if (new Set([key, ...days.map(day => day.slice(0, 7))]).size > 2) return invalid();
+  const rowsByMonth = new Map([[key, current]]);
+  for (const day of days) {
+    const month = day.slice(0, 7);
+    if (!rowsByMonth.has(month)) rowsByMonth.set(month, (await scheduleBucket(store, month)).rows);
+    const actual = scheduleEntriesForDate(rowsByMonth.get(month), day);
+    const expected = reviewedDays[day];
+    if (actual.length !== expected.length) return scheduleChanged();
+    const seen = new Set();
+    for (const row of expected) {
+      if (!row?.id || row.date !== day || seen.has(row.id)) return invalid();
+      seen.add(row.id);
+      const found = rowsByMonth.get(month)[row.id];
+      if (!found || RETIRED_WORKERS.has(found.worker) || JSON.stringify(found) !== JSON.stringify(scheduleEntry(row))) return scheduleChanged();
+    }
+  }
+  return null;
+}
 
 async function scheduleBucket(store, key) {
   const base = `${PATHS.schedule}/${key}`;
