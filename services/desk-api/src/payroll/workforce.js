@@ -15,7 +15,7 @@ export function paidWorkMinutes(start, end, breakMinutes = 30) {
   const minutes = t => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(t)) ? Number(t.slice(0,2))*60+Number(t.slice(3)) : null;
   const a=minutes(start), b=minutes(end), rest=Number(breakMinutes);
   if (a===null || b===null || b<=a) fail('출퇴근 시간은 같은 날의 시작·종료 시간으로 입력해 주세요.');
-  if (!Number.isInteger(rest) || rest<0 || rest>b-a) fail('휴게시간은 근무 구간 이내의 분 단위로 입력해 주세요.');
+  if (breakMinutes===null || String(breakMinutes).trim()==='' || typeof breakMinutes==='boolean' || !Number.isInteger(rest) || rest<0 || rest>b-a) fail('휴게시간은 근무 구간 이내의 분 단위로 입력해 주세요.');
   return b-a-rest;
 }
 const clock = value => {

@@ -32,12 +32,32 @@ async function saveDeskQuestionAnswer_(event) {
   var status = form.querySelector('[role="status"]');
   if (!text) { status.textContent = '질문을 입력해 주세요.'; return; }
   if (!state.desk.responseCenter.logsRemoteLoaded) { status.textContent = '질문 목록을 불러온 뒤 다시 저장해 주세요.'; return; }
-  var value = normalizeDeskResponseLog_(Object.assign({}, row || {id: 'question_' + crypto.randomUUID(), source: '관리자 직접 입력', status: '미처리'}, {text: text, answerText: answer}));
+  var center = state.desk.responseCenter;
+  var id = row?.id || (form.questionId ||= 'question_' + crypto.randomUUID());
+  var value = normalizeDeskResponseLog_(Object.assign({}, row || {id, source:'관리자 직접 입력', status:'미처리'}, {text, answerText:answer}));
+  var key = 'responseLogs/' + id, previous = form.saveAttempt;
+  var signature = JSON.stringify(value);
   deskQuestionSaving = true;
   form.querySelectorAll('button,textarea').forEach(function(el) { el.disabled = true; });
   status.textContent = '저장 중';
   try {
-    var saved = await saveDeskPortalConfig_('daily', 'responseLogs/' + value.id, value);
+    var saved;
+    if (previous) {
+      var result = await runServer('getDeskPortalConfig',{scope:'daily',key});
+      if (center !== state.desk.responseCenter) return;
+      if (!result?.success) throw Error('이전 저장 결과를 먼저 확인해 주세요.');
+      var known = result.value;
+      if (known?.id === id && known.text === text && known.answerText === answer) {
+        saved = known;
+        state.desk.portalConfigSnapshots[JSON.stringify(['daily',key])] = known;
+      }
+    }
+    if (!saved) {
+      if (previous?.signature !== signature) form.saveAttempt = {signature, requestId:crypto.randomUUID()};
+      saved = await saveDeskPortalConfig_('daily',key,value,{quiet:true,clientRequestId:form.saveAttempt.requestId});
+    }
+    if (center !== state.desk.responseCenter) return;
+    if (saved?.id !== id || saved.text !== text || saved.answerText !== answer) throw Error('서버의 질문과 답변을 확인해 주세요.');
     state.desk.responseCenter.logs = mergeDeskResponseLogs_([saved], (state.desk.responseCenter.logs || []).filter(function(item) { return item.id !== saved.id; }));
     saveDeskResponseLogsLocal_();
     deskQuestionSelection = saved.id; deskQuestionDirty = false; deskQuestionSaving = false;
@@ -46,7 +66,7 @@ async function saveDeskQuestionAnswer_(event) {
   } catch (error) {
     status.textContent = '저장하지 못했습니다. 입력 내용은 유지됩니다. ' + (error.message || '다시 시도해 주세요.');
   } finally {
-    deskQuestionSaving = false;
+    if (center === state.desk.responseCenter) deskQuestionSaving = false;
     form.querySelectorAll('button,textarea').forEach(function(el) { el.disabled = false; });
   }
 }

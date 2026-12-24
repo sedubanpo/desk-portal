@@ -29,8 +29,11 @@ test('teacher payroll exposes an unfiltered monthly sales and teacher-pay analys
   assert.match(source, /id="payrollMonthlyAnalysisModal"/);
   assert.match(source, /getPayrollMonthlyAnalysis: true/);
   assert.match(source, /runServer\("getPayrollMonthlyAnalysis", \{/);
-  assert.match(source, /ratioPercent: state\.ratioPercent/);
-  assert.match(source, /teacherSettings: state\.teacherSettings \|\| \{\}/);
+  const analysis = source.slice(source.indexOf('function loadPayrollMonthlyAnalysis_('),source.indexOf('function payrollAnalysisYear_('));
+  assert.match(analysis, /JSON\.stringify\(state\.teacherSettings \|\| \{\}\)/);
+  assert.doesNotMatch(analysis, /state\.(ratioPercent|hourlyRate|selectedTeacher|selectedSubject)/);
+  const summary = source.slice(source.indexOf('function buildPayload('),source.indexOf('function buildPayrollOverridesPayload_('));
+  assert.doesNotMatch(summary, /state\.(ratioPercent|hourlyRate|salaryMode|classTypeFilter)/);
   assert.match(source, /state\.payroll\.monthlyAnalysis\.loaded = false/);
   assert.match(source, /state\.payroll\.monthlyAnalysis\.inputSignature = ""/);
   assert.match(source, /전체 강사 · 필터 미적용 · 현재 저장 규칙/);
@@ -266,7 +269,8 @@ test('recruiting comments use write idempotency and the applicant table keeps co
 
   assert.match(source, /\^\(create\|save\|delete\|append\|update\|batchUpdate\|adjust\|add\|import\|prepare\)/);
   assert.match(source, /addDeskRecruitingApplicantComment: true/);
-  assert.match(source, /storageId: applicant && applicant\.storageId \|\| id/);
+  assert.match(source, /writeDeskApplicant_\("addDeskRecruitingApplicantComment",\s*\{id,storageId:item\.storageId \|\| id,content\}/);
+  assert.match(source, /attempts\.set\(signature, \{\.\.\.payload, clientRequestId:buildClientRequestId_\(method\)/);
   assert.match(source, /data-desk-hr-storage-id/);
   assert.match(source, /id="deskHrSubjectTabs" role="tablist"/);
   assert.match(source, /data-desk-hr-special-details/);
@@ -385,7 +389,15 @@ test('payroll reads, exports and finalization use the same billing revision', as
   const fn = source.match(/function deskMethodBase_\(fnName, payload\) \{([\s\S]*?)\n    \}/)[1];
   const base = new Function('fnName', 'DESK_CLOUD_API_BASE', 'payload', fn);
   assert.match(base('savePayrollIntranetRequest', 'existing'), /^https:\/\/req-365f065---desk-portal-api-furtzykzmq-du\.a\.run\.app$/);
-  for (const name of ['getPayrollMonthSummary','getPayrollMonthlyAnalysis','getPayrollWorkbookExport','savePayrollFinalization']) assert.equal(base(name, 'existing'), 'https://payroll-fees-1208---desk-portal-api-furtzykzmq-du.a.run.app');
+  const operations = 'https://ops-1224---desk-portal-api-furtzykzmq-du.a.run.app';
+  for (const name of ['getPayrollMonthSummary','getPayrollMonthlyAnalysis','getPayrollWorkbookExport','savePayrollFinalization',
+    'savePayrollStaffTimes','getPayrollStaffMonth','savePayrollStaffFinalization','getDeskBreakDay','saveDeskBreak','adjustDeskSupplyConsumable',
+    'saveDeskRecruitingApplicant','deleteDeskRecruitingApplicant','addDeskRecruitingApplicantComment','deleteDeskDailyJournalMemo',
+    'appendTuitionPaymentEntry','updateTuitionPaymentEntry','deleteTuitionPaymentEntry','saveTuitionAmountAdjustment',
+    'saveDeskAttendancePunch','saveDeskAttendanceCorrectionRequest','saveDeskAttendanceCorrectionDecision',
+    'getDeskScheduleMonthData','saveDeskScheduleEntry','deleteDeskScheduleEntry','batchUpdateDeskScheduleEntries']) {
+    assert.equal(base(name, 'existing'),operations,name);
+  }
   for (const name of ['savePayrollOverrides','saveTuitionStatusOnly']) assert.equal(base(name, 'existing'), 'existing');
   assert.ok(source.includes('fetch(deskMethodBase_(fnName, payload) + "/v1/desk/"'));
   assert.ok(source.includes('fetch(DESK_CLOUD_API_BASE + "/v1/payroll/unlock"'));

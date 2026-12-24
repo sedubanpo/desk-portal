@@ -107,28 +107,34 @@
       try {
         const d = await api("getDeskRoutineBoard", { date });
         if (disposed || e !== epoch) return;
-        data = d;
-        for (const id of selected) if (!data.templates.some(t => t.id === id && canEdit(t))) selected.delete(id);
+
         if (tab !== "library") {
           const p = await api("prepareDeskRoutineDay", { date });
           if (disposed || e !== epoch) return;
-          data.day = p.day;
+          d.day = p.day;
         }
+        data = d;
+        for (const id of selected) if (!data.templates.some(t => t.id === id && canEdit(t))) selected.delete(id);
         for (const id of daySelected) if (!data.day.items?.[id]) daySelected.delete(id);
         render();
         tell("");
         return true;
       } catch (e2) {
-        if (e === epoch && !disposed) tell(e2.message);
+        if (e === epoch && !disposed) {
+          data = null;
+          box.replaceChildren();
+          tell((e2.message || "루틴을 불러오지 못했습니다.") + " 새로고침해 주세요.");
+        }
         return false;
       } finally {
         if (e === epoch) {
           loading = false;
           box.inert = false;
+          root.querySelector('[data-add]').disabled = !data;
         }
       }
     }
-    async function save(method, p, text) {
+    async function save(method, p, text, onSaved) {
       if (busy) return false;
       busy = true;
       root.classList.add("rd-saving");
@@ -137,6 +143,7 @@
         await api(method, p);
         undo = null;
         if (disposed) return false;
+        onSaved?.();
         if (!(await load())) {
           tell(
             "변경은 저장됐지만 화면 갱신에 실패했습니다. 새로고침해 주세요.",
@@ -301,7 +308,8 @@
       dialog.removeAttribute("aria-labelledby");
       dialog.innerHTML =
         '<button class="rd-close" type="button">닫기</button>' + html;
-      dialog.querySelector(".rd-close").onclick = () => dialog.close();
+      dialog.oncancel = (e) => { if (busy) e.preventDefault(); };
+      dialog.querySelector(".rd-close").onclick = () => { if (!busy) dialog.close(); };
       dialog.showModal();
     };
     function bulkAssign() {
@@ -507,16 +515,19 @@
       );
       const f = dialog.querySelector("form");
       let manual = !!t.id;
+      const id = t.id || crypto.randomUUID();
+      let lastAttempt;
       f.elements.type.oninput = () => (manual = true);
       f.elements.title.oninput = () => {
         if (!manual) f.elements.type.value = infer(f.elements.title.value);
       };
       f.onsubmit = async (e) => {
         e.preventDefault();
+        if (busy || loading) return;
         const v = new FormData(f),
           p = {
-            ...t,
-            title: v.get("title"),
+            ...t, id,
+            title: v.get("title").trim(),
             description: v.get("description"),
             type: v.get("type"),
             grade: v.get("grade"),
@@ -525,6 +536,11 @@
             assistant: v.get("assistant"),
             active: v.has("active"),
           };
+        if (!p.title) {
+          f.querySelector(".rd-error").textContent = "업무명을 입력해 주세요.";
+          f.elements.title.focus();
+          return;
+        }
         if (
           !p.weekdays.length ||
           (p.responsible && p.responsible === p.assistant)
@@ -533,9 +549,19 @@
             "반복 요일을 선택하고 책임·보조를 다르게 지정해 주세요.";
           return;
         }
-        if (await save("saveDeskRoutineTemplate", p, "루틴을 저장했습니다."))
-          dialog.close();
-        else f.querySelector(".rd-error").textContent = message.textContent;
+        const fingerprint = JSON.stringify(p);
+        if (lastAttempt?.fingerprint !== fingerprint) lastAttempt = {fingerprint, key:crypto.randomUUID()};
+        p.clientRequestId = lastAttempt.key;
+        f.inert = true;
+        f.setAttribute("aria-busy","true");
+        f.querySelector(".rd-error").textContent = "저장하고 있습니다.";
+        try {
+          await save("saveDeskRoutineTemplate", p, "루틴을 저장했습니다.", () => dialog.close());
+          if (dialog.open) f.querySelector(".rd-error").textContent = message.textContent;
+        } finally {
+          f.inert = false;
+          f.removeAttribute("aria-busy");
+        }
       };
     }
     async function grade(t, g, day = false) {
@@ -570,7 +596,7 @@
     }
     root.onclick = (e) => {
       const b = e.target.closest("button");
-      if (!b || busy || loading || !data) return;
+      if (!b || busy || loading || (!data && !b.hasAttribute("data-reload") && !b.dataset.tab)) return;
       if (b.dataset.boardPick) { boardPicked = boardPicked===b.dataset.boardPick ? '' : b.dataset.boardPick; render(); box.querySelector('[data-board-target]:not(:disabled)')?.focus({preventScroll:true}); }
       if (b.hasAttribute('data-board-clear')) { boardPicked=''; render(); }
       if (b.dataset.boardTarget) boardAssign(boardPicked,b.dataset.boardTarget,b.dataset.boardRole);
@@ -689,6 +715,7 @@
     };
     input.onchange = () => {
       daySelected.clear();
+      if (!input.value || busy) { input.value = date; return; }
       date = input.value; boardPicked = "";
       undo = null;
       load();
@@ -733,7 +760,7 @@
       if (t && canEdit(t)) grade(t, col.dataset.grade);
     };
     const onRoutineDayChanged = ({ detail }) => {
-      if (disposed || busy || !data || detail?.uid !== uid || detail.date !== date || !detail.day || detail.day.version < data.day.version) return;
+      if (disposed || busy || loading || !data || detail?.uid !== uid || detail.date !== date || !detail.day || detail.day.version < data.day.version) return;
       epoch++;
       loading = false;
       box.inert = false;

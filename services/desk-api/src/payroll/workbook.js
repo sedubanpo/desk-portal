@@ -63,8 +63,9 @@ export async function buildMonthlyWorkbook({month,summary,teachers,previousTeach
   const orderedTeachers = [...teachers].sort((a, b) => payGroup(a) - payGroup(b) || a.name.localeCompare(b.name, 'ko'));
   orderedTeachers.forEach((t,i)=>{
     const n=i+5,p=prior.get(t.name),g=studentGrossByTeacher.get(t.name) ?? 0;
-    const config=t.settings;const net=numeric(t.kpi.netSales);const pay=config?numeric(t.kpi.estimatedPay):null;
-    row(teacher,n,[null,t.name,t.subject,null,null,null,p?.kpi.netSales??null,p?.gross??null,config?(config.salaryMode==='hourly'?'시급':'비율'):'직접 입력 필요',config?(config.salaryMode==='hourly'?config.hourlyRate:config.ratioPercent/100):null,config?.salaryMode==='hourly'?`순수 ${t.kpi.pureTeachingHours}시간 · 중복 제외`:null,pay,null,t.pending?'확인 필요 수업 제외 · 잠정액':config?'저장된 급여 조건 기준 · 별도 조정 직접 입력':'급여 조건 직접 입력'],5);
+    const missingRate=t.kpi.missingHourlyMinutes>0;
+    const config=t.settings;const net=numeric(t.kpi.netSales);const pay=config&&!missingRate?numeric(t.kpi.estimatedPay):null;
+    row(teacher,n,[null,t.name,t.subject,null,null,null,p?.kpi.netSales??null,p?.gross??null,config?(config.salaryMode==='hourly'?'시급':'비율'):'직접 입력 필요',config?(config.salaryMode==='hourly'?config.hourlyRate:config.ratioPercent/100):null,config?.salaryMode==='hourly'?`순수 ${t.kpi.pureTeachingHours}시간 · 중복 제외`:null,pay,null,missingRate?'시급 미정 · 급여 조건 확인 후 재출력':t.pending?'확인 필요 수업 제외 · 잠정액':config?'저장된 급여 조건 기준 · 별도 조정 직접 입력':'급여 조건 직접 입력'],5);
     formula(teacher.getCell(n,4),`SUMIF('전체결산'!F2:F${end},B${n},'전체결산'!K2:K${end})`,net);
     formula(teacher.getCell(n,5),`SUMIF('전체결산'!F2:F${end},B${n},'전체결산'!N2:N${end})`,g);
     formula(teacher.getCell(n,6),`IF(OR(G${n}="",G${n}=0),"",(D${n}-G${n})/G${n})`,p?.kpi.netSales?(net-p.kpi.netSales)/p.kpi.netSales:'');

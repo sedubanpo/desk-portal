@@ -893,3 +893,35 @@ body.desk-daily-journal-mode .desk-task-queue-card .desk-task-actions .modal-act
   #workspaceMenu:not(.expanded) { display: none; }
   body .sidebar .workspace-nav :is(.desk-subtab, .module-tab) { min-height: 44px; }
 }
+
+/* Keep the primary action and its acknowledgement together when using a touch keyboard. */
+body.desk-daily-journal-mode #deskJournalMemoForm .desk-composer-row {
+  grid-template-areas: "input" "actions" "types" "templates";
+}
+body.desk-daily-journal-mode #deskJournalMemoForm .desk-memo-action-stack {
+  grid-area: actions;
+  align-items: center;
+  padding-top: 0;
+  border-top: 0;
+}
+#deskJournalMemoForm .desk-memo-feedback { flex: 1; min-width: 0; text-align: left; }
+body.desk-daily-journal-mode #deskJournalMemoForm .desk-memo-submit-hint { margin: 0; font-size: 12px; }
+#deskJournalMemoSaveStatus { margin: 0; font-weight: 650; text-align: left; }
+#deskJournalMemoSaveStatus:empty { display: none; }
+#deskJournalMemoForm .desk-memo-feedback:has(#deskJournalMemoSaveStatus:not(:empty)) .desk-memo-submit-hint { display: none; }
+@media (max-width: 720px) {
+  body.desk-daily-journal-mode #deskJournalMemoForm .desk-memo-action-stack { flex-wrap: wrap; }
+  #deskJournalMemoForm .desk-memo-feedback { flex-basis: 100%; }
+  #deskJournalMemoForm .desk-memo-feedback:has(#deskJournalMemoSaveStatus:empty) { display: none; }
+  #deskJournalMemoForm .desk-memo-action-stack button { flex: 1; min-width: 0; padding: 10px 6px; min-height: 44px; }
+  #deskJournalMemoForm .desk-memo-compose-input { font-size: 16px; }
+}
+
+.desk-attendance-result { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; font-weight: 600; color: var(--studio-muted); }
+.desk-attendance-result:has([role=status]:empty), .desk-attendance-result button[hidden] { display: none; }
+.desk-attendance-result .is-error, #deskTaskRecovery summary strong { color: #a52e22; }
+#deskTaskRecovery[hidden] { display: none; }
+#deskTaskRecovery li { padding-block: 6px; }
+#deskTaskRecovery button { min-height: 38px; margin: 8px 8px 0 0; }
+#deskTaskRecovery [data-task-recover] { color: #fff; background: #215ad6; }
+#tuitionPaymentModal [data-amount][aria-invalid=true], #tuitionAmountAdjustModal [aria-invalid=true] { border-color: #b91c1c; }

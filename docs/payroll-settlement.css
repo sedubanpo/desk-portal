@@ -4,3 +4,45 @@
 .pi-request{max-width:min(94vw,630px)}.pi-request form{padding:0 20px 20px;display:grid;gap:12px}.pi-request label{display:grid;gap:4px;font-weight:650}.pi-request input,.pi-request select,.pi-request textarea{box-sizing:border-box;width:100%;font:inherit;color:inherit;padding:8px;border:1px solid var(--studio-edge);border-radius:7px}.pi-request p{margin:3px 0}.pi-request [role=status]{font-weight:650}.pi-request [type=submit]{justify-self:start}
 
 .staff-payroll-active .pi-launch{display:none}
+
+#moduleTeacher.payroll-unverified > :not(.payroll-page-head,.payroll-filterbar,#payrollLoadNotice){display:none!important}
+#payrollLoadNotice:not([hidden]){padding:11px 14px;border:1px solid var(--studio-line,#dae2f0);border-radius:10px;background:#f5f8fe;color:var(--studio-text,#253855);font-size:14px;font-weight:600;line-height:1.6;overflow-wrap:anywhere}
+#payrollLoadNotice.is-error{background:#fff5f3;color:#a4241a;border-color:#ffcdc5}
+#staffPayrollPanel input[aria-invalid=true]{border-color:#b42318;background:#fff5f3}
+#staffPayrollPanel .ps-check{display:flex;align-items:center;gap:6px;margin-top:6px;cursor:pointer;white-space:nowrap}
+#staffPayrollPanel .ps-check input{width:18px;height:18px;accent-color:var(--studio-pressed,#225be5)}
+#staffPayrollPanel button:disabled,#moduleTeacher .payroll-page-actions button:disabled{cursor:default;opacity:.64}
+#staffPayrollPanel [data-paid],#psHours,#psPay{font-variant-numeric:tabular-nums}
+
+
+#staffPayrollPanel { container: staff-hours / inline-size; }
+#staffPayrollPanel .ps-table-wrap table { min-width: 0; width: 100%; }
+#staffPayrollPanel .ps-edit-table table { table-layout: auto; }
+#staffPayrollPanel .ps-edit-table tr > * { width: auto; min-width: 0; white-space: normal; }
+#staffPayrollPanel .ps-edit-table input[type=time] { width: 130px; }
+#staffPayrollPanel .ps-edit-table tr > [data-paid] { font-weight: 700; color: var(--studio-pressed); }
+@container staff-hours (max-width: 780px) {
+  #staffPayrollPanel .ps-edit-table table, #staffPayrollPanel .ps-edit-table tbody { display: block; }
+  #staffPayrollPanel .ps-edit-table thead { position: absolute; overflow: hidden; clip-path: inset(50%); width: 1px; height: 1px; }
+  #staffPayrollPanel .ps-edit-table tr[data-date] {
+    display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); align-items: start;
+    padding: 12px; gap: 12px;
+  }
+  #staffPayrollPanel .ps-edit-table tr[data-date] + tr { border-top: 1px solid var(--studio-line); }
+  #staffPayrollPanel .ps-edit-table tr[data-date] > * {
+    display: block; position: static; padding: 0; text-align: left; border: 0;
+    background: none; overflow-wrap: anywhere;
+  }
+  #staffPayrollPanel .ps-edit-table td[data-label]::before {
+    display: block; margin-bottom: 5px; content: attr(data-label);
+    color: var(--studio-muted); font-size: 12px; font-weight: 600;
+  }
+  #staffPayrollPanel .ps-edit-table tr[data-date] input:not([type=checkbox]) {
+    width: 100%; min-width: 0; font-size: 14px; min-height: 44px; padding: 6px;
+  }
+  #staffPayrollPanel .ps-edit-table tr[data-date] > th { font-size: 15px; }
+  #staffPayrollPanel .ps-edit-table tr[data-date] > [data-paid] { font-size: 16px; }
+}
+@container staff-hours (max-width: 294px) {
+  #staffPayrollPanel .ps-edit-table tr[data-date] > td[data-label] { grid-column: 1/-1; }
+}

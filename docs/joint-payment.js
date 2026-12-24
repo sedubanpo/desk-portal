@@ -148,7 +148,7 @@
     if ($('#jpLines').childElementCount>=10) return;
     $('#jpLines').insertAdjacentHTML('beforeend',`<div class="jp-line">
       <label>결제 구분<select data-method>${methods.map(v=>'<option>'+v+'</option>').join('')}</select></label>
-      <label>금액 (원)<input data-amount inputmode="numeric" placeholder="0" maxlength="14" autocomplete="off"></label>
+      <label>금액 (원)<input data-amount inputmode="numeric" placeholder="0" aria-describedby="jointStatus" autocomplete="off"></label>
       <label>카드사<input data-card maxlength="60" placeholder="카드사"></label>
       <label>승인번호<input data-code maxlength="60" placeholder="승인번호"></label>
       <button type="button" data-jp="delete">삭제</button></div>`);
@@ -171,12 +171,17 @@
     return {...base,students:selected.map(({name,id,automatic})=>({name,id,automatic:!!automatic})),
       paidAt:$('#jpDate').value,business:$('#jpBusiness').value,
       lines:[...box.querySelectorAll('.jp-line')].map(el=>({
-        paymentType:el.querySelector('select').value,amount:Number(el.querySelector('[data-amount]').value.replace(/,/g,'')),
+        paymentType:el.querySelector('select').value,amount:tuitionWonValue_(el.querySelector('[data-amount]')),
         cardCompany:el.querySelector('[data-card]').value.trim(),approvalNo:el.querySelector('[data-code]').value.trim()
       })),note:$('#jpNote').value.trim()};
   }
   function totals(input) {
     const total=input.lines.reduce((a,l)=>a+l.amount,0), due=selected.reduce((a,p)=>a+p.due,0);
+    if (!Number.isSafeInteger(total)) {
+      $('#jpSummary').textContent='결제 금액의 숫자와 쉼표 위치를 확인해 주세요.';
+      $('[data-jp=fill]').disabled=true;
+      return {total,due};
+    }
     const excess=total>due;
     $('#jpSummary').innerHTML=`<div>미납 합계 <strong>${won(due)}</strong></div><div>결제 ${input.lines.length}건 <strong>${won(total)}</strong></div>
       <div>${excess?'자동 이월':'남은 미납'} <strong>${won(Math.abs(total-due))}</strong></div>`;
@@ -192,7 +197,8 @@
     totals(input);
     if (selected.length<2) return status('함께 납부할 학생을 추가하세요.');
     if (!input.paidAt) return status('납부일을 입력해 주세요.');
-    if (input.lines.some(l=>!Number.isSafeInteger(l.amount)||l.amount<1))
+    if (input.lines.some(l=>!Number.isSafeInteger(l.amount))) return status('금액은 원 단위 숫자로 입력해 주세요.',true);
+    if (input.lines.some(l=>l.amount<1))
       return status('결제액을 입력하면 학생별 수납액을 자동으로 계산합니다.');
     status('학생별 수납액을 계산하고 있습니다…');
     const seq=revision;
@@ -237,18 +243,21 @@
       plan.total<plan.due?'학생별 미납액 비율로 배분했습니다.':'선택한 학생의 미납액이 모두 정산됩니다.');
   }
   async function submit() {
-    const input=payload();
+    const input=payload(), form=state.tuition.receiptForm,token=generation;
+    if(!form||!sameTuitionReceipt_(form)||!canEnterTuitionReceipt_())return;
     if (!review||JSON.stringify(input)!==review.input) return invalidate();
     lock(true);
     status('최신 발생액을 확인하고 저장하고 있습니다…');
     try {
       const result=await request('appendTuitionJointPayment',{...input,digest:review.digest,clientRequestId:review.id});
+      if(token!==generation||!sameTuitionReceipt_(form))return;
       lock(false);
-      closeTuitionPaymentModal_();
+      closeTuitionPaymentModal_(true);
       state.tuition.studentHistoryCache={};
       window.TuitionRedesign?.toast(result.duplicate?'이미 저장된 공동 수납입니다.':'공동 수납을 저장했습니다.');
       refreshTuitionSummary(true,{refreshAccruals:true});
     } catch (error) {
+      if(token!==generation||!sameTuitionReceipt_(form))return;
       // On an uncertain network outcome reuse the same transaction ID on retry.
       if (error.rejected) cancelPreview();
       lock(false);
@@ -301,8 +310,9 @@
     if (el.id==='jpSearch') return matches();
     if (el.matches('[data-method]')) toggleCard(el.closest('.jp-line'));
     if (el.matches('[data-amount]')) {
-      const digits=el.value.replace(/,/g,'');
-      el.value=/^\d+$/.test(digits)?Number(digits).toLocaleString('ko-KR'):'';
+      const amount=tuitionWonValue_(el,event);
+      el.setAttribute('aria-invalid',String(!Number.isSafeInteger(amount)));
+      if (Number.isSafeInteger(amount) && /\d/.test(el.value)) formatTuitionWonField_(el, amount.toLocaleString('ko-KR'));
     }
     invalidate();
   });

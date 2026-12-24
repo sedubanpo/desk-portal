@@ -9,7 +9,18 @@ window.DeskFixedSchedule = (() => {
   const cells = rows => new Map(rows.map(e => [key(e),e]));
   const same = (a,b) => a?.status === b?.status && a?.reason === b?.reason;
   let base, legacy, busy = false, dirty = false, conflict = false, readError = false;
-  let loading, reviewed = false;
+  let loading, reviewed = false, session = 0;
+  function reset() {
+    session++;
+    base = legacy = undefined;
+    loading = null;
+    busy = dirty = conflict = readError = reviewed = false;
+    state.desk.fixedScheduleEntries = [];
+    state.desk.fixedSchedule = {selectedWorker:'',hiddenWorkers:[]};
+    byId('deskFixedScheduleBody').replaceChildren();
+    message('');
+    controls();
+  }
   function readLegacy() {
     try {
       if (localStorage.getItem(marker)) return null;
@@ -35,7 +46,9 @@ window.DeskFixedSchedule = (() => {
     try { localStorage.setItem(marker,'1'); } catch {}
   }
   async function request(method, fields) {
+    const owner=session;
     const res = await runServer(method,{...target,...fields});
+    if (owner !== session) throw Error('근무자가 변경되었습니다.');
     if (!res?.success || res.value === undefined) throw new Error(res?.message || '고정 스케줄 응답을 확인할 수 없습니다.');
     if (res.value === null && method === 'getDeskPortalConfig') return null;
     if (!res.value?.revision || !Array.isArray(res.value.entries) || !Array.isArray(res.value.hiddenWorkers))
@@ -65,7 +78,8 @@ window.DeskFixedSchedule = (() => {
     return remote;
   }
   function latest() {
-    if (!loading) loading = fetchShared().finally(() => { loading = null; });
+    const owner = session;
+    if (!loading) loading = fetchShared().finally(() => { if (owner === session) loading = null; });
     return loading;
   }
   function message(text, error=false) {
@@ -99,18 +113,20 @@ window.DeskFixedSchedule = (() => {
         readError && '이 PC의 이전 기록을 읽지 못했습니다.'].filter(Boolean).join(' · '));
   }
   async function reload(discard=false) {
+    const owner = session;
     if (busy || !canManageDeskSchedule_() || (dirty && !discard)) return;
     busy = true;
     controls();
     message('서버에서 고정 스케줄을 불러오는 중…');
     try { show(await latest()); }
-    catch (err) { message('불러오기 실패 · '+err.message,true); }
-    finally { busy = false; controls(); }
+    catch (err) { if (owner === session) message('불러오기 실패 · '+err.message,true); }
+    finally { if (owner === session) { busy = false; controls(); } }
   }
   function draft() {
     return {entries:state.desk.fixedScheduleEntries,hiddenWorkers:state.desk.fixedSchedule.hiddenWorkers};
   }
   async function save() {
+    const owner = session;
     if (!base || busy || !requireDeskScheduleWrite_()) return;
     if (conflict) return review();
     if (!dirty) return reload();
@@ -122,9 +138,10 @@ window.DeskFixedSchedule = (() => {
       if (legacy && (reviewed || !differences(result,legacy).length)) finishMigration();
       show(result);
     } catch (err) {
+      if (owner !== session) return;
       conflict = err.status === 409;
       message(conflict ? '다른 PC에서 수정했습니다. 변경 내용을 비교해 주세요.' : '저장 실패 · '+err.message,true);
-    } finally { busy = false; controls(); }
+    } finally { if (owner === session) { busy = false; controls(); } }
   }
   function clear(worker, hide) {
     if (!base || busy || !worker || !requireDeskScheduleWrite_()) return;
@@ -159,6 +176,7 @@ window.DeskFixedSchedule = (() => {
     return changes;
   }
   async function review() {
+    const owner = session;
     if (busy || !base || (!conflict && (dirty || !legacy))) return;
     const importing = !conflict;
     busy = true;
@@ -205,15 +223,15 @@ window.DeskFixedSchedule = (() => {
       dialog.showModal();
       await closed;
       dialog.remove();
-      if (dialog.returnValue !== 'apply') return;
+      if (owner !== session || dialog.returnValue !== 'apply') return;
       const map = cells(remote.entries), hidden = new Set(remote.hiddenWorkers);
       checks.forEach((c,i) => { if (c.checked) changes[i].apply(map,hidden); });
       const changed = checks.some(c => c.checked);
       if (importing && !changed) finishMigration();
       if (importing && changed) reviewed = true;
       show(remote,changed ? {entries:[...map.values()],hiddenWorkers:[...hidden]} : remote);
-    } catch (err) { message('비교 실패 · '+err.message,true); }
-    finally { busy = false; controls(); }
+    } catch (err) { if (owner === session) message('비교 실패 · '+err.message,true); }
+    finally { if (owner === session) { busy = false; controls(); } }
   }
   function bind() {
     const body = byId('deskFixedScheduleBody');
@@ -235,6 +253,6 @@ window.DeskFixedSchedule = (() => {
     });
     controls();
   }
-  return {bind,latest,reload,save,clear,pending:()=>dirty || busy,
+  return {bind,reset,latest,reload,save,clear,pending:()=>dirty || busy,
     ensure:() => { if (!base || state.desk.view === 'fixedSchedule') return reload(); }};
 })();

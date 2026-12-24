@@ -66,3 +66,16 @@ test('retirement after loading blocks direct queries, corrections and finalizati
  assert.equal((await handlers.savePayrollStaffFinalization(request,admin)).success,false);
  assert.deepEqual([...docs.entries()],[['existing-history/record',{totalMinutes:480}]]);
 });
+
+test('blank breaks cannot become a zero-minute correction and explicit zero remains valid',async()=>{
+ const {handlers,docs}=fixture();
+ const month=await handlers.getPayrollStaffMonth(payload,admin);
+ const save=breakMinutes=>handlers.savePayrollStaffTimes({...payload,expectedVersion:month.version,
+    clientRequestId:'break-check-'+String(breakMinutes),rows:[{date:'2026-09-03',start:'14:00',end:'22:30',breakMinutes,reason:'직접 확인'}]},admin);
+ for (const value of [null,'','  ',false,true,-1,0.5,700]) {
+    assert.equal((await save(value)).success,false,JSON.stringify(value));
+    assert.equal(docs.size,0);
+ }
+ assert.equal((await save(0)).success,true);
+ assert.equal((await handlers.getPayrollStaffMonth(payload,admin)).totalMinutes,510);
+});

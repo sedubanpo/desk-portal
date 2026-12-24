@@ -729,7 +729,7 @@ function staffing(report){
     <p>막대는 하루에 배치된 전체 근무자 수의 평균입니다. 아래 숫자는 최소 인원에 못 미친 날의 수입니다.</p>
     </div><div><h4>인원 부족 날짜와 시간 · ${low.length}일</h4>
     ${low.length?`<ul>${days}</ul>`:empty('모든 분석 시간대에 기준 인원이 배치되었습니다.')}</div></div>
-    <p class="sm-meta">상주 배치 ${model.summary.residentDays}일 · 야간/마감 ${model.summary.nightCount}건 · 주간 최대 ${Number(model.summary.weeklyPeak.toFixed(1))}시간 ${esc(model.summary.weeklyPeakWorker)}</p>`;
+    <p class="sm-meta">상주 배치 ${model.summary.residentDays}일 · 야간/마감 ${model.summary.nightCount}건 · 주간 최대 ${duration(Math.round(model.summary.weeklyPeak*60))} ${esc(model.summary.weeklyPeakWorker)}</p>`;
 }
 window.DeskScheduleInsights={render,loading,reset,reloadRules};
 })();

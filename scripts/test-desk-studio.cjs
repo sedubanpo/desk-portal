@@ -21,6 +21,7 @@ function fixtures() {
   window.placements=[];
   window.officeSaves=[];
   window.runServer = window.runDeskCloudApi_ = async (method,payload)=>{
+    if (/DeskBreak/.test(method) && window.testBreak) return window.testBreak(method,payload);
     if (method === 'getTuitionAssignees') {
       if (window.ownersOffline) throw Error('연결 실패');
       return { success:true, staff:staff.map((user,i) => ({...user,active:true,position:i?'사원':'대리'})),
@@ -72,7 +73,7 @@ function fixtures() {
     }
     const items=['겨울 특강 신청 기간','월말 수납 확인','교재 입고','방학 일정 조사'].map((title,i)=>({title, id:String(i+1).repeat(32),
       start:'2026-12-'+(18+i),end:'2026-12-'+(20+i),priority:'보통',status:'계획',category:'방학·특강',branch:'공통',schools:[],months:[],owners:[]}));
-    return Response.json({success:true,items,staff,icons:[],options:{months:Array.from({length:12},(_,i)=>(i+1)+'월'),status:['계획'],category:['방학·특강']}});
+    return Response.json({success:true,items,staff,icons:[],options:{months:Array.from({length:12},(_,i)=>(i+1)+'월'),status:['계획'],category:['방학·특강'],priority:['보통'],branch:['공통'],role:['데스크'],repeat:['일회성','매월','매년']}});
   };
   window.prepareDeskTest = () => {
     Object.assign(state,{activeModule:'expense',cloudIdentity:{...staff[0],role:'ADMIN',staffPosition:'대리'},
@@ -108,8 +109,7 @@ function fixtures() {
     deskGlobalNoticeAuthorEl.textContent='기록 김하늘';
     deskGlobalClockEl.textContent='2026년 12월 20일 (일) · 13:50:00';
   };
-  window.seedTuition = () => {
-    const monthName='26-12s';
+  window.seedTuition = (monthName='26-12s') => {
     state.tuition.selectedMonth=monthName;
     state.tuition.loaded=true;
     const rows=['학생가','학생나','학생다'].map((studentName,i)=>({studentName,studentId:'p'+i,monthName,school:'예시중',grade:'중2',guideAmount:500000,collectedAmount:i*250000,outstandingAmount:500000-i*250000,status:['안내완료','일부완료','납부완료'][i]}));
@@ -622,7 +622,7 @@ async function run(){
         return api.includes('staffing-1222---') && deskMethodBase_('getDeskPortalConfig',shared)===api &&
           deskMethodBase_('saveDeskScheduleEntry',{recommendation:{}}).includes('fixed-1222---') &&
           ['getDeskPortalConfig','saveDeskPortalConfig'].every(method=>deskMethodBase_(method,{...shared,key:'fixedSchedule'}).includes('fixed-1222---')) &&
-          deskMethodBase_('saveDeskScheduleEntry',{})===DESK_CLOUD_API_BASE &&
+          deskMethodBase_('saveDeskScheduleEntry',{}).includes('ops-1224---') &&
           deskMethodBase_('saveDeskPortalConfig',{scope:'daily',key:'memoTypes'})===DESK_CLOUD_API_BASE;
       }));
       await click('[data-sm=rules]');
@@ -1191,10 +1191,9 @@ async function run(){
       });
       await selectTab('tuition');
       await p.evaluate(()=>{
-        seedTuition();
+        seedTuition('26-11s');
         const original=window.runServer;
         window.runServer=(name,input)=>name.includes('TuitionJoint')?window.jointMock(name,input):original(name,input);
-        state.tuition.selectedMonth='26-11s';
         openTuitionPaymentModal('학생가');
       });
       await click('#jointMode [data-mode=joint]');
@@ -1217,7 +1216,9 @@ async function run(){
       await click('[data-jp=student]');
       assert.equal(await $('.jp-person').count(),3);
       await click('[data-jp=remove][data-index="2"]');
+      p.once('dialog',d=>d.accept());
       await click('#closeTuitionPaymentBtn');
+      await shown('#tuitionPaymentModal',false);
       await p.evaluate(()=>openTuitionPaymentModal('학생가'));
       await click('#jointMode [data-mode=joint]');
       await shown('.jp-auto');
@@ -1300,4 +1301,5 @@ async function run(){
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 }
-run().catch(e=>{console.error(e);process.exitCode=1;});
+module.exports={fixtures};
+if(require.main===module) run().catch(e=>{console.error(e);process.exitCode=1;});

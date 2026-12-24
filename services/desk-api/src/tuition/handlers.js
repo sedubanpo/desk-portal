@@ -547,6 +547,8 @@ export function createTuitionHandlers({ store, readJointAccruals, loadStaffDirec
       if (!month) return failure('월 정보가 없습니다.');
       if (!student) return failure('학생명이 없습니다.');
       if (!requestId) return failure('저장 요청 식별자가 없습니다. 다시 시도해 주세요.');
+      const problem = paymentEntryProblem(payload, month);
+      if (problem) return failure(problem);
       if (!amount) return failure('금액이 0원일 수 없습니다.');
       if (isRefund && !text(payload.issueMemo)) return failure('환불 사유를 입력해 주세요.');
       if (!text(payload.paidAt)) return failure('납부일을 입력해 주세요.');
@@ -597,6 +599,8 @@ export function createTuitionHandlers({ store, readJointAccruals, loadStaffDirec
       if (studentName(changes.studentName) !== studentName(requested.studentName)) return failure('수납 학생은 변경할 수 없습니다.');
       if (!requestId) return failure('수정 요청 식별자가 없습니다. 다시 시도해 주세요.');
       if (!reason) return failure('수정 사유를 입력해 주세요.');
+      const problem = paymentEntryProblem({ ...requested, ...payload.updatedPayment }, month, requested);
+      if (problem) return failure(problem);
       if (!Math.round(Math.abs(number(changes.amount)))) return failure('금액이 0원일 수 없습니다.');
       if (!text(changes.paidAt)) return failure('납부일을 입력해 주세요.');
       if (!text(changes.paymentType)) return failure('결제구분을 입력해 주세요.');
@@ -896,8 +900,31 @@ function planPayment({ action, month, record, requestId, reason = '', identity, 
 }
 
 function signedTuitionAmount(value, isRefund) {
-  const magnitude = Math.round(Math.abs(number(value)));
-  return isRefund ? magnitude : -magnitude;
+  const magnitude = Math.abs(number(value));
+  return Number.isSafeInteger(magnitude) ? (isRefund ? magnitude : -magnitude) : 0;
+}
+
+// Accept the M/D dates in older ledgers as well as the payment form's ISO dates.
+// The day of the actual payment can fall outside the tuition month.
+function paymentEntryProblem(entry, month, previous = {}) {
+  if (!/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text(entry.amount)) || !Number.isSafeInteger(number(entry.amount))) {
+    return '금액은 원 단위 정수로 입력해 주세요.';
+  }
+  const realDay = (year, m, d) => {
+    const value = new Date(Date.UTC(year, m - 1, d));
+    return value.getUTCFullYear() === year && value.getUTCMonth() === m - 1 && value.getUTCDate() === d;
+  };
+  const due = text(entry.dueDate);
+  if (due && due !== previous.dueDate) {
+    const date = due.match(/^(\d{2}|\d{4})-(\d{1,2})-(\d{1,2})(?:\s*\([^)]*\))?$/);
+    if (!date || !realDay(date[1].length === 2 ? 2000 + Number(date[1]) : Number(date[1]), +date[2], +date[3]) ||
+        monthName(date[1] + '-' + date[2]) !== month) return '귀속 월과 납입 기한을 확인해 주세요.';
+  }
+  if (entry.paidAt !== previous.paidAt) {
+    const date = text(entry.paidAt).match(/^(?:(\d{4})-)?(\d{1,2})[\/.-](\d{1,2})$/);
+    if (!date || !realDay(Number(date[1] || '20' + month.slice(0,2)), +date[2], +date[3])) return '납부일을 확인해 주세요.';
+  }
+  return '';
 }
 
 async function updatePayment({ store, month, requested, changes, requestId, reason, identity, nowIso, nowDate }) {
@@ -1038,6 +1065,11 @@ async function adjustAmounts({ store, payload, identity, nowDate, nowIso, timeZo
   if (!student) return failure('학생명이 없습니다.');
   if (!requestId) return failure('저장 요청 식별자가 없습니다. 다시 시도해 주세요.');
   if (!reason) return failure('수정 사유를 입력해 주세요.');
+  const validWon = value => ['number','string'].includes(typeof value) &&
+    /^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text(value)) && Number.isSafeInteger(number(value));
+  if (!validWon(payload.guideAmount) || !validWon(payload.collectedAmount)) {
+    return failure('수정 요청 금액은 0원 이상, 원 단위 정수로 입력해 주세요.');
+  }
   const date = nowDate();
   const localDateKey = formatDateKey(date, timeZone);
   const dailyId = dailyPaymentIndexId(localDateKey);
@@ -1071,12 +1103,18 @@ async function adjustAmounts({ store, payload, identity, nowDate, nowIso, timeZo
       contactCount: Math.max(0, Math.trunc(number(row?.contactCount))), lastUpdatedAt: ''
     };
     const currentCollected = row ? Math.round(number(row.collectedAmount)) : mergePayments(documents[keys.monthPayments]?.payments || []).filter(item => item.studentName === student).reduce((sum, item) => sum - number(item.amount), 0);
-    const nextGuide = Math.max(0, Math.round(number(payload.guideAmount)));
-    const nextCollected = Math.round(number(payload.collectedAmount));
-    if (nextCollected < 0) return { result: failure('순수납액은 0원 이상으로 입력해 주세요.') };
+    // Check the original figures inside the transaction, after recognizing a replay.
+    if (payload.expectedAmounts !== undefined && (
+      !snapshot?.success || payload.expectedAmounts?.guideAmount !== current.guideAmount ||
+      payload.expectedAmounts?.collectedAmount !== currentCollected
+    )) return { result: failure('수정 요청 이후 안내 금액이나 순수납액이 변경되었습니다. 새로고침 후 금액을 다시 확인해 주세요.') };
+    const nextGuide = number(payload.guideAmount);
+    const nextCollected = number(payload.collectedAmount);
     const delta = nextCollected - currentCollected;
+    if (!Number.isSafeInteger(delta)) return { result: failure('수정 요청 금액의 범위를 확인해 주세요.') };
     const timestamp = nowIso();
-    const status = resolveStatus(current.unpaidStatus, nextGuide, nextCollected);
+    const review = delta < 0 && nextCollected === 0 && ['납부완료','일부완료'].includes(current.unpaidStatus);
+    const status = resolveStatus(review ? '확인필요' : current.unpaidStatus, nextGuide, nextCollected);
     const next = { ...current, guideAmount: nextGuide, unpaidStatus: status, lastUpdatedAt: timestamp };
     const writes = {
       [keys.followup]: { ...next, updatedAt: timestamp, source: 'desk_portal' },
@@ -1155,7 +1193,9 @@ function changeSnapshotPayment(source, row, action, month, date) {
     copy.latestApprovalNo = text(latest.approvalNo);
     copy.latestInputAt = text(latest.inputAt);
     copy.outstandingAmount = Math.max(0, Math.round(number(copy.guideAmount) - Math.max(0, number(copy.collectedAmount))));
-    copy.unpaidStatus = resolveStatus(action === 'delete' && unpaidStatus(copy.unpaidStatus) === '납부완료' ? '확인필요' : copy.unpaidStatus, copy.guideAmount, copy.collectedAmount);
+    // Removing a payment or refunding the balance must retire a derived paid / partial label.
+    const review = delta < 0 && copy.collectedAmount <= 0 && ['납부완료','일부완료'].includes(unpaidStatus(copy.unpaidStatus));
+    copy.unpaidStatus = resolveStatus(review ? '확인필요' : copy.unpaidStatus, copy.guideAmount, copy.collectedAmount);
     return copy;
   });
   refreshSnapshot(snapshot, month, date);

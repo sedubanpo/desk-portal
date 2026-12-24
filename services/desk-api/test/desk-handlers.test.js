@@ -181,6 +181,30 @@ test('attendance punch, correction approval, and audit history remain linked', a
   assert.equal(staffMonth.summary[0].workedMinutes, 510);
 });
 
+test('invalid attendance and reversed corrections never change recorded working time or audit a false approval', async () => {
+  const store = memoryStore();
+  const handlers = createDeskHandlers({store,now:()=>'2026-08-08T04:30:00.000Z'});
+  const staff = {uid:'staff-1',name:'가예시',role:'STAFF'};
+  const admin = {uid:'admin',name:'검토자',role:'ADMIN'};
+  const dateKey='2026-08-08', monthKey='2026-08';
+  assert.equal((await handlers.saveDeskAttendancePunch({dateKey,type:'clockOut'},staff)).success,false);
+  const correction={dateKey,reason:'현장 근무 시간 대조',requestedClockIn:'13:30',requestedClockOut:'21:30'};
+  for (const bad of [{dateKey:'2026-02-30'},{requestedClockIn:'9:90'},{requestedClockOut:'25:00'},
+    {requestedClockOut:'13:30'},{requestedClockOut:'10:00'}]) {
+    assert.equal((await handlers.saveDeskAttendanceCorrectionRequest({...correction,...bad},staff)).success,false);
+  }
+  assert.equal((await handlers.getDeskAttendanceMonthData({monthKey},admin)).audits.length,0);
+  await handlers.saveDeskAttendancePunch({dateKey,type:'clockIn'},staff);
+  const pending=await handlers.saveDeskAttendanceCorrectionRequest({...correction,requestedClockIn:'',requestedClockOut:'12:00'},staff);
+  const decision=await handlers.saveDeskAttendanceCorrectionDecision({monthKey,requestId:pending.request.id,decision:'APPROVED'},admin);
+  assert.equal(decision.success,false);
+  const report=await handlers.getDeskAttendanceMonthData({monthKey},admin);
+  assert.equal(report.records[0].clockOut,'');
+  assert.equal(report.requests[0].status,'PENDING');
+  assert.equal(report.audits.length,2);
+});
+
+
 test('staff attendance reads never expose another worker', async () => {
   const store = memoryStore({ desk_portal: { staff_attendance: { '2026-08': { '2026-08-08': {
     'staff-1': { uid: 'staff-1', name: '안종성', dateKey: '2026-08-08', clockIn: '2026-08-08T00:30:00.000Z' },
@@ -938,4 +962,69 @@ test('fixed schedules are shared, guarded by revision and role, and survive clea
   await assert.rejects(a.saveDeskPortalConfig({...req,expectedRevision:saved.revision},manager),e=>e.status===409);
   await store.set('desk_portal/daily_config/fixedSchedule',{revision:blank.revision});
   assert.deepEqual((await a.getDeskPortalConfig(target,manager)).value,{revision:blank.revision,entries:[],hiddenWorkers:[]});
+});
+
+test('guarded journal deletion rejects a newer version and accepts the matching one', async () => {
+  const handlers = createDeskHandlers({ store:memoryStore() });
+  const dateKey='2026-12-20', id='memo-a';
+  const save = text => handlers.saveDeskDailyJournalMemo({dateKey,memo:{id,worker:'가상근무자',text}});
+  const first = await save('변경 전');
+  const second = await save('변경 후');
+  const remove = memo => handlers.deleteDeskDailyJournalMemo({dateKey,id,expectedVersion:JSON.stringify(memo)});
+  assert.equal((await remove(first.memo)).journalConflict,true);
+  assert.equal((await handlers.getDeskDailyJournalData({dateKey})).memos[0].text,'변경 후');
+  assert.equal((await remove(second.memo)).success,true);
+  assert.equal((await handlers.getDeskDailyJournalData({dateKey})).memos.length,0);
+});
+
+test('schedule: empty months stay empty, day and time validation applies to individual and batch changes', async () => {
+  const store=memoryStore(), h=createDeskHandlers({store});
+  const monthKey='2026-02';
+  const entry={id:'x',date:'2026-02-14',worker:'예시직원',start:'13:15',end:'13:30'};
+  assert.deepEqual((await h.getDeskScheduleMonthData({monthKey})).entries,[]);
+  for (const change of [{end:'12:00'},{end:'13:15'},{end:'13:65'},{date:'2026-02-29'}]) {
+    assert.equal((await h.saveDeskScheduleEntry({entry:{...entry,...change}})).success,false);
+    assert.equal((await h.batchUpdateDeskScheduleEntries({monthKey,entries:[entry,{...entry,id:'y',...change}]})).success,false);
+  }
+  assert.deepEqual(store.dump(),{});
+  assert.equal((await h.saveDeskScheduleEntry({entry})).success,true);
+  assert.equal((await h.deleteDeskScheduleEntry({id:'x',monthKey})).success,true);
+  assert.deepEqual((await h.getDeskScheduleMonthData({monthKey})).entries,[]);
+});
+
+test('schedule: moving one shift across months keeps both histories and other legacy entries', async () => {
+  const old={id:'abc',date:'2026-12-31',worker:'예시직원',start:'11:10',end:'12:30'};
+  const other={...old,id:'def',worker:'동료'};
+  for (const source of [{abc:old,def:other},{entries:{abc:old,def:other}}]) {
+    const store=memoryStore({desk_portal:{monthly_schedule:{'2026-12':source}}});
+    const h=createDeskHandlers({store});
+    const change={previousEntry:old,entry:{...old,date:'2027-01-02'}};
+    const res=await h.saveDeskScheduleEntry(change);
+    assert.equal(res.success,true);
+    assert.deepEqual(Object.keys(res.latestVersions).sort(),['2026-12-31','2027-01-02']);
+    const rows=async monthKey=>(await h.getDeskScheduleMonthData({monthKey})).entries.map(e=>e.id);
+    assert.deepEqual(await rows('2026-12'),['def']);
+    assert.deepEqual(await rows('2027-01'),['abc']);
+    assert.equal((await h.saveDeskScheduleEntry({...change,entry:{...old,date:'2027-02-01'}})).success,false);
+    assert.deepEqual(await rows('2027-02'),[]);
+    const moved=await h.saveDeskScheduleEntry({previousEntry:res.entry,entry:{...res.entry,date:'2027-01-03'}});
+    assert.equal(moved.latestVersions['2027-01-02'].entryCount,0);
+    assert.equal(moved.latestVersions['2027-01-03'].entryCount,1);
+  }
+});
+
+test('recruitment: stale edits and deletes cannot erase a new comment or restore a deleted application', async () => {
+  let step=0;
+  const h=createDeskHandlers({store:memoryStore(),now:()=>new Date(++step * 1000).toISOString()});
+  const id='candidate-a';
+  const first=await h.saveDeskRecruitingApplicant({applicant:{id,applicantName:'가상지원자'},expectedUpdatedAt:null});
+  const expectedUpdatedAt=first.applicant.updatedAt;
+  const commented=await h.addDeskRecruitingApplicantComment({id,content:'면접 확인'},{uid:'test',name:'예시직원'});
+  assert.equal(commented.success,true);
+  assert.equal((await h.saveDeskRecruitingApplicant({applicant:first.applicant,expectedUpdatedAt})).success,false);
+  assert.equal((await h.deleteDeskRecruitingApplicant({id,expectedUpdatedAt})).success,false);
+  const fresh=await h.saveDeskRecruitingApplicant({applicant:{...first.applicant,note:'확인'},expectedUpdatedAt:commented.applicant.updatedAt});
+  assert.equal(fresh.applicant.comments[0].content,'면접 확인');
+  assert.equal((await h.deleteDeskRecruitingApplicant({id,expectedUpdatedAt:fresh.applicant.updatedAt})).success,true);
+  assert.equal((await h.saveDeskRecruitingApplicant({applicant:first.applicant,expectedUpdatedAt})).success,false);
 });

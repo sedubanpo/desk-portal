@@ -812,6 +812,35 @@ test('amount adjustment records only the collected delta and keeps snapshot tota
   assert.equal(dump['tuitionMonthSnapshots/tm_26-07s'].rows[0].paymentCount, 1);
 });
 
+test('amount corrections require integer won and compare both displayed balances before posting the difference', async () => {
+  const seed = tuitionSeed();
+  const store = memoryStore(seed.documents);
+  const api = createTuitionHandlers({store});
+  const expectedAmounts = {guideAmount:100000, collectedAmount:100000};
+  const request = {
+    monthName:seed.month, studentName:seed.payment.studentName, clientRequestId:'balance-correction',
+    guideAmount:100000, collectedAmount:0, expectedAmounts, reason:'수납액 대조'
+  };
+  const before = structuredClone(store.dump());
+  for (const field of ['guideAmount','collectedAmount']) {
+    for (const value of [null, '', '10,00', -1, true, 10.5, '1e4', 1e25]) {
+      const result = await api.saveTuitionAmountAdjustment({...request,[field]:value});
+      assert.equal(result.success,false,field+' '+value);
+    }
+    const stale = await api.saveTuitionAmountAdjustment({...request,expectedAmounts:{...expectedAmounts,[field]:50000}});
+    assert.match(stale.message,/변경되었습니다/);
+  }
+  assert.deepEqual(store.dump(),before);
+  const saved=await api.saveTuitionAmountAdjustment(request);
+  assert.equal(saved.success,true);
+  assert.equal(saved.unpaidStatus,'확인필요');
+  assert.equal(saved.adjustmentPayment.amount,100000);
+  const after=structuredClone(store.dump());
+  assert.equal((await api.saveTuitionAmountAdjustment(request)).duplicate,true);
+  assert.deepEqual(store.dump(),after);
+});
+
+
 test('first amount adjustment for a master-only student materializes a snapshot row', async () => {
   const seed = tuitionSeed();
   const store = memoryStore(seed.documents);
@@ -1292,4 +1321,45 @@ test('batch assignment resolves the directory once for a hundred students and sk
   assert.equal(reads,1);
   assert.equal(store.transactionCount(),1);
   assert.equal((await store.list('tuitionAssigneeHistory')).length,100);
+});
+
+test('invalid currency and calendar values never mutate the payment ledger or its indexes', async () => {
+  const seed = tuitionSeed();
+  const store = memoryStore(seed.documents);
+  const handlers = createTuitionHandlers({store});
+  const before = store.dump();
+  for (const [i, patch] of [
+    {amount:'32,00'}, {amount:1500.65}, {amount:'1e5'}, {amount:Number.MAX_SAFE_INTEGER + 1},
+    {paidAt:'2026-02-29'}, {paidAt:'9/31'}, {dueDate:'2026-06-01'}, {dueDate:'26-07-32'}
+  ].entries()) {
+    const proposed = { ...seed.payment, ...patch };
+    const append = await handlers.appendTuitionPaymentEntry({...proposed, monthName:seed.month, clientRequestId:'invalid-append-'+i});
+    const edit = await handlers.updateTuitionPaymentEntry({payment:seed.payment, updatedPayment:proposed, reason:'오입력',
+      monthName:seed.month, clientRequestId:'invalid-edit-'+i});
+    assert.equal(append.success,false,JSON.stringify(patch));
+    assert.equal(edit.success,false,JSON.stringify(patch));
+  }
+  assert.deepEqual(store.dump(),before);
+});
+
+test('a later full refund, partial refund or removal of a receipt recalculates the displayed billing status', async () => {
+  for (const action of ['refund','partial','remove','credit']) {
+    const seed = tuitionSeed();
+    const key = 'tuitionMonthSnapshots/tm_26-07s';
+    if(action==='credit') seed.documents[key].rows[0].unpaidStatus='이월금';
+    const store = memoryStore(seed.documents);
+    const handlers = createTuitionHandlers({store,now:()=>new Date('2026-08-05T01:00:00Z')});
+    const actor = {uid:'qa',name:'검증'};
+    const request = {monthName:seed.month,clientRequestId:'qa-request-'+action};
+    const result = action==='remove'
+      ? await handlers.deleteTuitionPaymentEntry({...request,payment:seed.payment,reason:'중복 확인'},actor)
+      : await handlers.appendTuitionPaymentEntry({...request,studentName:seed.payment.studentName,amount:action==='partial'?20000:100000,
+          itemName:'환불금액',issueMemo:'변경 확인',dueDate:'2026-07-01',paidAt:'2026-08-04',paymentType:'현금',business:'반포'},actor);
+    assert.equal(result.success,true,result.message);
+    const [row]=store.dump()[key].rows;
+    assert.equal(row.guideAmount,100000);
+    assert.equal(row.collectedAmount,action==='partial'?80000:0);
+    assert.equal(row.outstandingAmount,action==='partial'?20000:100000);
+    assert.equal(row.unpaidStatus,action==='credit'?'이월금':action==='partial'?'일부완료':'확인필요');
+  }
 });

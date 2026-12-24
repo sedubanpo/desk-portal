@@ -46,6 +46,15 @@ const DeskJournalDraftStore = (() => {
 
   function current(scope) { return scope && active.get(scopeKey(scope)); }
 
+  // Resume only an unambiguous, unsubmitted new entry. A submitted revision may have
+  // reached the server even if the tab closed before its response came back.
+  function resume(scope) {
+    if (!scope || scope.memoId || current(scope)) return current(scope);
+    const candidates = list(scope.author).items.filter(d =>
+      scopeKey(d.scope) === scopeKey(scope) && !d.conflict && !d.submission);
+    if (candidates.length === 1 && select(candidates[0])) return candidates[0];
+  }
+
   function write(scope, values) {
     const previous = current(scope);
     const context = scopeKey(scope);
@@ -108,7 +117,7 @@ const DeskJournalDraftStore = (() => {
     try { if (sessionStorage.getItem(key(draft))) problems.set(context, {tier:'tab', priorKey:draft.priorRevision && authorPrefix(draft.scope.author)+draft.priorRevision}); } catch {}
     return true;
   }
-  return { list, current, write, discard, select, archive, scopeKey, stamp, isKey: name => name?.startsWith(prefix),
+  return { list, current, resume, write, discard, select, archive, scopeKey, stamp, isKey: name => name?.startsWith(prefix),
     hasUnstored: author => [...active.values()].some(d => d.scope.author === author && problems.has(scopeKey(d.scope))) };
 })();
 
@@ -174,9 +183,10 @@ window.DeskMemoDrafts = (() => {
     const next = context && store.scopeKey(context);
     if (next === composerContext) return;
     composerContext = next;
-    const draft = store.current(context);
+    const draft = store.resume(context);
     applyComposer(draft?.values);
-    hint(draft ? '작성 중인 초안' : '');
+    hint(draft ? '이 브라우저의 초안을 불러왔습니다. 저장하면 업무일지에 반영됩니다.' : '');
+    refreshListSoon();
     if (context && store.hasUnstored(context.author)) hint('이 탭에서만 보관 중인 초안이 있습니다. 서버 저장을 확인한 뒤 닫아 주세요.');
   }
 
@@ -186,7 +196,7 @@ window.DeskMemoDrafts = (() => {
       const tier = empty ? store.discard(store.current(context)) : store.write(context, values);
       hint(empty ? '' : tier === 'tab' ? '이 탭에 초안을 보관했습니다. 새로고침 후 이어쓸 수 있습니다. 서버 저장 전에는 탭을 닫지 마세요.' : '초안을 이 브라우저에 보관했습니다.');
     } catch {
-      hint('초안을 이 브라우저에 보관하지 못했습니다. 창을 닫기 전에 내용을 복사해 주세요.');
+      hint('초안을 기기에 보관하지 못했습니다. 창을 닫기 전에 서버 저장을 확인하거나 내용을 복사해 주세요.');
     }
     refreshListSoon();
   }
@@ -290,6 +300,8 @@ window.DeskMemoDrafts = (() => {
       deskJournalMemoListEl.addEventListener(type, e => recordEdit(e.target.closest('[data-desk-journal-memo-card]')));
     }
     deskJournalMemoDurationEl.addEventListener('input', recordComposer);
+    window.addEventListener('pagehide', recordComposer);
+    refreshListSoon();
     window.addEventListener('storage', e => { if (e.key === null || store.isKey(e.key)) refreshListSoon(); });
   }
 

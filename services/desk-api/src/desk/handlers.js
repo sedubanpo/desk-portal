@@ -82,6 +82,13 @@ export const DESK_ATTENDANCE_ADMIN_METHODS = new Set(['saveDeskAttendanceCorrect
 
 export const DESK_METHODS = new Set([...DESK_READ_METHODS, ...DESK_WRITE_METHODS]);
 
+function journalMemoVersion(item, id, key, now) {
+  if (!item) return null;
+  const row = dailyMemo(item, id, key, now());
+  return JSON.stringify(Object.fromEntries(['id', 'dateKey', 'worker', 'text', 'category', 'mode',
+    'highlight', 'durationMinutes', 'createdAt', 'updatedAt', 'clientOrder'].map(field => [field, row[field]])));
+}
+
 export function createDeskHandlers({ store, now = () => new Date().toISOString(), loadStaffDirectory = async () => [], loadStaffIcons = async () => [], loadRewardStudents = async () => [], subscriptionBilling = { capabilities: () => ({}), sync: async () => { throw new Error('구독 청구 연동이 설정되지 않았습니다.'); } } }) {
   if (!store) throw new TypeError('desk store is required.');
 
@@ -122,12 +129,12 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       if (!key) return failure('monthKey가 올바르지 않습니다.');
       const stored = await store.get(`${PATHS.schedule}/${key}`);
       const source = stored?.entries && typeof stored.entries === 'object' ? stored.entries : stored;
-      const seeded = !source || typeof source !== 'object' || !Object.keys(source).length;
-      const entriesMap = seeded ? Object.fromEntries(buildScheduleSeed(key).map(item => [item.id, item])) : source;
+      // Empty (including a deliberately cleared month) is valid data, not an invitation to create shifts.
+      const entriesMap = source && typeof source === 'object' ? source : {};
       const entries = Object.entries(entriesMap).map(([id, item]) => scheduleEntry(item, id))
         .filter(item => !RETIRED_WORKERS.has(item.worker)).sort(compareScheduleEntries);
       const history = await store.get(`${PATHS.scheduleHistory}/${key}`) || {};
-      return { success: true, monthKey: key, seeded, entries, latestVersions: latestScheduleVersions(history) };
+      return { success: true, monthKey: key, seeded:false, entries, latestVersions: latestScheduleVersions(history) };
     },
 
     async getDeskScheduleDayHistory(payload = {}) {
@@ -170,8 +177,10 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       const path = `${PATHS.attendance}/${day.slice(0, 7)}/${day}/${uid}`;
       const before = attendanceRecord(await store.get(path), uid, day);
       if (before[type]) return failure(type === 'clockIn' ? '이미 출근 기록이 있습니다.' : '이미 퇴근 기록이 있습니다.');
+      if (type === 'clockOut' && !before.clockIn) return failure('출근 기록을 먼저 확인해 주세요.');
       const schedule = await attendanceScheduleForWorker(store, day, identity);
       const stamp = now();
+      if (type === 'clockOut' && Date.parse(before.clockIn) > Date.parse(stamp)) return failure('출근 기록이 현재 시각보다 늦습니다. 정정 요청을 이용해 주세요.');
       const after = attendanceRecord({
         ...before,
         uid,
@@ -199,7 +208,10 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       const requestedClockIn = normalizeTime(payload.requestedClockIn);
       const requestedClockOut = normalizeTime(payload.requestedClockOut);
       const reason = String(payload.reason || '').trim();
-      if (!day) return failure('정정 일자가 올바르지 않습니다.');
+      if (!day || !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0,10) !== day) return failure('정정 일자가 올바르지 않습니다.');
+      if (!String(identity.uid || '').trim()) return failure('로그인 계정을 확인할 수 없습니다.');
+      if ((payload.requestedClockIn && !requestedClockIn) || (payload.requestedClockOut && !requestedClockOut)) return failure('정정할 시각을 확인해 주세요.');
+      if (requestedClockIn && requestedClockOut && requestedClockOut <= requestedClockIn) return failure('퇴근은 출근보다 늦은 시각으로 입력해 주세요.');
       if (!requestedClockIn && !requestedClockOut) return failure('정정할 출근 또는 퇴근 시간을 입력해 주세요.');
       if (!reason) return failure('정정 사유를 입력해 주세요.');
       const uid = String(identity.uid || '').trim();
@@ -252,6 +264,9 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
           updatedByName: identity.name || identity.email || '관리자',
           source: 'CORRECTION_APPROVED'
         }, request.uid, request.dateKey);
+        if (record.clockIn && record.clockOut && !(Date.parse(record.clockOut) > Date.parse(record.clockIn))) {
+          return failure('기존 출퇴근 기록과 합치면 퇴근이 출근보다 늦지 않습니다. 정정 시각을 확인해 주세요.');
+        }
         updates[recordPath] = record;
       }
       const audit = buildAttendanceAudit({ action: decision === 'APPROVED' ? 'CORRECTION_APPROVED' : 'CORRECTION_REJECTED', before, after: record || decided, identity, now: stamp, reason: request.reason, requestId });
@@ -267,16 +282,36 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       const invalid = validateSchedule(entry, key);
       if (invalid) return failure(invalid);
       if (payload.recommendation) return assignRecommendation({store,loadStaffDirectory,now,identity,key,entry,guard:payload.recommendation});
-      const current = await scheduleEntriesMap(store, key);
-      const before = scheduleEntriesForDate(current, entry.date);
-      current[entry.id] = entry;
-      const after = scheduleEntriesForDate(current, entry.date);
-      const version = buildScheduleVersion({ date: entry.date, before, after, identity, now: now() });
-      await store.update('', {
-        [`${PATHS.schedule}/${key}/entries/${entry.id}`]: entry,
-        [`${PATHS.scheduleHistory}/${key}/${entry.date}/${version.id}`]: version
-      });
-      return { success: true, monthKey: key, entry, latestVersion: compactScheduleVersion(version) };
+      const original = payload.previousEntry ? scheduleEntry(payload.previousEntry) : null;
+      if (original && (original.id !== entry.id || !dateKey(original.date))) return failure('수정할 일정이 올바르지 않습니다.');
+      const sourceKey = original ? original.date.slice(0,7) : key;
+      const target = await scheduleBucket(store, key);
+      const source = sourceKey === key ? target : await scheduleBucket(store, sourceKey);
+      const old = source.rows[entry.id];
+      if (original && JSON.stringify(old) !== JSON.stringify(original))
+        return failure('원본 일정이 변경되거나 삭제되었습니다. 새로고침 후 다시 확인해 주세요.');
+      if (source !== target && target.rows[entry.id]) return failure('선택한 월에 같은 일정이 이미 있습니다.');
+      const updates = {};
+      const latestVersions = {};
+      const timestamp = now();
+      const recordDay = (month, date, before, rows) => {
+        const version = buildScheduleVersion({date, before, after:scheduleEntriesForDate(rows,date), identity, now:timestamp});
+        updates[`${PATHS.scheduleHistory}/${month}/${date}/${version.id}`] = version;
+        latestVersions[date] = compactScheduleVersion(version);
+      };
+      if (old && old.date !== entry.date) {
+        const before = scheduleEntriesForDate(source.rows, old.date);
+        delete source.rows[entry.id];
+        if (source !== target) updates[`${source.path}/${entry.id}`] = null;
+        recordDay(sourceKey,old.date,before,source.rows);
+      }
+      const before = scheduleEntriesForDate(target.rows, entry.date);
+      target.rows[entry.id] = entry;
+      updates[`${target.path}/${entry.id}`] = entry;
+      recordDay(key,entry.date,before,target.rows);
+      // Move across days/months and write both histories as one multi-location write.
+      await store.update('', updates);
+      return {success:true, monthKey:key, entry, latestVersion:latestVersions[entry.date], latestVersions};
     },
 
     async deleteDeskScheduleEntry(payload = {}, identity = {}) {
@@ -284,7 +319,7 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       const id = rtdbKey(payload.id);
       if (!key) return failure('monthKey가 올바르지 않습니다.');
       if (!id) return failure('삭제할 일정 ID가 없습니다.');
-      const current = await scheduleEntriesMap(store, key);
+      const {rows:current, path} = await scheduleBucket(store, key);
       const existing = current[id];
       if (!existing) return failure('삭제할 근무 일정을 찾을 수 없습니다.');
       const before = scheduleEntriesForDate(current, existing.date);
@@ -292,7 +327,7 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       const after = scheduleEntriesForDate(current, existing.date);
       const version = buildScheduleVersion({ date: existing.date, before, after, identity, now: now() });
       await store.update('', {
-        [`${PATHS.schedule}/${key}/entries/${id}`]: null,
+        [`${path}/${id}`]: null,
         [`${PATHS.scheduleHistory}/${key}/${existing.date}/${version.id}`]: version
       });
       return { success: true, monthKey: key, id, latestVersion: compactScheduleVersion(version) };
@@ -311,18 +346,21 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
         const invalid = validateSchedule(entry, key);
         if (invalid) return failure(invalid);
       }
-      const current = await scheduleEntriesMap(store, key);
+      const {rows:current, path} = await scheduleBucket(store, key);
       const affectedDates = new Set();
       deleteIds.forEach(id => {
         if (current[id]?.date) affectedDates.add(current[id].date);
       });
-      entries.forEach(entry => affectedDates.add(entry.date));
+      entries.forEach(entry => {
+        if (current[entry.id]?.date) affectedDates.add(current[entry.id].date);
+        affectedDates.add(entry.date);
+      });
       const beforeByDate = Object.fromEntries([...affectedDates].map(day => [day, scheduleEntriesForDate(current, day)]));
       deleteIds.forEach(id => delete current[id]);
       entries.forEach(entry => { current[entry.id] = entry; });
       const updates = {};
-      deleteIds.forEach(id => { updates[`${PATHS.schedule}/${key}/entries/${id}`] = null; });
-      entries.forEach(entry => { updates[`${PATHS.schedule}/${key}/entries/${entry.id}`] = entry; });
+      deleteIds.forEach(id => { updates[`${path}/${id}`] = null; });
+      entries.forEach(entry => { updates[`${path}/${entry.id}`] = entry; });
       const latestVersions = {};
       affectedDates.forEach(day => {
         const version = buildScheduleVersion({
@@ -421,12 +459,7 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       const expected = payload.expectedVersions;
       if (expected !== undefined && (!Array.isArray(expected) || !expected.length || expected.length > 3 ||
           expected.some(value => value !== null && typeof value !== 'string'))) return failure('수정 기준이 올바르지 않습니다.');
-      const version = item => {
-        if (!item) return null;
-        const row = dailyMemo(item, memo.id, key, now());
-        return JSON.stringify(Object.fromEntries(['id', 'dateKey', 'worker', 'text', 'category', 'mode',
-          'highlight', 'durationMinutes', 'createdAt', 'updatedAt', 'clientOrder'].map(field => [field, row[field]])));
-      };
+      const version = item => journalMemoVersion(item, memo.id, key, now);
       const requested = version(memo);
       const saved = await store.transaction(path, prior => {
         if (expected && version(prior) !== requested && !expected.includes(version(prior))) return prior ?? null;
@@ -447,7 +480,13 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       const id = rtdbKey(payload.id);
       if (!key) return failure('dateKey가 올바르지 않습니다.');
       if (!id) return failure('삭제할 기록 ID가 없습니다.');
-      await store.remove(`${PATHS.journal}/${key}/memos/${id}`);
+      const expected = payload.expectedVersion;
+      if (expected !== undefined && (typeof expected !== 'string' || !expected)) return failure('삭제 기준이 올바르지 않습니다.');
+      const remaining = await store.transaction(`${PATHS.journal}/${key}/memos/${id}`, prior => {
+        if (prior && expected !== undefined && journalMemoVersion(prior, id, key, now) !== expected) return prior;
+        return null;
+      });
+      if (remaining) return {success:false, journalConflict:true, currentMemo:remaining, message:'삭제 전에 원본이 변경되었습니다.'};
       return { success: true, dateKey: key, id };
     },
 
@@ -466,12 +505,17 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       const delta = Number(payload.delta || 0);
       if (!id) return failure('품목 ID가 없습니다.');
       if (!SUPPLY_BRANCHES.includes(branch)) return failure('조정할 관 정보가 올바르지 않습니다.');
-      if (!delta) return failure('조정 수량이 없습니다.');
+      if (!Number.isFinite(delta) || !delta) return failure('조정 수량이 없습니다.');
+      if (payload.expectedQty !== undefined && (!Number.isFinite(payload.expectedQty) || payload.expectedQty < 0)) {
+        return failure('기존 수량을 확인할 수 없습니다. 다시 조회해 주세요.');
+      }
+      let changed = false;
       let missing = false;
       let disabled = false;
       const stored = await store.transaction(PATHS.supplies, current => {
         // Firebase may first invoke this callback with a stale local cache.
         // Keep the last attempt's outcome, not an earlier cache miss.
+        changed = false;
         missing = false;
         disabled = false;
         const data = suppliesData(current);
@@ -487,6 +531,10 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
         }
         if (stock.maxQty === 0) { disabled = true; return current ?? null; }
         const beforeQty = Number(stock.qty || 0);
+        if (payload.expectedQty !== undefined && beforeQty !== payload.expectedQty) {
+          changed = true;
+          return current ?? null;
+        }
         const afterQty = Math.max(0, Math.min(stock.maxQty, beforeQty + delta));
         const appliedDelta = afterQty - beforeQty;
         stock.qty = afterQty;
@@ -507,6 +555,7 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
         data.purchaseSelections = supplySelections(data.purchaseSelections, data.consumables);
         return data;
       });
+      if (changed) return { ...failure('수량이 이미 변경되어 추가로 조정하지 않았습니다. 현재 수량을 확인해 주세요.'), conflict: true, data: suppliesData(stored) };
       if (missing) return failure('조정할 품목을 찾을 수 없습니다.');
       if (disabled) return failure('해당 관에서 비활성화된 품목입니다. 최대 수량을 1 이상으로 설정해 주세요.');
       return { success: true, data: suppliesData(stored) };
@@ -721,8 +770,19 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       const storageId = recruitingStorageId(applicant.storageId || applicant.id);
       if (!storageId) return failure('지원자 저장 키가 올바르지 않습니다. 새로고침 후 다시 시도해 주세요.');
       applicant.storageId = storageId;
-      await store.set(`${PATHS.recruiting}/${storageId}`, applicant);
-      return { success: true, applicant };
+      const expected = payload.expectedUpdatedAt;
+      const timestamp = now();
+      let conflict;
+      const saved = await store.transaction(`${PATHS.recruiting}/${storageId}`, current => {
+        const version = current?.updatedAt || current?.createdAt;
+        conflict = expected !== undefined && (expected === null ? !!current :
+          !current || (version && version !== expected));
+        if (conflict) return current ?? null;
+        // The comment stream is written independently. A stale form must never replace it.
+        return { ...applicant, updatedAt:timestamp, comments:current?.comments || [] };
+      });
+      if (conflict || !saved) return failure('지원자 정보가 변경되었거나 삭제되었습니다. 새로고침 후 변경 내용을 확인해 주세요.');
+      return { success:true, applicant:recruitingApplicant(saved, storageId, timestamp) };
     },
 
     async addDeskRecruitingApplicantComment(payload = {}, identity = {}) {
@@ -740,8 +800,10 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
         authorUid: identity.uid,
         authorName: identity.name
       }, '', createdAt);
-      const stored = await store.transaction(`${PATHS.recruiting}/${storageId}`, current => {
-        if (!current || typeof current !== 'object') return;
+      const path = `${PATHS.recruiting}/${storageId}`;
+      if (!await store.get(path)) return failure('지원자를 찾을 수 없습니다. 새로고침 후 다시 시도해 주세요.');
+      const stored = await store.transaction(path, current => {
+        if (!current || typeof current !== 'object') return null;
         const applicant = recruitingApplicant(current, storageId, createdAt);
         applicant.storageId = storageId;
         applicant.comments = [comment, ...(applicant.comments || []).filter(item => item.id !== comment.id)].slice(0, 100);
@@ -757,7 +819,12 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       const storageId = recruitingStorageId(payload.storageId || id);
       if (!id) return failure('삭제할 지원자 ID가 없습니다.');
       if (!storageId) return failure('지원자 저장 키가 올바르지 않습니다. 새로고침 후 다시 시도해 주세요.');
-      await store.remove(`${PATHS.recruiting}/${storageId}`);
+      const remaining = await store.transaction(`${PATHS.recruiting}/${storageId}`, current => {
+        const version = current?.updatedAt || current?.createdAt;
+        if (version && payload.expectedUpdatedAt !== undefined && version !== payload.expectedUpdatedAt) return current;
+        return null;
+      });
+      if (remaining) return failure('지원자 정보가 변경되어 삭제하지 않았습니다. 새로고침 후 확인해 주세요.');
       return { success: true, id, storageId };
     }
   };
@@ -893,9 +960,16 @@ async function assignRecommendation({store,loadStaffDirectory,now,identity,key,e
 function validateSchedule(entry, key) {
   if (!key) return 'monthKey가 올바르지 않습니다.';
   if (!entry.date || entry.date.slice(0, 7) !== key) return '근무일과 monthKey가 일치하지 않습니다.';
+  const day = new Date(entry.date + 'T00:00:00Z');
+  if (!dateKey(entry.date) || !Number.isFinite(day.getTime()) || day.toISOString().slice(0,10) !== entry.date) return '유효한 근무일을 입력해 주세요.';
   if (!entry.worker) return '근무자 이름이 필요합니다.';
   if (RETIRED_WORKERS.has(entry.worker)) return '퇴사자는 근무표에 저장할 수 없습니다.';
-  if (!entry.resident && !entry.unavailable && (!entry.start || !entry.end)) return '시작/종료 시간이 필요합니다.';
+  if (!entry.resident && !entry.unavailable) {
+    const start = timeMinutes(entry.start);
+    const end = timeMinutes(entry.end);
+    if (start === null || end === null) return '시작/종료 시간이 필요합니다.';
+    if (end <= start) return '종료 시간은 시작 시간보다 늦어야 합니다.';
+  }
   return '';
 }
 
@@ -947,13 +1021,16 @@ async function mutateSupplies(store, mutation) {
 
 function failure(message) { return { success: false, message }; }
 
-async function scheduleEntriesMap(store, key) {
-  const stored = await store.get(`${PATHS.schedule}/${key}`);
+async function scheduleBucket(store, key) {
+  const base = `${PATHS.schedule}/${key}`;
+  const stored = await store.get(base);
   const source = stored?.entries && typeof stored.entries === 'object' ? stored.entries : stored;
-  return Object.fromEntries(Object.entries(source || {}).map(([id, item]) => {
+  const path = source === stored && stored && Object.keys(stored).length ? base : base+'/entries';
+  const rows = Object.fromEntries(Object.entries(source || {}).map(([id, item]) => {
     const entry = scheduleEntry(item, id);
     return [entry.id, entry];
   }).filter(([, item]) => item.id && item.date));
+  return {rows, path};
 }
 
 function scheduleEntriesForDate(entriesMap, day) {
@@ -1135,7 +1212,7 @@ function buildAttendanceSummary(records) {
 }
 
 async function attendanceScheduleForWorker(store, day, identity) {
-  const entries = Object.values(await scheduleEntriesMap(store, day.slice(0, 7)));
+  const entries = Object.values((await scheduleBucket(store, day.slice(0, 7))).rows);
   const names = [identity.name, identity.displayName].map(workerKey).filter(Boolean);
   return entries.find(item => item.date === day && !item.resident && !item.unavailable && names.includes(workerKey(item.worker))) || {};
 }
@@ -1181,33 +1258,6 @@ function shiftDate(key, days) {
   const [year, month, day] = key.split('-').map(Number);
   const date = new Date(Date.UTC(year, month - 1, day + days));
   return date.toISOString().slice(0, 10);
-}
-
-function buildScheduleSeed(key) {
-  const [year, month] = key.split('-').map(Number);
-  if (!year || !month) return [];
-  const rules = [
-    { worker: '홍성우', role: '총괄 팀장', days: [0, 1, 2, 3, 4, 5, 6], resident: true, note: '근무시간 상주 · 운영 총괄' },
-    { worker: '안종성', role: '오후 데스크', days: [2, 4, 5, 6], start: '14:00', end: '22:30', note: '상담/학부모 응대' },
-    { worker: '이민현', role: '마감 담당', days: [1, 4, 5, 6], start: '16:00', end: '22:30', note: '마감 점검 및 정산' },
-    { worker: '김유민', role: '오전 데스크', days: [2, 4], start: '09:30', end: '17:00', note: '접수 및 행정 처리' },
-    { worker: '김유민', role: '야간 지원', days: [5], start: '17:30', end: '22:30', note: '금요일 마감 보조' }
-  ];
-  const firstWeekOffset = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7;
-  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  const entries = [];
-  for (let day = 1; day <= daysInMonth; day += 1) {
-    const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-    const week = Math.floor((firstWeekOffset + day - 1) / 7) + 1;
-    rules.forEach((rule, index) => {
-      if (!rule.days.includes(weekday)) return;
-      let start = rule.start || '';
-      let end = rule.end || '';
-      if (rule.role === '오후 데스크' && weekday === 6) { start = '13:30'; end = '21:00'; }
-      entries.push(scheduleEntry({ id: `seed_${key}_${day}_${index}_${rule.worker}`.replace(/\s+/g, ''), date: `${key}-${String(day).padStart(2, '0')}`, worker: rule.worker, role: rule.role, start, end, resident: Boolean(rule.resident), note: rule.note || '', week }));
-    });
-  }
-  return entries;
 }
 
 function validateSubscriptionDetails(value) {

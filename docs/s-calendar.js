@@ -32,7 +32,7 @@
     month:'M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M8 14h2m4 0h2M8 17h2', list:'M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11'
   };
   const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
-  const opts = (values, value, label) => (label ? `<option value="">${esc(label)}</option>` : '') +
+  const opts = (values = [], value, label) => (label ? `<option value="">${esc(label)}</option>` : '') +
     values.map(v => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(v)}</option>`).join('');
   const link = (url, label) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label}${icon('up')}</a>`;
   const views = [['month','월간'], ['repeat','연간 계획'], ['list','전체 목록']];
@@ -125,7 +125,7 @@
         for (const el of panel.querySelectorAll('.sc-notice,.sc-pins,.sc-body')) { el.replaceChildren(); }
         for (const el of panel.querySelectorAll('.sc-tools,.sc-notice,.sc-pins,.sc-bar')) el.hidden=true;
       }
-      if (!response.ok || !json) throw new Error(json?.error?.message || '노션 연결을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      if (!response.ok || !json || json.success === false) throw new Error(json?.error?.message || json?.message || '노션 연결을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.');
       return json;
     }
     function shell() {
@@ -422,7 +422,7 @@
         item.owners = item.owners.filter(uid => directory.has(uid));
       }
       editor = { original, item, copy, schools:[...item.schools], dirty:false };
-      const allSchools = [...new Set([...schoolNames, ...data.options.schools, ...data.items.flatMap(t=>t.schools)])].sort((a,b)=>a.localeCompare(b,'ko'));
+      const allSchools = [...new Set([...schoolNames, ...(data.options.schools || []), ...data.items.flatMap(t=>t.schools || [])])].sort((a,b)=>a.localeCompare(b,'ko'));
       const people = [...data.staff, ...item.owners.filter(uid => !directory.has(uid)).map(uid=>({uid, name:name(uid)}))];
       dialog.innerHTML = `<form>
         <header class="sc-head"><h2 id="sc-editor-title">${copy ? '회차 추가' : original ? '업무 상세 및 수정' : '업무 등록'}</h2>
@@ -492,6 +492,12 @@
       }
       const error = dialog.querySelector('.sc-error');
       const button = form.querySelector('[type=submit]');
+      if (!input.title.trim() || (input.end && input.start && input.end < input.start)) {
+        error.hidden=false;
+        error.textContent=!input.title.trim()?'업무명을 입력해 주세요.':'종료일은 시작일 이후로 지정해 주세요. 같은 날도 가능합니다.';
+        form.elements[!input.title.trim()?'title':'end'].focus();
+        return;
+      }
       generation++;
       saving = true;
       error.hidden = true;
@@ -500,6 +506,9 @@
       try {
         const {item:saved} = await api('s-calendar/save', body, editor.key);
         if (signal.aborted) return;
+        if (!saved?.id || !saved.title || (body.id && saved.id !== body.id)) {
+          throw Error('저장 결과를 확인하지 못했습니다. 같은 내용으로 다시 저장해 주세요.');
+        }
         data.items = [...data.items.filter(t=>t.id !== saved.id), saved];
         editor = null;
         lastRead = Date.now();

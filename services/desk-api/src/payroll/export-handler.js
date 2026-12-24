@@ -16,6 +16,8 @@ export function createPayrollExportHandler({payroll,workforce,tuitionStore}){
     try {previousTeachers=(await payroll.readExportMonth(previous)).teachers;}catch{warnings.push('전월 매출 미조회 · 전월 비교 직접 입력');}
     const pending=current.summary.rows.filter(r=>r.sourcePending&&r.attendanceCode!=='결석예고').length;
     if(pending)warnings.push(`확인 필요 수업 ${pending}건 제외 · 잠정 결산`);
+    const incomplete=current.teachers.filter(t=>t.kpi?.missingHourlyMinutes>0);
+    if(incomplete.length)warnings.push('시급 미정 '+incomplete.length+'명 · 해당 강사 지급액은 빈칸으로 표시');
     if(workers.some(w=>w.unresolved))warnings.push('일부 근무시간 확인 필요');
     const selected=selectExportPayments(payments,month);
     if(selected.some(p=>paymentKind(p)==='unknown'))warnings.push('결제수단 미분류 수납은 별도 합계 · 현금납부 시트에서 확인');

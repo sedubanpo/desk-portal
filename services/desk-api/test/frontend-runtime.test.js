@@ -325,6 +325,8 @@ test('read-only 4xx failures are terminal and do not schedule a retry', async ()
   let attempts = 0;
   const delays = [];
   const runServer = loadFunction(source, 'runServer', {
+    state:{firebaseUser:{uid:'qa'}},
+    isPayrollCloudMethod_: () => false,
     runServerReadInFlight_: {},
     RUN_SERVER_READ_RETRY_ATTEMPTS: 2,
     RUN_SERVER_READ_RETRY_BASE_DELAY_MS: 1,
@@ -977,10 +979,15 @@ test('pending journal tasks survive reload and remain isolated by signed-in acco
   const source = await readFile(frontendPath, 'utf8');
   const storage = new Map();
   const state = { cloudIdentity: { uid: 'a' } };
-  const context = vm.createContext({ state, deskPendingTaskOwner_: '', deskDailyPendingTaskMutations_: {}, localStorage: { getItem: k => storage.get(k), setItem: (k,v) => storage.set(k,v) }, showDeskMemoSaveStatus_: () => {} });
+  const context = vm.createContext({ state, deskJournalAuthor_:()=>state.cloudIdentity.uid,renderDeskTaskRecovery_:()=>{},deskPendingTaskOwner_: '', deskDailyPendingTaskMutations_: {}, localStorage: { getItem: k => storage.get(k), setItem: (k,v) => storage.set(k,v) }, showDeskMemoSaveStatus_: () => {} });
   vm.runInContext(extractFunction(source, 'restoreDeskPendingTasks_') + extractFunction(source, 'persistDeskPendingTasks_'), context);
-  vm.runInContext('restoreDeskPendingTasks_(); deskDailyPendingTaskMutations_.t = { id: "t", dateKey: "2026-09-16", task: {title: "보관"} }; persistDeskPendingTasks_(); deskPendingTaskOwner_ = ""; deskDailyPendingTaskMutations_ = {}; restoreDeskPendingTasks_();', context);
+  vm.runInContext('restoreDeskPendingTasks_(); deskDailyPendingTaskMutations_.t = { id: "t", dateKey: "2026-09-16", task: {title: "보관"} }; persistDeskPendingTasks_("t"); deskPendingTaskOwner_ = ""; deskDailyPendingTaskMutations_ = {}; restoreDeskPendingTasks_();', context);
   assert.equal(context.deskDailyPendingTaskMutations_.t.task.title, '보관');
+  assert.match(context.deskDailyPendingTaskMutations_.t.error,/저장 결과/);
+  const saved = JSON.parse(storage.get("desk-journal-pending-tasks:a"));
+  storage.set("desk-journal-pending-tasks:a",JSON.stringify({...saved, other:{id:"other"}}));
+  vm.runInContext('persistDeskPendingTasks_("t")',context);
+  assert.equal(JSON.parse(storage.get("desk-journal-pending-tasks:a")).other.id,"other");
   state.cloudIdentity.uid = 'b';
   vm.runInContext('restoreDeskPendingTasks_();', context);
   assert.equal(Object.keys(context.deskDailyPendingTaskMutations_).length, 0);
@@ -1140,12 +1147,15 @@ test('failed queue writes restore confirmed task and preserve compatibility vers
   const source = await readFile(frontendPath, 'utf8');
   const old = {id:'task',dateKey:'2026-10-01',worker:'나',title:'업무',progressStatus:'진행 중',version:3};
   const state = {cloudIdentity:{uid:'me'},desk:{daily:{dateKey:old.dateKey,taskLedger:[old],carryoverTasks:[],loadedDates:{}}}};
+  const pending = {};
   let tasks = [old], sent;
   const save = loadFunction(source, 'upsertDeskDailyTask_', {
     state,DESK_ROUTINE_TEMPLATE_KEY:'2099-12-31',normalizeDeskDailyTask_:x=>({...x}),findDeskDailyTaskById_:()=>old,
     getDeskDateKey_:()=>old.dateKey,buildDeskCurrentDateTimeForKey_:()=> 'now',
     getDeskDailyJournalTasks_:()=>tasks,getDeskDailyJournalMemos_:()=>[],
-    mergeDeskDailyJournalData_:(_date,next)=>{tasks=next;},rememberDeskDailyPendingTaskMutation_:()=>{},
+    mergeDeskDailyJournalData_:(_date,next)=>{tasks=next;},
+    deskDailyPendingTaskMutations_:pending,rememberDeskDailyPendingTaskMutation_:task=>{pending[task.id]={task};},
+    persistDeskPendingTasks_:()=>{},showDeskMemoSaveStatus_:()=>{},
     refreshDeskDailyJournalSnapshotForDate_:()=>{},renderDeskDailyJournal_:()=>{},forgetDeskDailyPendingTaskMutation_:()=>{},
     enqueueDeskDailyMutation_:async fn=>{sent=await fn();return null;},saveDeskDailyTaskRemote_:async item=>item
   });
@@ -1153,6 +1163,8 @@ test('failed queue writes restore confirmed task and preserve compatibility vers
   assert.equal(sent.version,3,'editor forms that omit version use the known server baseline');
   assert.equal(tasks[0].progressStatus,'진행 중');
   assert.equal(tasks[0].syncState,'error');
+  assert.ok(pending.task.error);
+  assert.equal(pending.task.task.version,3);
   assert.equal(state.desk.daily.taskLedger[0].version,3);
 });
 

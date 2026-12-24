@@ -9,6 +9,7 @@ function section(start,end){
  return html.slice(a,b);
 }
 const journal=[
+ section('function deskJournalAuthor_(', 'function acceptDeskJournalMemo_('),
  section('function renderDeskDailyJournal_()', 'function ensureDeskAttendanceMonthLoaded_('),
  section('function showDeskJournalWait_(', 'function mergeDeskDailyJournalData_('),
  section('function moveDeskDailyDate_(', 'function syncDeskJournalMemoWorkerQuick_('),
@@ -80,7 +81,7 @@ async function test(browser,width){
  };
  assert.deepEqual(errors,[]);
  await push(0);
- await page.evaluate(()=>requests[0].resolve({}));
+ await page.evaluate(()=>requests[0].resolve({success:true,tasks:[],memos:[]}));
  assert.match(await roster(),/QC15/);
  const initial=await height();
  await click('#deskJournalPrevDateBtn');
@@ -115,7 +116,7 @@ async function test(browser,width){
  await page.evaluate(()=>requests[3].reject(Error('current error')));
  assert(await page.locator('.journal-day-retry').isVisible());
  await click('.journal-day-retry');
- await page.evaluate(()=>requests[4].resolve({}));
+ await page.evaluate(()=>requests[4].resolve({success:true,tasks:[],memos:[]}));
  await page.clock.runFor(1100);
  await push(5);
  assert.match(await roster(),/QC13/);

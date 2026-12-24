@@ -265,3 +265,18 @@ test('type hourly rates apply by time slice; conflicting rates use the base once
   assert.equal(calc(rows,except).kpi.estimatedPay,220000); // 140k ratio + 2h at 40k
   assert.equal(calc(rows,update(settings,{salaryMode:'ratio',ratioPercent:50})).kpi.estimatedPay,200000);
 });
+
+test('server rejects finalization for a missing hourly rate even when all signatures match',async()=>{
+  const store=memoryStore({settings:{'김강사':{salaryMode:'hourly',hourlyRate:null}}});
+  let saved=false;
+  store.saveFinalization=async()=>{saved=true;return {success:true};};
+  const api=createPayrollHandlers({store,sheets:sheets()});
+  const month=await api.getPayrollMonthSummary({monthName:'26-07'});
+  assert.ok(month.kpi.missingHourlyMinutes>0);
+  const result=await api.savePayrollFinalization({monthName:month.selectedMonth,clientRequestId:'hourly-recheck',
+    expectedSourceVersion:month.cache.sheetVersion, expectedFinalizationVersion:month.finalizationVersion,
+    expectedOverrideSignature:month.overrideSignature},{role:'ADMIN'});
+  assert.equal(result.success,false);
+  assert.match(result.message,/시급이 미정/);
+  assert.equal(saved,false);
+});

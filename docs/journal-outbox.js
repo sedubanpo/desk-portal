@@ -5,7 +5,8 @@ window.DeskJournalOutbox = (() => {
   const prefix = 'desk_portal_daily_pending_memo_v2/';
   const recordPrefix = id => prefix + encodeURIComponent(id) + '/';
   const object = value => value && typeof value === 'object' && !Array.isArray(value);
-  function read(id) {
+  function read(id, author) {
+    const visible = memo => author === undefined || (author && (!memo.writeGuard?.author || memo.writeGuard.author === author));
     const items = Object.create(null), keys = [], revisions = [], errors = [];
     let legacy;
     try {
@@ -16,6 +17,7 @@ window.DeskJournalOutbox = (() => {
         for (const [key, memo] of Object.entries(map)) {
           if (id !== undefined && key !== id) continue;
           if (!object(memo) || !memo.dateKey || !memo.worker || !memo.text) { errors.push(legacyKey); continue; }
+          if (!visible(memo)) continue;
           items[key] = {...memo,id:key};
           if (key === id) legacy = memo;
         }
@@ -29,6 +31,7 @@ window.DeskJournalOutbox = (() => {
         try {
           const memo = JSON.parse(raw);
           if (!memo?.id || !memo.dateKey || !memo.worker || !memo.text || !key.startsWith(recordPrefix(memo.id))) throw Error();
+          if (!visible(memo)) continue;
           items[memo.id] = memo;
           keys.push(key);
           if (id !== undefined) revisions.push({key, memo});
@@ -43,7 +46,7 @@ window.DeskJournalOutbox = (() => {
       legacy:snapshot.legacy && replaces(snapshot.legacy) ? snapshot.legacy : null };
   }
   function put(memo, replaces) {
-    const previous = read(memo.id);
+    const previous = read(memo.id, memo.writeGuard?.author);
     const base = recordPrefix(memo.id);
     const last = previous.keys.at(-1);
     const sequence = Math.max(Date.now(), last ? Number(last.slice(base.length).split('-')[0]) + 1 : 0);

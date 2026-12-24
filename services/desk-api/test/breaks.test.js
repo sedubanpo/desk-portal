@@ -176,3 +176,18 @@ test('only an admin can cancel a coworker break, with the reviewed interval and 
   assert.equal(slots.length,0);
   assert.deepEqual(history.filter(x=>x.action==='cancel').map(x=>[x.uid,x.actorUid]),[['b','admin']]);
 });
+
+test('break dialog exposes delegated cancellation to administrators and guards stale personal slots',async()=>{
+  const {handlers,add}=fixture();
+  for(const [uid,role,canAssign,canCancel] of [['a','STAFF',false,false],['manager-an','STAFF',true,false],['admin','ADMIN',true,true]]){
+    const view=await handlers.getDeskBreakDay({dateKey},{uid,role});
+    assert.equal(view.canAssignOthers,canAssign);
+    assert.equal(view.canCancelOthers,canCancel);
+  }
+  await add('a',600,630,'my-nonstale-slot-01');
+  const stale=await handlers.saveDeskBreak({dateKey,action:'cancel',slotId:'my-nonstale-slot-01',
+    expectedStart:600,expectedEnd:620,clientRequestId:'cancel-nonstale-slot-01'},actor('a'));
+  assert.equal(stale.success,false);
+  assert.match(stale.message,/이미 변경/);
+  assert.equal((await handlers.getDeskBreakDay({dateKey},actor('a'))).slots.length,1);
+});

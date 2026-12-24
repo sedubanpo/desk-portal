@@ -9,9 +9,10 @@ function part(a,b){
 }
 const functions=[
   ['tuitionCampusLabel_', 'openTuitionAmountAdjustModal_'],
-  ['getTuitionPaymentDefaultAmount_', 'closeTuitionPaymentModal_'],
+  ['buildClientRequestId_', 'runServerWriteWithRetry_'],
+  ['getTuitionPaymentDefaultAmount_', 'findTuitionRowByStudent'],
   ['tuitionPaymentDateInputValue_', 'openTuitionPaymentDeleteModal_'],
-  ['saveTuitionPaymentEntry','showEntryGate'],['formatSignedAmountInput','clampNumber']
+  ['saveTuitionPaymentEntry','showEntryGate'],['pad2','clampNumber']
 ].map(([a,b])=>part('function '+a+'(','function '+b+'(')).join('\n');
 async function run(){
  const browser=await chromium.launch({channel:'chrome',headless:true});
@@ -26,13 +27,13 @@ async function run(){
     await page.addStyleTag({path:'docs/'+name+'.css'});
   await page.evaluate(()=>{
     for(const el of document.querySelectorAll('[id]'))window[el.id+'El']=el;
-    window.state={tuition:{selectedMonth:'26-12s'}};
+    window.state={tuition:{selectedMonth:'26-12s',ledgerMonth:'26-12s'}};
     window.findTuitionRowByStudent=studentName=>({studentName,guideAmount:100000});
     window.getTodayDateKey_=()=> '2026-12-19';
     window.tuitionIdentity_=window.formatStudentName=window.escapeHtml=window.formatTuitionMonthLabel_=String;
     window.setLoading=window.refreshLucideIcons_=window.renderTuitionOpsStatus_=window.refreshTuitionSummary=()=>{};
     window.runServer=async()=>({rows:[]});
-    window.runServerWriteWithRetry_=async(method,payload)=>{window.sent={method,payload};return {}};
+    window.runServerWriteWithRetry_=async(method,payload)=>{window.sent={method,payload};return {success:true,payment:{...payload}}};
     window.findTuitionPaymentByClientKey_=()=>sent.payload;
   });
   await page.addScriptTag({content:functions+'\nvar setPaymentBusiness_ = bindTuitionBusiness_(tuitionPaymentBusinessEl);bindTuitionChoiceButtons_(tuitionPaymentTypeChoicesEl,tuitionPaymentTypeEl);saveTuitionPaymentBtnEl.onclick=saveTuitionPaymentEntry;openTuitionPaymentModal("테스트학생");'});

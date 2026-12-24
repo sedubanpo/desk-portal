@@ -43,7 +43,15 @@ async function run() {
     await page.addScriptTag({path:'docs/vendor/html2canvas-pro-2.5.2.min.js'});
     await page.addScriptTag({path:'docs/supply-purchase.js'});
     await page.addScriptTag({path:'docs/supply-setup.js'});
-    await page.exposeFunction('runServer',async (method,payload)=>api[method](payload,{uid:'qa',name:'테스트'}));
+    let loseAdjustment=false;
+    await page.exposeFunction('runServer',async (method,payload)=>{
+      const res=await api[method](payload,{uid:'qa',name:'테스트'});
+      if(method==='adjustDeskSupplyConsumable' && loseAdjustment){
+        loseAdjustment=false;
+        throw Error('응답 유실');
+      }
+      return res;
+    });
     await page.addScriptTag({content:[
       "var state={activeModule:'expense',desk:{suppliesTab:'inventory',activeTab:'supplies',supplies:{adjustingItems:{},expandedHistoryIds:{},inventoryBranch:'전체',assetBranchFilter:'전체',assetStatusFilter:'전체',purchaseBranchFilter:'전체',stockFilter:'전체'}}};",
       "var deskSuppliesSession_=0,deskSuppliesWrite_=null,renderDeskStaffIdentityHtml_=v=>escapeHtml(v),canUseDeskCloudApi_=()=>true,shouldDeferPortalDataLoad_=()=>false,renderGlobalSyncWidget_=()=>{},loadDeskSharedStaffIcons_=async()=>{},showClientMessage=msg=>{throw Error(msg)};",
@@ -57,7 +65,7 @@ async function run() {
       part('function reloadDeskSuppliesData_(', 'window.addEventListener("desk-followup-assigned"'),
       part('async function copyDeskSupplyInventoryImage_(', 'function showDeskCopyStatus_('),
       part('function escapeHtml(text)', 'function renderStudentIdentityHtml_('),
-      ...['normalizeDeskSearchValue_','pad2_','getDeskDateKey_'].map(n=>part('function '+n+'(', '\n    }')+'\n    }'),
+      ...['normalizeDeskSearchValue_','pad2_','getDeskDateKey_','buildClientRequestId_'].map(n=>part('function '+n+'(', '\n    }')+'\n    }'),
       part('Array.prototype.forEach.call(deskSupplyTabEls, function(btn) {','if (deskHrReloadBtnEl) {','el.addEventListener("change", updateDeskMessageTemplatePreview_)'),
       'renderDeskSupplies_();'
     ].join('\n')});
@@ -92,6 +100,21 @@ async function run() {
     await $('#deskSupplyReloadBtn').click();
     await $('.desk-supply-data-row').first().waitFor();
     assert.equal(await cup.locator('.desk-supply-branch-qty').innerText(),'6줄');
+    await page.evaluate(()=>{window.earlierNotice=showClientMessage;window.stockNotices=[];showClientMessage=t=>stockNotices.push(t)});
+    loseAdjustment=true;
+    const decrement=$('[data-desk-supply-adjust="cup"][data-desk-supply-delta="-1"]');
+    await decrement.click();
+    await page.waitForFunction(()=>stockNotices.length===1);
+    assert.equal(await cup.locator('.desk-supply-branch-qty').innerText(),'5줄');
+    assert.equal(data.consumables[0].branchStocks['2관(4층)'].qty,5);
+    const restored=await api.adjustDeskSupplyConsumable({id:'cup',branch:'2관(4층)',delta:1,expectedQty:5},{uid:'qa2',name:'다른 근무자'});
+    assert(restored.success);
+    await decrement.click();
+    await page.waitForFunction(()=>stockNotices.length===2);
+    assert.match(await page.evaluate(()=>stockNotices[1]),/이미 변경/);
+    assert.equal(await cup.locator('.desk-supply-branch-qty').innerText(),'6줄');
+    assert.equal(data.consumables[0].branchStocks['2관(4층)'].qty,6);
+    await page.evaluate(()=>{showClientMessage=earlierNotice;});
     await $('#supply-tab-assets').click();
     assert.match(await $('#deskAssetTableBody').innerText(),/3관\(2동\)/);
     await $('#supply-tab-purchase').click();

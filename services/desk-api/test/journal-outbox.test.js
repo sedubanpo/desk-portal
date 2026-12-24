@@ -71,3 +71,19 @@ test('concurrent revisions that were not based on one another get separate serve
   tab.remove(memo.id,tab.matching(pending,approved));
   assert.equal(tab.read(memo.id).items[memo.id].text,branchA.text);
 });
+
+test('two operators using a shared PC cannot replace or acknowledge each other’s unsent revision',()=>{
+  const storage=new Storage(), tab=openTab(storage);
+  const queue=(author,text)=>tab.put({...memo, text, writeGuard:{author,versions:['old']}});
+  queue('operator-one','인수인계 1');
+  const pending=tab.read(memo.id,'operator-one');
+  queue('operator-two','인수인계 2');
+  queue('operator-one','인수인계 1 수정');
+  tab.remove(memo.id,pending);
+  assert.equal(tab.read(memo.id,'operator-one').items[memo.id].text,'인수인계 1 수정');
+  assert.equal(tab.read(memo.id,'operator-two').items[memo.id].text,'인수인계 2');
+  assert.equal(Object.keys(tab.read(undefined,'').items).length,0);
+  assert.equal(tab.read(memo.id).keys.length,2);
+  tab.remove(memo.id,tab.read(memo.id,'operator-two'));
+  assert.equal(tab.read(memo.id).items[memo.id].text,'인수인계 1 수정');
+});
