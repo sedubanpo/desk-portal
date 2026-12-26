@@ -125,12 +125,13 @@ window.DeskSlackJournal = (() => {
   }
   const scanClock = new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   const scanTime = iso => scanClock.format(new Date(iso));
+  const cadence=scan=>scan?.intervalMinutes===60 ? '매시간' : (scan?.intervalMinutes || 60)+'분마다';
   function showScan(scan) {
     const node=el('Scan');
     const issue=scan?.failedCount || scan?.delayed;
     const through=scan?.checkedThrough ? scanTime(scan.checkedThrough)+'까지 확인' : '첫 수집 대기';
     const detail=scan?.failedCount ? scan.failedCount+'개 채널 재시도 예정' : scan?.delayed ? '수집 지연' : through;
-    node.textContent='자동 수집 '+(scan?.intervalMinutes || 30)+'분 간격 · '+detail;
+    node.textContent=cadence(scan)+' 서버 수집 · '+detail;
     node.classList.toggle('sj-late',!!issue);
     node.title=issue ? through+' · 관리자 연결 설정에서 채널 상태를 확인하세요.' : '전체 연결 채널의 공통 확인 시각 (한국 시간)';
   }
@@ -407,7 +408,7 @@ window.DeskSlackJournal = (() => {
     el('Tabs').replaceChildren();
     el('Body').innerHTML=`<section>
       <h3>수집할 채널 <small id="slackJournalChannelCount"></small></h3>
-      <p>자동 수집을 켜면 선택한 채널의 새 글과 스레드 답글을 30분마다 확인합니다. 근무자가 선택해 등록하기 전까지는 초안으로만 남습니다.</p>
+      <p>서버에서 ${cadence(config.scan)} 새 글과 스레드 답글을 확인합니다. PC가 꺼져 있어도 초안이 쌓이며, 근무자가 검토한 항목만 등록됩니다.</p>
       ${channelStatus()}
       <div id="slackJournalChannels"></div>
       <details><summary>목록에 없는 채널 추가</summary>
@@ -417,7 +418,7 @@ window.DeskSlackJournal = (() => {
         <small>Slack에서 채널 이름을 누른 뒤 정보 하단의 채널 ID를 복사하세요. 수집 계정이 읽을 수 있는 채널만 연결하세요.</small>
       </details>
       <details><summary>자동 수집이 늦어질 때</summary>
-        <p>예약을 실행하는 Mac에서 Codex와 Slack·인트라넷 연결을 확인하세요. 다시 실행되면 놓친 구간부터 이어서 확인합니다.</p>
+        <p>마지막 확인 후 ${Number(config.scan?.delayMinutes) || 90}분이 지나면 지연으로 표시됩니다. 칼리의 클라우드 예약과 Slack·인트라넷 연결을 확인하세요. 수집이 재개되면 놓친 구간부터 확인합니다.</p>
         ${config.enabled?`<button type="button" data-sj="request">${esc(day)} 수동 수집 요청문 복사</button>`:''}
       </details>
     </section><section>

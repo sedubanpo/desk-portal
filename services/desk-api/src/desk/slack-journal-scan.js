@@ -1,7 +1,9 @@
 import { check, fields } from './slack-journal-input.js';
 
 const minute = 60_000;
-const intervalMinutes = 30;
+// Allow a run to finish before signalling a missed hourly check.
+const intervalMinutes = 60;
+const delayMinutes = intervalMinutes + 30;
 const overlap = 20 * minute;
 const span = 24 * 60 * minute;
 const stamp = ms => (Math.floor(ms / 1000) + '.' + String(ms % 1000).padStart(3,'0') + '000');
@@ -28,14 +30,14 @@ function scanFor(raw, channelId, ms) {
     fromTs:stamp(Math.max(start,through-overlap)),untilTs:stamp(until)};
   return {window,startedAt:new Date(start).toISOString(),lastSuccessAt:state.lastSuccessAt || '',
     lastAttemptAt:state.lastAttemptAt || '',outcome:state.outcome || 'waiting',
-    delayed:ms-through > 2 * intervalMinutes * minute,more:until<ms};
+    delayed:ms-through > delayMinutes * minute,more:until<ms};
 }
 
 export function scanInfo(raw, now, detailed=false) {
   const ms=Date.parse(now);
   const list=raw?.enabled ? Object.values(raw.channels || {}).map(c=>scanFor(raw,c.id,ms)) : [];
   const checked=list.map(s=>s.window.cursor).sort()[0];
-  return {intervalMinutes,channelCount:list.length,
+  return {intervalMinutes,delayMinutes,channelCount:list.length,
     checkedThrough:checked ? new Date(toMillis(checked)).toISOString() : '',
     delayed:list.some(s=>s.delayed),failedCount:list.filter(s=>!['waiting','ok'].includes(s.outcome)).length,
     ...(detailed ? {channels:list} : {})};

@@ -2103,6 +2103,7 @@ async function slackJournalCases(browser) {
     assert.equal(await $('[data-channel]:checked').count(),3);
     assert.match(await $('#slackJournalStatus').innerText(),/최대 3개/);
     await $('#slackJournalEnabled').check();
+    assert.match(await $('#slackJournalBody').innerText(),/서버에서 매시간.*PC가 꺼져 있어도/);
     await ui.shot('slack-settings');
     await fits(p);
     await p.setViewportSize({width:390,height:760});
@@ -2112,7 +2113,7 @@ async function slackJournalCases(browser) {
     assert.match(await $('#slackJournalStatus').innerText(),/저장 완료/);
     await fits(p);
     await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async v=>window.qaCopy=v}}));
-    assert.match(await $('#slackJournalScan').innerText(),/자동 수집 30분 간격.*첫 수집 대기/);
+    assert.match(await $('#slackJournalScan').innerText(),/매시간 서버 수집.*첫 수집 대기/);
     assert.equal(await $('[data-sj=request]').count(),0);
     const {scan}=await getSettings(server);
     for (const [i,{window}] of scan.channels.entries())
@@ -2124,6 +2125,7 @@ async function slackJournalCases(browser) {
     await fits(p);
     await ui.shot('slack-scan-phone');
     await p.getByText('자동 수집이 늦어질 때',{exact:true}).click();
+    assert.match(await $('#slackJournalBody').innerText(),/90분.*클라우드 예약/);
     await click(p,'request');
     assert.match(await p.evaluate(()=>window.qaCopy),/2026-12-20.*관리자가 허용한.*초안만.*확정 등록이나 Slack 발송은 하지 마/);
     await click(p,'settings');

@@ -395,7 +395,16 @@ test('periodic windows retain failures and old-thread replies, reject stale jobs
   assert.equal((await finish(a,'partial')).success,false);
   assert.equal((await send()).success,false);
   assert.equal((await api.getDeskDailyJournalData({dateKey:input.dateKey},person)).memos.length,0);
-  time+=48*3600000;
+  // The oldest channel was last checked 30 minutes ago. One hourly
+  // interval is normal. Signal a delay only after the grace period.
+  time+=30*60000;
+  const regular=(await context()).scan;
+  assert.equal(regular.intervalMinutes,60);
+  assert.equal(regular.delayMinutes,90);
+  assert.equal(regular.delayed,false);
+  time+=30*60000+1;
+  assert.equal((await context()).scan.delayed,true);
+  time+=48*3600000-1;
   assert.equal((await context()).scan.channels[0].more,true);
   assert.equal((await context()).scan.delayed,true);
   const second=await api.saveDeskSlackJournalSettings({...settings,revision:first.revision},admin);

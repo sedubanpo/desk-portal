@@ -91,13 +91,18 @@ async function run() {
     });
     assert.equal((await review()).items.length,3);
     await write('saveDeskSlackJournalScan',{window,outcome:'ok'});
-    epoch+=1800000;
-    const next=(await read('getDeskSlackJournalContext')).scan.channels[0].window;
+    // Resume one hour later from a worker-independent checkpoint.
+    epoch+=3600000;
+    const resumed=await read('getDeskSlackJournalContext');
+    assert.equal(resumed.scan.intervalMinutes,60);
+    assert.equal(resumed.scan.delayed,false);
+    const next=resumed.scan.channels[0].window;
     assert.equal(next.cursor,window.untilTs);
     const reply={...source,kind:'update',summary:'추가 테스트 완료',threadTs:source.ts,ts:(epoch/1000-120)+'.550001'};
     await write('saveDeskSlackJournalDrafts',{dateKey,window:next,items:[reply]});
     assert.equal((await review()).items.length,4);
     await write('saveDeskSlackJournalScan',{window:next,outcome:'ok'});
+    assert.equal((await review()).scan.checkedThrough,new Date(epoch).toISOString());
     const journal=()=>read('getDeskDailyJournalData',{dateKey});
     assert.equal((await journal()).memos.length,0);
     const {items:list}=await server.getDeskSlackJournalReview({dateKey},person);
