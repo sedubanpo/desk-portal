@@ -83,7 +83,7 @@ window.DeskSlackJournal = (() => {
     action('settings').hidden=!admin;
     action('settings').textContent=settings?'검토로 돌아가기':'연결 설정';
     el('Tools').hidden=settings;
-    action('request').hidden=!admin || !active;
+    el('Scan').hidden=!active || settings;
     el('Date').value=day;
     el('Tabs').hidden=settings;
   }
@@ -100,7 +100,7 @@ window.DeskSlackJournal = (() => {
     if (!dialog()) return;
     waiting(false);
     if(dialog().open) dialog().close();
-    for(const id of ['Body','Tabs','Status','Footer','Count']) el(id).replaceChildren();
+    for(const id of ['Body','Tabs','Status','Footer','Count','Scan']) el(id).replaceChildren();
     el('Count').hidden=true;
     el('Open').hidden=!enabled();
     action('settings').hidden=true;
@@ -123,8 +123,31 @@ window.DeskSlackJournal = (() => {
     dialog().showModal();
     await reload();
   }
+  const scanClock = new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  const scanTime = iso => scanClock.format(new Date(iso));
+  function showScan(scan) {
+    const node=el('Scan');
+    const issue=scan?.failedCount || scan?.delayed;
+    const through=scan?.checkedThrough ? scanTime(scan.checkedThrough)+'까지 확인' : '첫 수집 대기';
+    const detail=scan?.failedCount ? scan.failedCount+'개 채널 재시도 예정' : scan?.delayed ? '수집 지연' : through;
+    node.textContent='자동 수집 '+(scan?.intervalMinutes || 30)+'분 간격 · '+detail;
+    node.classList.toggle('sj-late',!!issue);
+    node.title=issue ? through+' · 관리자 연결 설정에서 채널 상태를 확인하세요.' : '전체 연결 채널의 공통 확인 시각 (한국 시간)';
+  }
+  function channelStatus() {
+    if (!config.enabled || !config.scan?.channels?.length) return '';
+    const errors={access:'읽기 권한 확인 필요',partial:'일부 조회 실패',storage:'초안 저장 확인 필요'};
+    const rows=config.scan.channels.map(s=>{
+      const name=config.channels.find(c=>c.id===s.window.channelId)?.name;
+      const issue=errors[s.outcome] || (s.delayed?'수집 지연':'');
+      const time=s.window.cursor ? scanTime(Number(s.window.cursor)*1000)+'까지 확인' : '첫 수집 대기';
+      return `<li><strong>#${esc(name)}</strong><span>${esc(time)}</span>${issue?`<b>${esc(issue)}</b>`:''}</li>`;
+    });
+    return `<ul class="sj-coverage" aria-label="저장된 채널별 수집 상태">${rows.join('')}</ul>`;
+  }
   function showReview(data, keep = new Map()) {
     active=data.enabled;
+    showScan(data.scan);
     admin=data.admin;
     rows=data.items.map(r=>{
       const old=keep.get(r.id);
@@ -384,13 +407,18 @@ window.DeskSlackJournal = (() => {
     el('Tabs').replaceChildren();
     el('Body').innerHTML=`<section>
       <h3>수집할 채널 <small id="slackJournalChannelCount"></small></h3>
-      <p>칼리에 수집을 요청하면 선택한 채널의 글과 스레드 답글을 검토 목록으로 가져옵니다.</p>
+      <p>자동 수집을 켜면 선택한 채널의 새 글과 스레드 답글을 30분마다 확인합니다. 근무자가 선택해 등록하기 전까지는 초안으로만 남습니다.</p>
+      ${channelStatus()}
       <div id="slackJournalChannels"></div>
       <details><summary>목록에 없는 채널 추가</summary>
         <div class="sj-assign"><input id="slackJournalChannelName" aria-label="채널 이름" placeholder="채널 이름" maxlength="80">
           <input id="slackJournalChannelId" aria-label="채널 ID" placeholder="채널 ID (C…)" maxlength="20">
           <button type="button" data-sj="add">목록에 추가</button></div>
         <small>Slack에서 채널 이름을 누른 뒤 정보 하단의 채널 ID를 복사하세요. 수집 계정이 읽을 수 있는 채널만 연결하세요.</small>
+      </details>
+      <details><summary>자동 수집이 늦어질 때</summary>
+        <p>예약을 실행하는 Mac에서 Codex와 Slack·인트라넷 연결을 확인하세요. 다시 실행되면 놓친 구간부터 이어서 확인합니다.</p>
+        ${config.enabled?`<button type="button" data-sj="request">${esc(day)} 수동 수집 요청문 복사</button>`:''}
       </details>
     </section><section>
       <h3>직원별 Slack 계정</h3>
@@ -404,7 +432,7 @@ window.DeskSlackJournal = (() => {
       <small>Slack 프로필의 더보기에서 멤버 ID를 복사하세요. 추천 계정은 확인 후 저장해야 적용됩니다.</small>
     </section>`;
     drawChannels();
-    el('Footer').innerHTML=`<label class="sj-check"><input type="checkbox" id="slackJournalEnabled"${config.enabled?' checked':''}> 초안 수집 허용</label>
+    el('Footer').innerHTML=`<label class="sj-check"><input type="checkbox" id="slackJournalEnabled"${config.enabled?' checked':''}> 자동 수집 켜기</label>
       <button type="button" class="sj-primary" data-sj="save">연결 설정 저장</button>`;
     el('Body').scrollTop=0;
   }
@@ -463,7 +491,7 @@ window.DeskSlackJournal = (() => {
       config=null;
       dirty=false;
       tab='';
-      await reload(`채널 ${selected.length}개 · 직원 ${mappings.length}명 저장 완료. 수집 ${payload.enabled?'허용':'중지'} 상태입니다.`);
+      await reload(`채널 ${selected.length}개 · 직원 ${mappings.length}명 저장 완료. 자동 수집을 ${payload.enabled?'켰습니다':'껐습니다'}.`);
     } catch(e) {
       if(valid(ticket)) status(e.message,true);
     } finally {
@@ -586,7 +614,11 @@ window.DeskSlackJournal = (() => {
     dialog().addEventListener('input',change);
     dialog().addEventListener('change',change);
     dialog().addEventListener('cancel',e=>{e.preventDefault(); close();});
-    window.addEventListener('focus',()=>{ if(el('Open').getClientRects().length) sync(); });
+    const refreshBadge=()=>{ if(el('Open').getClientRects().length) sync(); };
+    window.addEventListener('focus',refreshBadge);
+    document.addEventListener('visibilitychange',refreshBadge);
+    // Never reload the dialog under a worker's selections or unsaved edits.
+    window.setInterval(refreshBadge, 90_000);
   }
   return {bind,sync,reset,sources};
 })();

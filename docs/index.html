@@ -20,7 +20,7 @@
   <script src="./journal-outbox.js?v=20261224a"></script>
   <script src="./journal-cloud.js?v=20261224-journal"></script>
   <script src="./journal-history.js?v=20261224-journal"></script>
-  <script src="./slack-journal.js?v=20261226-slack"></script>
+  <script src="./slack-journal.js?v=20261226-auto"></script>
   <script src="./journal-drafts.js?v=20261226-slack"></script>
   <script src="./vendor/html2canvas-pro-2.5.2.min.js"></script>
   <script>window.html2canvas = window.html2canvas.default || window.html2canvas;</script>
@@ -20556,7 +20556,7 @@
     </header>
     <div id="slackJournalTools">
       <label>업무일 <input type="date" id="slackJournalDate"></label>
-      <button type="button" data-sj="request" title="칼리 대화에 붙여 넣을 요청문 복사" hidden><i data-lucide="copy"></i> 수집 요청문 복사</button>
+      <span id="slackJournalScan" hidden></span>
       <button type="button" data-sj="reload"><i data-lucide="refresh-cw"></i> 새로고침</button>
     </div>
     <div id="slackJournalStatus" role="status" aria-live="polite" tabindex="-1"></div>
@@ -47599,7 +47599,7 @@ window.SeduHubAdapter={
       if (["getDeskSlackJournalContext","saveDeskSlackJournalSettings","getDeskSlackJournalReview","saveDeskSlackJournalReview",
            "getDeskDailyJournalData","saveDeskDailyJournalMemo","deleteDeskDailyJournalMemo","restoreDeskDailyJournalMemo",
            "getDeskDailyJournalTaskLedger","getDeskDailyJournalPendingTasks","getDeskDailyJournalTaskHistory","saveDeskDailyJournalTask","deleteDeskDailyJournalTask"].includes(fnName))
-        return "https://slack-journal-1226---desk-portal-api-furtzykzmq-du.a.run.app";
+        return "https://slack-auto-1226---desk-portal-api-furtzykzmq-du.a.run.app";
       if (["getDeskJournalDrafts","saveDeskJournalDraft","deleteDeskJournalDraft","getDeskJournalDraftHistory","restoreDeskJournalDraft",
            "getDeskDailyJournalMemoHistory"].includes(fnName))
         return "https://journal-1224---desk-portal-api-furtzykzmq-du.a.run.app";
@@ -47924,7 +47924,7 @@ DeskMiniOffice.init({
 <link rel="stylesheet" href="./routine-distribution.css?v=20261220-blue"><script src="./routine-distribution.js?v=20261224-ops"></script>
 <link rel="stylesheet" href="./desk-studio.css?v=20261220-blue">
 <link rel="stylesheet" href="./journal-history.css?v=20261224-journal">
-<link rel="stylesheet" href="./slack-journal.css?v=20261226-slack">
+<link rel="stylesheet" href="./slack-journal.css?v=20261226-auto">
 <link rel="stylesheet" href="./joint-payment.css?v=20261223-auto">
 <link rel="stylesheet" href="./tuition-assignees.css?v=20261223-owner-overview">
 <link rel="stylesheet" href="./schedule-insights.css?v=20261222-fixed1">

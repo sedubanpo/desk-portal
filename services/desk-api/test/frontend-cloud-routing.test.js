@@ -395,7 +395,7 @@ test('payroll reads, exports and finalization use the same billing revision', as
   for (const name of ["getDeskSlackJournalContext","saveDeskSlackJournalSettings","getDeskSlackJournalReview","saveDeskSlackJournalReview",
            "getDeskDailyJournalData","saveDeskDailyJournalMemo","deleteDeskDailyJournalMemo","restoreDeskDailyJournalMemo",
            "getDeskDailyJournalTaskLedger","getDeskDailyJournalPendingTasks","getDeskDailyJournalTaskHistory","saveDeskDailyJournalTask","deleteDeskDailyJournalTask"]) {
-    assert.equal(base(name, 'existing'), 'https://slack-journal-1226---desk-portal-api-furtzykzmq-du.a.run.app', name);
+    assert.equal(base(name, 'existing'), 'https://slack-auto-1226---desk-portal-api-furtzykzmq-du.a.run.app', name);
     assert.ok(source.includes(name + ': true'), name);
   }
   const operations = 'https://ops-1224---desk-portal-api-furtzykzmq-du.a.run.app';

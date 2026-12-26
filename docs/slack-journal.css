@@ -125,10 +125,6 @@
   #slackJournal #slackJournalBody { overflow:visible; }
 }
 #slackJournalTools [data-sj=request] { margin-left:auto; }
-@media (max-width:560px) {
-  #slackJournalTools { flex-wrap:wrap; }
-  #slackJournalTools [data-sj=request] { order:3; width:100%; }
-}
 #slackJournal .sj-meta time,#slackJournal .sj-meta a { font-variant-numeric:tabular-nums; }
 #moduleExpense .desk-note-main .sj-sources { grid-column:1 / -1; }
 #slackJournal [data-sj-category]:not([hidden]):last-of-type { grid-column:span 2; }
@@ -137,4 +133,21 @@
 }
 @media (max-width:680px) {
   #slackJournal .sj-fields:has([data-sj-due][hidden]):has([data-sj-link][hidden]) { grid-template-columns:1fr 1fr; }
+}
+#slackJournalScan {
+  font-size:13px; font-weight:600; color:#116748; font-variant-numeric:tabular-nums;
+}
+#slackJournalScan.sj-late, #slackJournal .sj-coverage b { color:#924408; }
+#slackJournal .sj-coverage {
+  background:#f3f7fc; border-radius:9px; list-style:none; padding:7px 12px; margin:10px 0 2px;
+}
+#slackJournal .sj-coverage li {
+  display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 10px; font-size:13px; padding:3px 0;
+}
+#slackJournal .sj-coverage span { margin-left:auto; color:var(--sj-soft); }
+#slackJournal details + details { margin-top:8px; }
+#slackJournal details [data-sj=request] { margin-top:8px; }
+@media (max-width:640px) {
+  #slackJournalTools { flex-wrap:wrap; }
+  #slackJournalScan { order:3; width:100%; }
 }

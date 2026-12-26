@@ -2,6 +2,7 @@ import { newId, workerKey } from './normalizers.js';
 import { MAX_BATCH, ROOT, WORKSPACE, InputError, brief, canRead, category, check, digest, employeeList, fields,
   isAdmin, kstDay, parseSource, schema, settingsInput, skipReason, targetInput, validDay } from './slack-journal-input.js';
 import { findExact, ownTargets, registerReviewed, targetRow } from './slack-journal-register.js';
+import { carryScans, recordScan, scanInfo, validWindow } from './slack-journal-scan.js';
 
 const configPath = ROOT + '/settings';
 const threadPath = id => ROOT + '/threads/' + id;
@@ -58,7 +59,7 @@ function sameInput(a,b) {
 export function createSlackJournalMethods({store,loadStaffDirectory,now,journalPath,pendingPath}) {
   async function context(fresh=false) {
     const [raw,people] = await Promise.all([store.get(configPath), loadStaffDirectory({fresh})]);
-    return {settings:config(raw),staff:employeeList(people)};
+    return {raw,settings:config(raw),staff:employeeList(people)};
   }
   const readDay = date => store.get(journalPath+'/'+date);
   const date = input => {
@@ -67,12 +68,12 @@ export function createSlackJournalMethods({store,loadStaffDirectory,now,journalP
   };
 
   const getDeskSlackJournalContext = admin(async () => {
-    const [{settings,staff},directory]=await Promise.all([context(true),store.get(ROOT+'/directory')]);
+    const [{raw,settings,staff},directory]=await Promise.all([context(true),store.get(ROOT+'/directory')]);
     const latest = await Promise.all(settings.channels.map(async c=>({
       channelId:c.id, lastMessageTs:await store.get(ROOT+'/latest/'+c.id) || ''
     })));
     const options = config(directory);
-    return {success:true,workspace:WORKSPACE,directory:{revision:options.revision,channels:options.channels,
+    return {success:true,workspace:WORKSPACE,scan:scanInfo(raw,now(),true),directory:{revision:options.revision,channels:options.channels,
       mappings:options.mappings.filter(m=>staff.some(s=>s.uid===m.uid))},today:kstDay(Date.parse(now())),schema,staff,latest,
       ...settings, mappings:settings.mappings.filter(m=>staff.some(p=>p.uid===m.uid)),
       inactiveCount:settings.mappings.filter(m=>!staff.some(p=>p.uid===m.uid)).length};
@@ -83,13 +84,15 @@ export function createSlackJournalMethods({store,loadStaffDirectory,now,journalP
     const revision=newId(), at=now();
     const result=await store.transaction(configPath, raw=>{
       if ((raw?.revision || '') !== input.revision) return raw ?? null;
-      return {...next, revision,updatedAt:at,updatedByUid:actor.uid};
+      return {...next,scans:carryScans(raw,next,at),revision,updatedAt:at,updatedByUid:actor.uid};
     });
     return result?.revision === revision ? {success:true,revision} : error('다른 관리자가 연결 설정을 변경했습니다. 새로고침 후 확인하세요.');
   });
 
+  const saveDeskSlackJournalScan = admin(input=>recordScan(store,configPath,input,now(),newId()));
+
   async function prepare(input) {
-    fields(input,['dateKey','items','previewDigest']);
+    fields(input,['dateKey','items','previewDigest','window']);
     const dateKey = date(input);
     const ctx = await context(true);
     const stamp = now();
@@ -97,6 +100,11 @@ export function createSlackJournalMethods({store,loadStaffDirectory,now,journalP
     check(dateKey <= kstDay(Date.parse(stamp)), '미래 날짜에는 업무 보고를 수집할 수 없습니다.');
     check(Array.isArray(input.items) && input.items.length && input.items.length<=MAX_BATCH, '한 번에 1~20건을 보내세요.');
     const rows=input.items.map(r=>parseSource(r,dateKey,ctx.settings,ctx.staff,stamp));
+    if (input.window !== undefined) {
+      const w=input.window;
+      check(validWindow(ctx.raw,w,stamp) && rows.every(r=>r.source.channelId===w.channelId &&
+        r.source.ts>=w.fromTs && r.source.ts<=w.untilTs),'현재 채널의 자동 수집 범위를 다시 확인하세요.');
+    }
     check(new Set(rows.map(r=>r.id)).size===rows.length, '같은 메시지와 순번이 반복되었습니다.');
     const roots=new Map();
     for(const r of rows) {
@@ -122,7 +130,7 @@ export function createSlackJournalMethods({store,loadStaffDirectory,now,journalP
     });
     // No current queue state in the signature. A lost reply may be safely retried even
     // after the draft was stored. A change of staff, channel, date or input invalidates it.
-    return {rows,results,previewDigest:digest([ctx.settings.revision,rows])};
+    return {rows,results,previewDigest:digest([ctx.settings.revision,rows,input.window || null])};
   }
 
   const previewDeskSlackJournal = admin(async input=>{
@@ -218,8 +226,8 @@ export function createSlackJournalMethods({store,loadStaffDirectory,now,journalP
     const dateKey = date(input);
     const index=await store.get(dayPath(dateKey));
     if (!index) {
-      const settings=await store.get(configPath+'/enabled');
-      return {success:true,dateKey,enabled:settings===true,admin:isAdmin(actor),items:[]};
+      const raw=await store.get(configPath);
+      return {success:true,dateKey,enabled:raw?.enabled===true,admin:isAdmin(actor),scan:scanInfo(raw,now()),items:[]};
     }
     const ctx=await context();
     const days=new Map();
@@ -236,7 +244,7 @@ export function createSlackJournalMethods({store,loadStaffDirectory,now,journalP
         if (visible) items.push(visible);
       }
     }));
-    return {success:true,dateKey,enabled:ctx.settings.enabled,admin:isAdmin(actor),
+    return {success:true,dateKey,enabled:ctx.settings.enabled,admin:isAdmin(actor),scan:scanInfo(ctx.raw,now()),
       items:items.sort((a,b)=>a.ts.localeCompare(b.ts)||a.part-b.part||a.id.localeCompare(b.id))};
   });
 
@@ -375,5 +383,5 @@ export function createSlackJournalMethods({store,loadStaffDirectory,now,journalP
       mappingCount:mappings.length,settingsUnchanged:true} : error('목록이 변경되었습니다. 설정을 다시 확인하세요.');
   });
   return {getDeskSlackJournalContext,saveDeskSlackJournalSettings,previewDeskSlackJournal,saveDeskSlackJournalDrafts,
-    getDeskSlackJournalReview,saveDeskSlackJournalReview,saveDeskSlackJournalDirectory};
+    getDeskSlackJournalReview,saveDeskSlackJournalReview,saveDeskSlackJournalDirectory,saveDeskSlackJournalScan};
 }

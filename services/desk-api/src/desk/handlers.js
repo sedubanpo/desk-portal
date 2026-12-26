@@ -72,7 +72,7 @@ export const DESK_WRITE_METHODS = new Set([
   'saveDeskRoutineTemplate','deleteDeskRoutineTemplate','prepareDeskRoutineDay','updateDeskRoutineDay', 'saveDeskBreak', 'saveDeskOffice', 'saveDeskReward',
   'saveDeskScheduleEntry', 'deleteDeskScheduleEntry', 'batchUpdateDeskScheduleEntries',
   'saveDeskAttendancePunch', 'saveDeskAttendanceCorrectionRequest', 'saveDeskAttendanceCorrectionDecision',
-  'saveDeskSlackJournalDirectory', 'saveDeskSlackJournalSettings', 'saveDeskSlackJournalDrafts', 'saveDeskSlackJournalReview',
+  'saveDeskSlackJournalDirectory', 'saveDeskSlackJournalScan', 'saveDeskSlackJournalSettings', 'saveDeskSlackJournalDrafts', 'saveDeskSlackJournalReview',
   'saveDeskJournalDraft', 'deleteDeskJournalDraft', 'restoreDeskJournalDraft', 'restoreDeskDailyJournalMemo',
   'saveDeskDailyJournalTask', 'deleteDeskDailyJournalTask', 'saveDeskDailyJournalMemo', 'deleteDeskDailyJournalMemo',
   'adjustDeskSupplyConsumable', 'saveDeskSupplyConsumable', 'deleteDeskSupplyConsumable',

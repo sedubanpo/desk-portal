@@ -1504,7 +1504,7 @@ async function journalCloudCases(browser){
         await page.exposeFunction('journalHttp',async(url,options)=>{
           const dest=new URL(url),name=dest.pathname.split('/').at(-1);
           assert.equal(dest.origin,['getDeskDailyJournalData','saveDeskDailyJournalMemo','deleteDeskDailyJournalMemo','restoreDeskDailyJournalMemo'].includes(name)
-            ?'https://slack-journal-1226---desk-portal-api-furtzykzmq-du.a.run.app':'https://journal-1224---desk-portal-api-furtzykzmq-du.a.run.app');
+            ?'https://slack-auto-1226---desk-portal-api-furtzykzmq-du.a.run.app':'https://journal-1224---desk-portal-api-furtzykzmq-du.a.run.app');
           assert.equal(options.method,'POST');
           if(!name.startsWith('get'))assert.ok(options.headers['x-idempotency-key']);
           seen.add(name);
@@ -2112,8 +2112,24 @@ async function slackJournalCases(browser) {
     assert.match(await $('#slackJournalStatus').innerText(),/저장 완료/);
     await fits(p);
     await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async v=>window.qaCopy=v}}));
+    assert.match(await $('#slackJournalScan').innerText(),/자동 수집 30분 간격.*첫 수집 대기/);
+    assert.equal(await $('[data-sj=request]').count(),0);
+    const {scan}=await getSettings(server);
+    for (const [i,{window}] of scan.channels.entries())
+      assert.ok((await server.saveDeskSlackJournalScan({window,outcome:i===1?'access':'ok'},admin)).success);
+    await click(p,'reload');
+    assert.match(await $('#slackJournalScan').innerText(),/1개 채널 재시도/);
+    await click(p,'settings');
+    assert.match(await $('.sj-coverage').innerText(),/읽기 권한 확인 필요/);
+    await fits(p);
+    await ui.shot('slack-scan-phone');
+    await p.getByText('자동 수집이 늦어질 때',{exact:true}).click();
     await click(p,'request');
     assert.match(await p.evaluate(()=>window.qaCopy),/2026-12-20.*관리자가 허용한.*초안만.*확정 등록이나 Slack 발송은 하지 마/);
+    await click(p,'settings');
+    assert.ok((await server.saveDeskSlackJournalScan({window:scan.channels[1].window,outcome:'ok'},admin)).success);
+    await click(p,'reload');
+    assert.match(await $('#slackJournalScan').innerText(),/까지 확인/);
     assert.deepEqual((await getSettings(server)).channels,channels.slice(0,3));
     assert.equal((await getSettings(server)).mappings.length,3);
     const otherPC=await ui.device();

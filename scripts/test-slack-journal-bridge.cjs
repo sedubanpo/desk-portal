@@ -30,7 +30,8 @@ async function run() {
   const staff={uid:admin.uid,session:'test-grant',token:admin.uid,write:true,deskPortal:true};
   const setup={enabled:true,revision:'',channels:[{id:'C0000000001',name:'검증용'}],
     mappings:[{slackUserId:'U0000000001',uid:person.uid}]};
-  const now=()=>Date.parse('2026-12-26T05:00:00Z');
+  let epoch=Date.parse('2026-12-26T05:00:00Z');
+  const now=()=>epoch;
   const server=createDeskHandlers({loadStaffDirectory:async()=>[person],store:createDeskStore(getDatabase(local)),
     now:()=>new Date(now()).toISOString()});
   const app=createApp({
@@ -68,7 +69,13 @@ async function run() {
     assert.deepEqual(choices.channels,[]);
     assert.equal(choices.enabled,false);
     assert.ok((await server.saveDeskSlackJournalSettings(setup,admin)).success);
-    const source={channelId:setup.channels[0].id,slackUserId:setup.mappings[0].slackUserId,ts:'1798246632.090151'};
+    const source={channelId:setup.channels[0].id,slackUserId:setup.mappings[0].slackUserId,ts:(epoch/1000+60)+'.090151'};
+    epoch+=1800000;
+    const [scan]=(await read('getDeskSlackJournalContext')).scan.channels;
+    const {window}=scan;
+    assert.equal(window.channelId,source.channelId);
+    await write('saveDeskSlackJournalScan',{window,outcome:'partial'});
+    assert.equal((await read('getDeskSlackJournalContext')).scan.channels[0].window.cursor,'');
     const items=[
       {...source,part:1,kind:'done',summary:'강의실 인터넷 테스트 완료',category:'시설'},
       {...source,part:2,kind:'issue',summary:'복합기 벨트 교체 일정 확인',category:'시설',workerSlackId:source.slackUserId,dueDate:'2026-12-27'},
@@ -78,11 +85,19 @@ async function run() {
     ];
     const review=()=>read('getDeskSlackJournalReview',{dateKey});
     assert.equal((await review()).items.length,0);
-    await write('saveDeskSlackJournalDrafts',{dateKey,items},async plan=>{
+    await write('saveDeskSlackJournalDrafts',{dateKey,items,window},async plan=>{
       assert.deepEqual(plan.review.results.map(r=>r.status),['draft','draft','review','excluded','excluded']);
       assert.equal((await review()).items.length,0);
     });
     assert.equal((await review()).items.length,3);
+    await write('saveDeskSlackJournalScan',{window,outcome:'ok'});
+    epoch+=1800000;
+    const next=(await read('getDeskSlackJournalContext')).scan.channels[0].window;
+    assert.equal(next.cursor,window.untilTs);
+    const reply={...source,kind:'update',summary:'추가 테스트 완료',threadTs:source.ts,ts:(epoch/1000-120)+'.550001'};
+    await write('saveDeskSlackJournalDrafts',{dateKey,window:next,items:[reply]});
+    assert.equal((await review()).items.length,4);
+    await write('saveDeskSlackJournalScan',{window:next,outcome:'ok'});
     const journal=()=>read('getDeskDailyJournalData',{dateKey});
     assert.equal((await journal()).memos.length,0);
     const {items:list}=await server.getDeskSlackJournalReview({dateKey},person);

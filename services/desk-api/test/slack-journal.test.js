@@ -350,3 +350,64 @@ test('a reply can prove completion after a simple assignment, and repeated issue
   const restored=await api.restoreDeskDailyJournalMemo({dateKey,id,eventId:history.id,expectedHead:history.head,expectedVersion:null},person);
   assert.equal(restored.memo.slackReports.length,1);
 });
+
+test('periodic windows retain failures and old-thread replies, reject stale jobs and never publish',async()=>{
+  const store=memory();
+  let time=Date.parse('2026-12-26T14:50:00.000Z');
+  const api=createDeskHandlers({store,now:()=>new Date(time).toISOString(),loadStaffDirectory:async()=>[person,other]});
+  const context=()=>api.getDeskSlackJournalContext({},admin);
+  const windows=async()=> (await context()).scan.channels.map(c=>c.window);
+  const finish=(window,outcome='ok',actor=admin)=>api.saveDeskSlackJournalScan({window,outcome},actor);
+  assert.deepEqual(await windows(),[]);
+  const two={...settings,channels:[...settings.channels,{id:'C1234567891',name:'다른채널'}]};
+  const first=await api.saveDeskSlackJournalSettings(two,admin);
+  const start=time/1000;
+  time+=30*60000;
+  const [a,b]=await windows();
+  assert.equal(a.fromTs,start+'.000000');
+  assert.equal(a.untilTs,(start+1800)+'.000000');
+  assert.equal((await finish(a,'ok',person)).success,false);
+  for(const invalid of [{cursor:'something'},{untilTs:(start+3600)+'.000000'},{fromTs:post.ts},
+      {channelId:'C8888888888'},{revision:'old'},{body:'Slack raw text'}]){
+    assert.equal((await finish({...a,...invalid})).success,false);
+  }
+  const input={dateKey:'2026-12-27',window:a,items:[{...reply,ts:(start+1400)+'.123456'}]};
+  const preview=await api.previewDeskSlackJournal(input,admin);
+  assert.ok(preview.success,preview.message);
+  assert.equal((await api.previewDeskSlackJournal({...input,items:[post]},admin)).success,false);
+  assert.equal((await api.previewDeskSlackJournal({...input,window:b},admin)).success,false);
+  const send=()=>api.saveDeskSlackJournalDrafts({...input,previewDigest:preview.previewDigest},admin);
+  assert.equal((await send()).results[0].status,'pending');
+  assert.ok((await finish(a,'storage')).success);
+  assert.ok((await finish(b,'ok')).success); // no drafts in channel B
+  assert.equal((await send()).results[0].status,'duplicate');
+  time+=30*60000;
+  const [retry,idle]=await windows();
+  assert.equal(retry.fromTs,a.fromTs);
+  assert.equal(idle.fromTs,(start+600)+'.000000');
+  assert.equal(idle.cursor,b.untilTs);
+  const worker=await api.getDeskSlackJournalReview({dateKey:input.dateKey},person);
+  assert.equal(worker.items.length,1);
+  assert.equal(worker.scan.failedCount,1);
+  assert.equal(worker.scan.channels,undefined);
+  assert.equal(worker.scan.checkedThrough,'');
+  assert.equal((await finish(retry)).through,retry.untilTs);
+  assert.equal((await finish(a,'partial')).success,false);
+  assert.equal((await send()).success,false);
+  assert.equal((await api.getDeskDailyJournalData({dateKey:input.dateKey},person)).memos.length,0);
+  time+=48*3600000;
+  assert.equal((await context()).scan.channels[0].more,true);
+  assert.equal((await context()).scan.delayed,true);
+  const second=await api.saveDeskSlackJournalSettings({...settings,revision:first.revision},admin);
+  assert.equal((await windows())[0].cursor,retry.untilTs);
+  assert.equal((await finish(idle)).success,false);
+  const [outdated]=await windows();
+  const disabled=await api.saveDeskSlackJournalSettings({...settings,enabled:false,revision:second.revision},admin);
+  assert.deepEqual(await windows(),[]);
+  assert.equal((await finish(outdated)).success,false);
+  time+=1200000;
+  assert.ok((await api.saveDeskSlackJournalSettings({...settings,revision:disabled.revision},admin)).success);
+  assert.equal((await windows())[0].fromTs,(time/1000)+'.000000');
+  assert.equal((await windows())[0].cursor,'');
+  assert.equal((await finish(outdated)).success,false);
+});
