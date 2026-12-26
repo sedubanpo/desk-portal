@@ -2153,6 +2153,47 @@ async function slackJournalCases(browser) {
     await click(p,'close');
   });
 
+  await simulate(browser,'slack instant collection keeps edits, handles replies once and waits for worker approval',async(p,ui)=>{
+    const {receiveEvent,verifiedPath}=await import('../services/desk-api/src/desk/slack-journal-events.js');
+    const store=memory(), ms=Date.parse(day+'T04:50:00.000Z');
+    const server=createDeskHandlers({store,loadStaffDirectory:async()=>staff,now:()=>new Date(ms).toISOString()});
+    await server.saveDeskSlackJournalSettings({enabled:true,revision:'',channels:channels.slice(0,3),mappings},admin);
+    await stage(server,[post]);
+    await prepare(p,ui,server,staff[0]);
+    await open(p);
+    const { $ }=ui;
+    assert.ok(await $('[data-sj=collect]').isDisabled());
+    assert.match(await $('#slackJournalScan').innerText(),/즉시 수집 연결 대기/);
+    await store.set(verifiedPath,new Date(ms).toISOString());
+    await click(p,'reload');
+    await $(ck).check();
+    await $(sj+' textarea').fill('검토 중인 입력 내용');
+    const event={type:'message',channel:channels[0].id,channel_type:'channel',user:mappings[0].slackUserId,
+      ts:ms/1000+'.062233',thread_ts:'1797634360.003400',text:'교재 수령 완료'};
+    const send=()=>receiveEvent(store,{type:'event_callback',team_id:WORKSPACE,api_app_id:'A0D13KZSB5E',event},ms);
+    await send();
+    await click(p,'collect');
+    assert.match(await $('#slackJournalStatus').innerText(),/초안 1건/);
+    assert.equal(await $(sj+' article').count(),2);
+    assert.ok(await $(ck).first().isChecked());
+    assert.equal(await $(sj+' textarea').first().inputValue(),'검토 중인 입력 내용');
+    await fits(p);
+    await ui.shot('slack-collect');
+    await send();
+    await p.setViewportSize({width:390,height:760});
+    await click(p,'collect');
+    assert.match(await $('#slackJournalStatus').innerText(),/이미 수집한 1건/);
+    assert.equal(await $(sj+' article').count(),2);
+    assert.equal((await server.getDeskDailyJournalData({dateKey:day},staff[0])).memos.length,0);
+    await fits(p);
+    await ui.shot('slack-collect-phone');
+    await click(p,'collect');
+    assert.match(await $('#slackJournalStatus').innerText(),/새로 추가할 업무가 없습니다/);
+    await $('[data-field=all]').check();
+    await click(p,'register');
+    assert.equal((await server.getDeskDailyJournalData({dateKey:day},staff[0])).memos.length,2);
+  });
+
   await simulate(browser,'slack worker selects a batch, resolves a held issue and links a thread without replacing manual writing',async(p,ui)=>{
     const server=getServer();
     assert.ok((await server.saveDeskSlackJournalSettings({enabled:true,revision:'',channels:channels.slice(0,3),mappings},admin)).success);

@@ -84,6 +84,7 @@ window.DeskSlackJournal = (() => {
     action('settings').textContent=settings?'검토로 돌아가기':'연결 설정';
     el('Tools').hidden=settings;
     el('Scan').hidden=!active || settings;
+    action('collect').hidden=!active || settings;
     el('Date').value=day;
     el('Tabs').hidden=settings;
   }
@@ -149,6 +150,9 @@ window.DeskSlackJournal = (() => {
   function showReview(data, keep = new Map()) {
     active=data.enabled;
     showScan(data.scan);
+    action('collect').disabled=!data.instantVerified;
+    action('collect').title=data.instantVerified?'선택한 업무일의 새 글과 스레드 답글로 초안을 만듭니다':'Slack 앱 연결 후 새로고침하세요.';
+    if (active && !data.instantVerified) el('Scan').textContent+=' · 즉시 수집 연결 대기';
     admin=data.admin;
     rows=data.items.map(r=>{
       const old=keep.get(r.id);
@@ -187,6 +191,31 @@ window.DeskSlackJournal = (() => {
       }
     } finally {
       if(valid(ticket)) waiting(false);
+    }
+  }
+
+  async function collect() {
+    if (!active || settings || busy) return;
+    const ticket=++serial;
+    const keep=new Map(rows.map(r=>[r.id,r]));
+    waiting(true);
+    action('collect').disabled=true;
+    status('Slack 새 글과 스레드 답글을 확인하고 있습니다…');
+    try {
+      const data=await call('saveDeskSlackJournalNow',{dateKey:day});
+      if (!valid(ticket)) return;
+      action('collect').disabled=false;
+      const result=data.added ? '전체 근무자 초안 '+data.added+'건을 추가했습니다.' : '새로 추가할 업무가 없습니다.';
+      const skipped=data.duplicates ? ' 이미 수집한 '+data.duplicates+'건은 건너뛰었습니다.' : '';
+      if (!dirty) tab='';
+      await reload(scanTime(data.checkedAt)+' 수집 완료 · '+result+skipped,keep);
+    } catch(e) {
+      if (valid(ticket)) {
+        action('collect').disabled=false;
+        status(e.message || '수집 결과를 확인할 수 없습니다. 다시 시도하세요.',true);
+      }
+    } finally {
+      if (valid(ticket)) waiting(false);
     }
   }
 
@@ -409,6 +438,7 @@ window.DeskSlackJournal = (() => {
     el('Body').innerHTML=`<section>
       <h3>수집할 채널 <small id="slackJournalChannelCount"></small></h3>
       <p>서버에서 ${cadence(config.scan)} 새 글과 스레드 답글을 확인합니다. PC가 꺼져 있어도 초안이 쌓이며, 근무자가 검토한 항목만 등록됩니다.</p>
+      <p>‘지금 수집’은 ‘칼리 업무 수집’ 앱이 참여한 공개 채널에서 받은 보고를 확인합니다. 채널을 바꾸면 새 채널에도 앱을 초대하세요.</p>
       ${channelStatus()}
       <div id="slackJournalChannels"></div>
       <details><summary>목록에 없는 채널 추가</summary>
@@ -578,6 +608,7 @@ window.DeskSlackJournal = (() => {
     const id=row && {id:row.id,revision:row.revision,threadId:row.threadId};
     switch(button.dataset.sj) {
       case 'close': return close();
+      case 'collect': return collect();
       case 'reload':
         if(discard()) {dirty=false; tab=''; return reload();}
         return;

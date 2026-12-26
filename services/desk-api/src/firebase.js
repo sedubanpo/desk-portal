@@ -10,6 +10,7 @@ import { getStorage } from 'firebase-admin/storage';
 import { getAuth } from 'firebase-admin/auth';
 import { getDatabase } from 'firebase-admin/database';
 import { getFirestore } from 'firebase-admin/firestore';
+import { signingKey } from './desk/slack-journal-events.js';
 import { createDeskHandlers } from './desk/handlers.js';
 import { createDeskStore } from './desk/store.js';
 import { createSubscriptionBilling } from './desk/subscription-billing.js';
@@ -44,6 +45,7 @@ export function createFirebaseDependencies({ projectId, checkRevokedTokens, lega
   const tuitionStore=createTuitionStore(firestore);
   const office=createOffice({store:createDeskStore(legacyDatabase),loadStaffDirectory:()=>loadStaffDirectory(firestore,['ADMIN','STAFF','DESK'])});
   return {
+    slackInbox: {store:createDeskStore(legacyDatabase),secret:signingKey(projectId)},
     shiftChecks: firestore,
     office: { ...office, watchBreaks: (date, changed, failed) => watchOfficeBreaks(firestore, date, changed, failed) },
     sCalendar: {

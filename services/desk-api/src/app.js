@@ -3,6 +3,7 @@ import {officeStream} from './desk/office-stream.js';
 import { createCalendarRouter } from './s-calendar/router.js';
 import { createFollowupRouter } from './followup/router.js';
 import { createInquiryRouter } from './inquiries/router.js';
+import { slackEvents } from './desk/slack-journal-events.js';
 import express from 'express';
 import { createTrainingRouter } from './training.js';
 import { createHash } from 'node:crypto';
@@ -39,7 +40,7 @@ function canonicalJson(value) {
 const SUPPORTED_METHODS = new Set([...DESK_METHODS, ...TUITION_METHODS, ...PAYROLL_METHODS]);
 const WRITE_METHODS = new Set([...DESK_WRITE_METHODS, ...TUITION_WRITE_METHODS, ...PAYROLL_WRITE_METHODS]);
 
-export function createApp({ config, verifyIdToken, loadAccount, deskHandlers = {}, runIdempotent = async (_context, operation) => operation(), payrollAccess, training, inquiries, followup, office, sCalendar, shiftChecks }) {
+export function createApp({ config, verifyIdToken, loadAccount, deskHandlers = {}, runIdempotent = async (_context, operation) => operation(), payrollAccess, training, inquiries, followup, office, sCalendar, shiftChecks, slackInbox }) {
   const app = express();
   const requireStaff = createRequireStaff({ verifyIdToken, loadAccount });
   const payrollGate = payrollAccess || createPayrollAccess({
@@ -65,6 +66,7 @@ export function createApp({ config, verifyIdToken, loadAccount, deskHandlers = {
   if (inquiries) app.use('/v1/inquiries', createInquiryRouter({ verifyIdToken, loadAccount, ...inquiries }));
   if (sCalendar) app.use('/v1/s-calendar', createCalendarRouter({ requireStaff, runIdempotent, ...sCalendar }));
   if (followup) app.use('/v1/work-followup', createFollowupRouter({ verifyIdToken, loadAccount, ...followup }));
+  if (slackInbox) app.post('/v1/slack/journal-events', express.raw({type:'application/json',limit:'512kb',inflate:false}), slackEvents(slackInbox));
   app.use(express.json({ limit: '256kb' }));
 
   app.get('/health', (_req, res) => {

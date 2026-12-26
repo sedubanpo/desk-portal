@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { initializeApp,deleteApp } from 'firebase-admin/app';
 import { getDatabase } from 'firebase-admin/database';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -264,6 +264,7 @@ test('authenticated HTTP from admin staging to worker approval with Firestore ac
   const app=createApp({
     config:{environment:'test',allowedOrigins:['https://sedubanpo.github.io']},payrollAccess:{verify:()=>false},
     verifyIdToken:async uid=>({uid}),loadAccount:async uid=>({account:users.find(u=>u.uid===uid),access:{apps:{deskPortal:uid!=='hidden'}}}),
+    slackInbox:{store,clock:()=>Date.parse(timestamp),secret:async()=>testKey},
     deskHandlers:handlers,runIdempotent:createIdempotencyExecutor(firestore)
   });
   const call=(name,payload={},who=person,key=randomUUID(),code=200)=>{
@@ -307,6 +308,21 @@ test('authenticated HTTP from admin staging to worker approval with Firestore ac
   assert.equal(after.memos.length,1);assert.equal(after.tasks.length,1);
   assert.equal(after.tasks[0].slackReports.length,1);
   assert.ok((await call(getReview,{dateKey})).items.every(r=>r.status==='registered' && r.verified));
+  await deliver(app,{type:'url_verification',challenge:'test'}).expect(200);
+  await deliver(app,envelope()).expect(200);
+  const collect='saveDeskSlackJournalNow';
+  await call(collect,{dateKey},null,null,401);
+  await call(collect,{dateKey},person,null,400);
+  const scheduled={dateKey,items:[{...post,ts:eventTs}]};
+  const planned=await call('previewDeskSlackJournal',scheduled,admin);
+  const [manual1,manual2,hourly]=await Promise.all([
+    call(collect,{dateKey},person,'click1'),call(collect,{dateKey},other,'click2'),
+    call(saveDrafts,{...scheduled,previewDigest:planned.previewDigest},admin,'scheduled')
+  ]);
+  assert.equal(manual1.added+manual2.added+Number(hourly.results[0].status==='pending'),1);
+  assert.deepEqual(await call(collect,{dateKey},person,'click1'),manual1);
+  assert.equal((await call(getReview,{dateKey})).items.filter(x=>x.ts===eventTs).length,1);
+  assert.equal((await call('getDeskDailyJournalData',{dateKey})).memos.length,1);
   const receipts=await firestore.collection('deskApiIdempotency').get();
   assert.ok(!JSON.stringify(receipts.docs.map(d=>d.data())).includes(post.summary));
   await firestore.collection('userAppAccess').doc(person.uid).set({apps:{deskPortal:false}});
@@ -419,4 +435,87 @@ test('periodic windows retain failures and old-thread replies, reject stale jobs
   assert.equal((await windows())[0].fromTs,(time/1000)+'.000000');
   assert.equal((await windows())[0].cursor,'');
   assert.equal((await finish(outdated)).success,false);
+});
+
+const testKey=randomUUID();
+const epoch=Date.parse(timestamp)/1000;
+const eventTs=epoch+'.001200';
+function envelope(edit={}) {
+  return {type:'event_callback',team_id:WORKSPACE,api_app_id:'A0D13KZSB5E',event:{
+    type:'message',channel:channelId,channel_type:'channel',user:slackUserId,
+    ts:eventTs,text:'4강의실 인터넷과 프린터 테스트 완료했습니다.',...edit}};
+}
+function deliver(app,body,seconds=epoch,secret=testKey) {
+  const bytes=JSON.stringify(body,null,2);
+  const signature='v0='+createHmac('sha256',secret).update('v0:'+seconds+':'+bytes).digest('hex');
+  return request(app).post('/v1/slack/journal-events').set('content-type','application/json')
+    .set('X-Slack-Request-Timestamp',String(seconds)).set('X-Slack-Signature',signature).send(bytes);
+}
+async function eventSetup() {
+  const {api,store}=await setup();
+  const app=createApp({config:{allowedOrigins:[]},deskHandlers:api,payrollAccess:{},
+    verifyIdToken:async()=>{},loadAccount:async()=>{},
+    slackInbox:{store,clock:()=>Date.parse(timestamp),secret:async()=>testKey}});
+  const collect=(input={dateKey},who=person)=>api.saveDeskSlackJournalNow(input,who);
+  return {api,store,app,collect};
+}
+
+test('signed challenge, raw bytes, approved source, scope, time and staff checks precede instant collection',async()=>{
+  const {app,api,store,collect}=await eventSetup();
+  const challenge={type:'url_verification',challenge:'just-a-test'};
+  assert.equal((await collect()).success,false);
+  await deliver(app,challenge,epoch,'wrong').expect(401);
+  await deliver(app,envelope(),epoch-301).expect(401);
+  await request(app).post('/v1/slack/journal-events').send(envelope()).expect(401);
+  await deliver(app,challenge).expect(200,{challenge:'just-a-test'});
+  for(const change of [{bot_id:'B01234567'},{subtype:'message_changed'},{channel_type:'group'},
+    {channel:'C0000000000'},{ts:post.ts},{user:'unknown'},{thread_ts:'bad'},
+    {text:'업무 배분 완료'},{text:'수납 12,000원 처리 완료'},{text:'시간표 등록 완료'},{text:'학생 출결 입력 완료'}])
+    await deliver(app,envelope(change)).expect(200);
+  for(const change of [{team_id:'TOTHER'},{api_app_id:'AOTHER'}])
+    await deliver(app,{...envelope(),...change}).expect(200);
+  assert.equal(await store.get(ROOT+'/inbox'),null);
+  assert.equal((await collect({dateKey,items:[post]})).success,false);
+  assert.equal((await collect({dateKey},{})).success,false);
+  assert.equal((await collect()).added,0);
+  const cfg=await api.getDeskSlackJournalContext({},admin);
+  await api.saveDeskSlackJournalSettings({...settings,revision:cfg.revision,enabled:false},admin);
+  await deliver(app,envelope()).expect(200);
+  assert.equal((await collect()).success,false);
+  assert.equal(await store.get(ROOT+'/inbox'),null);
+});
+
+test('immediate intake preserves old thread links, worker isolation, privacy, retries and the hourly cursor',async()=>{
+  const {app,api,store,collect}=await eventSetup();
+  await deliver(app,{type:'url_verification',challenge:'test'}).expect(200);
+  const before=await api.getDeskSlackJournalContext({},admin);
+  const message=envelope({thread_ts:post.ts,text:'학생명 비공개 010-1234-5678 신규 문의 상담 완료했습니다.'});
+  await deliver(app,message).expect(200);
+  await deliver(app,message).expect(200);
+  await deliver(app,envelope({ts:epoch+'.001201',user:otherSlack,text:'복합기 수리 예정입니다.'})).expect(200);
+  await deliver(app,envelope({ts:epoch+'.001202',text:'<@'+otherSlack+'> 2026-12-28까지 교재 확인 부탁드립니다.'})).expect(200);
+  assert.doesNotMatch(JSON.stringify(store.data),/비공개|1234-5678/);
+  assert.equal((await queue(api)).length,0);
+  const inbox=await store.get(ROOT+'/inbox/'+channelId);
+  assert.equal(Object.keys(inbox || {}).length,3);
+  const faulty=create({...store,update:async()=>{throw Error('lost response');}},[person,other]);
+  const outcome=await faulty.saveDeskSlackJournalNow({dateKey},person);
+  assert.equal(outcome.success,false);
+  assert.match(outcome.message,/lost response/);
+  assert.equal((await collect()).duplicates,3);
+  const [own]=await queue(api);
+  assert.equal(own.kind,'done');
+  assert.ok(own.permalink.includes('thread_ts='+post.ts));
+  const theirs=await queue(api,other);
+  assert.equal(theirs.length,2);
+  assert.equal(theirs[0].kind,'review');
+  assert.equal(theirs[1].kind,'issue');
+  assert.equal(theirs[1].dueDate,'2026-12-28');
+  assert.equal((await journal(api)).memos.length,0);
+  assert.equal((await stage(api,[{...post,ts:eventTs,threadTs:post.ts}]))[0].status,'duplicate');
+  assert.deepEqual((await api.getDeskSlackJournalContext({},admin)).scan,before.scan);
+  await deliver(app,message).expect(200);
+  assert.equal((await collect()).duplicates,1);
+  assert.equal((await collect()).added,0);
+  assert.equal((await queue(api)).length,1);
 });
