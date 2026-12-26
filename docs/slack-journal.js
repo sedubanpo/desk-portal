@@ -147,7 +147,7 @@ window.DeskSlackJournal = (() => {
     });
     return `<ul class="sj-coverage" aria-label="저장된 채널별 수집 상태">${rows.join('')}</ul>`;
   }
-  function showReview(data, keep = new Map()) {
+  function showReview(data, keep = new Map(), fresh = new Set()) {
     active=data.enabled;
     showScan(data.scan);
     action('collect').disabled=!data.instantVerified;
@@ -158,7 +158,7 @@ window.DeskSlackJournal = (() => {
       const old=keep.get(r.id);
       const same=old && old.revision===r.revision && old.workerUid===r.workerUid && r.canReview && r.status==='pending';
       const target=same ? old.link : targetKey(r.suggested);
-      return {...r, edited:same ? old.edited : {...r},link:target,chosen:!!(same && old.chosen && !old.error),touched:!!(same && old.touched),
+      return {...r, fresh:fresh.has(r.id), edited:same ? old.edited : {...r},link:target,chosen:!!(same && old.chosen && !old.error),touched:!!(same && old.touched),
         error:old?.error || '', fixedLink:r.kind==='update'};
     });
     if (!tab) tab=rows.some(r=>group(r)==='ready')?'ready':rows.some(r=>group(r)==='held')?'held':'ready';
@@ -168,7 +168,7 @@ window.DeskSlackJournal = (() => {
     updateTitle();
     drawList();
   }
-  async function reload(message='',keep) {
+  async function reload(message='',keep,collection) {
     const ticket=++serial;
     const key=day;
     waiting(true);
@@ -182,8 +182,23 @@ window.DeskSlackJournal = (() => {
     try {
       const data=await call('getDeskSlackJournalReview',{dateKey:key});
       if(!valid(ticket)) return;
-      showReview(data,keep);
-      status(message);
+      if (!collection) {
+        showReview(data,keep);
+        status(message);
+        return;
+      }
+      // Only count suggestions returned for this signed-in reviewer. An hourly
+      // run or a second operator may also have added rows since the last read.
+      const fresh=data.items.filter(r=>r.status==='pending' && !keep.has(r.id));
+      const counts=['ready','held'].map(key=>({key,n:fresh.filter(r=>group(r)===key).length})).filter(x=>x.n);
+      const preserve=dirty;
+      const scroll=el('Body').scrollTop;
+      if (!preserve && counts.length) tab=counts[0].key;
+      showReview(data,keep,new Set(fresh.map(r=>r.id)));
+      if (preserve) el('Body').scrollTop=scroll;
+      else el('Body').querySelector('.sj-new')?.closest('article')?.scrollIntoView({block:'nearest'});
+      const detail=counts.length?' · 내 목록에 새로 표시된 '+counts.map(x=>groups[x.key]+' '+x.n+'건').join(', '):'';
+      status(message+detail);
     } catch(e) {
       if(valid(ticket)) {
         status(e.message || '연결을 확인하고 새로고침하세요.',true);
@@ -207,8 +222,7 @@ window.DeskSlackJournal = (() => {
       action('collect').disabled=false;
       const result=data.added ? '전체 근무자 초안 '+data.added+'건을 추가했습니다.' : '새로 추가할 업무가 없습니다.';
       const skipped=data.duplicates ? ' 이미 수집한 '+data.duplicates+'건은 건너뛰었습니다.' : '';
-      if (!dirty) tab='';
-      await reload(scanTime(data.checkedAt)+' 수집 완료 · '+result+skipped,keep);
+      await reload(scanTime(data.checkedAt)+' 수집 완료 · '+result+skipped,keep,true);
     } catch(e) {
       if (valid(ticket)) {
         action('collect').disabled=false;
@@ -244,6 +258,7 @@ window.DeskSlackJournal = (() => {
     return `<article data-row="${esc(row.id)}">
       <div class="sj-meta">
         ${start}<strong>${esc(row.workerUid?row.worker:'담당 미지정')}</strong>
+        ${row.fresh?'<span class="sj-new">신규</span>':''}
         ${source(row,true)}<time>${esc(clock.format(new Date(Number(row.ts)*1000)))}</time>
         ${row.ts!==row.threadTs?'<span>답글</span>':''}
         ${done?`<b>${done}${row.target?(row.verified?(row.current?' 확인':' · 원기록 삭제됨'):' · 저장 확인 필요'):''}</b>`:''}

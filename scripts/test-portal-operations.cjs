@@ -2166,8 +2166,24 @@ async function slackJournalCases(browser) {
     assert.match(await $('#slackJournalScan').innerText(),/즉시 수집 연결 대기/);
     await store.set(verifiedPath,new Date(ms).toISOString());
     await click(p,'reload');
+    const holdNew=ts=>receiveEvent(store,{type:'event_callback',team_id:WORKSPACE,api_app_id:'A0D13KZSB5E',
+      event:{type:'message',channel:channels[0].id,channel_type:'channel',user:mappings[0].slackUserId,
+        ts:ms/1000+ts,thread_ts:post.ts,text:'복합기 점검 방문 예정입니다.'}},ms);
+    await holdNew('.010233');
+    await click(p,'collect');
+    assert.equal(await $('[data-tab=held]').getAttribute('aria-pressed'),'true');
+    assert.equal(await $(sj+' article .sj-new').count(),1);
+    assert.match(await $('#slackJournalStatus').innerText(),/확인 필요 1건/);
+    assert.equal(await $(sj+' article input:checked').count(),0);
+    await ui.shot('slack-live-held');
+    await $('[data-tab=ready]').click();
     await $(ck).check();
     await $(sj+' textarea').fill('검토 중인 입력 내용');
+    await holdNew('.011233');
+    await click(p,'collect');
+    assert.equal(await $('[data-tab=ready]').getAttribute('aria-pressed'),'true');
+    assert.match(await $('#slackJournalStatus').innerText(),/확인 필요 1건/);
+    assert.equal(await $(sj+' textarea').first().inputValue(),'검토 중인 입력 내용');
     const event={type:'message',channel:channels[0].id,channel_type:'channel',user:mappings[0].slackUserId,
       ts:ms/1000+'.062233',thread_ts:'1797634360.003400',text:'교재 수령 완료'};
     const send=()=>receiveEvent(store,{type:'event_callback',team_id:WORKSPACE,api_app_id:'A0D13KZSB5E',event},ms);

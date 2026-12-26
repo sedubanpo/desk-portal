@@ -74,6 +74,7 @@
 #slackJournal .sj-help { flex-wrap:wrap; justify-content:space-between; padding:11px 0; border-bottom:1px solid var(--sj-line); }
 #slackJournal .sj-help:empty { display:none; }
 #slackJournal .sj-meta { flex-wrap:wrap; gap:5px 9px; margin-bottom:9px; min-height:26px; }
+#slackJournal .sj-meta .sj-new { background:#e3f5ee; color:#096043; font-weight:700; font-size:12px; padding:1px 6px; border-radius:5px; }
 #slackJournal .sj-meta strong { font-size:15px; color:var(--sj-text); }
 #slackJournal .sj-meta :is(b,button:first-of-type) { margin-left:auto; }
 #slackJournal .sj-meta b { color:#116744; }
