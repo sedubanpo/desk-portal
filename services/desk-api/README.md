@@ -116,3 +116,35 @@ PLAYWRIGHT_MODULE=/absolute/path/to/playwright node services/desk-api/scripts/te
 `getTuitionAccruals`는 인트라넷에 저장된 수업, 수정본, 월별 단가와 할인을 읽습니다. 발생액은 선택 월에서 한국 날짜로 오늘까지의 수업료입니다. 이후 수업은 예정액으로 나눕니다. 전월 잔액은 인트라넷의 학생별 저장값(0원 포함)을 우선하고, 없으면 인트라넷과 같은 월별 잔액 계산으로 가져옵니다. 이전 달 수업료와 순수납액, 수납 조정값을 사용하며 해당 학생의 확정할 수 없는 이전 달은 금액 확인 대상으로 남깁니다. 데스크 안내액은 입력된 금액 그대로입니다. 비교할 청구액은 전월 잔액(이월금 −, 초과금 +)과 당월 발생액의 합계이며, 납부할 금액은 최소 0원입니다. 발생 기준 잔액은 이 합계에서 당월 데스크 순수납액을 뺍니다. 양수는 미납, 음수는 잔여 이월금입니다. 미래 수업, 단가 미확정, 연결되지 않은 학생은 확정 미납으로 표시하지 않습니다. 이 조회는 수납이나 잔액 기록을 쓰지 않습니다.
 
 계산 모듈은 운영 `intranetApi`의 읽기 전용 함수에서 가져왔습니다. 2026-12-04 반영본은 배포 소스 세대 `1796364416571233` 기준입니다. `scripts/sync-intranet-accrual.mjs`로 다시 생성할 수 있으며 입력 파일 해시는 `src/tuition/accrual-projection.sources.json`에 있습니다.
+
+## Slack 업무일지 초안과 직원 검토
+
+데스크 포털의 **일일 업무일지 → Slack 검토 → 연결 설정**에서 관리자가 채널을 최대 3개 선택하고 재직 직원별 Slack 멤버 ID를 확인합니다. **초안 수집 허용**을 체크하고 저장해야 수집할 수 있습니다. 처음에는 채널이 비어 있고 수집이 중지되어 있습니다. **수집 요청문 복사**로 날짜에 맞는 문장을 복사해 Slack과 인트라넷에 연결된 칼리 대화에서 실행합니다. 이 기능에는 정기 수집 작업이나 자동 확정 작업이 없습니다.
+
+### 업무 처리
+
+- `getDeskSlackJournalContext`는 한국 날짜, 허용 채널, 최신 메시지 시각, 직원 UID와 멤버 ID 매핑, 입력 규격을 반환합니다. `directory`는 설정용 선택지입니다. 수집 시에는 `enabled`와 `channels`를 새로 확인합니다.
+- `saveDeskSlackJournalDirectory`는 선택지와 추천만 갱신합니다. `saveDeskSlackJournalSettings`는 관리자가 확인한 설정을 저장합니다. 둘은 서로 다른 버전으로 동시 편집을 검사합니다. 퇴사, 사용 중지, 접근권한 누락, 이름 중복은 매핑에서 제외합니다.
+- `previewDeskSlackJournal`와 `saveDeskSlackJournalDrafts`는 `dateKey`와 `items` 배열을 받습니다. 한 번에 같은 업무일의 1~20건을 보냅니다. 저장에는 서버가 미리보기에서 발급한 `previewDigest`가 필요합니다. 칼리 MCP는 준비 시 이 값을 자동으로 붙입니다.
+- 아래 입력은 형식 설명용입니다. ID와 시각은 원본을 정확히 사용합니다. 한 글에 여러 일이 있으면 원문 순서대로 고정된 `part`를 부여합니다. 답글의 `ts`는 답글 자체의 시각이며 `threadTs`는 최상위 글의 시각입니다. 타인의 업무를 보고한 경우 `workerSlackId`에는 실제 수행자 ID를 넣습니다. 원문 링크를 생략하면 서버가 해당 채널과 시각으로 만듭니다.
+
+```json
+{
+  "dateKey": "2026-12-26",
+  "items": [
+    {"channelId":"C0000000001","ts":"1798246632.090151","slackUserId":"U0000000001","part":1,
+     "kind":"done","category":"시설","summary":"강의실 인터넷 및 프린터 점검 완료"},
+    {"channelId":"C0000000001","ts":"1798246632.090151","slackUserId":"U0000000001","part":2,
+     "kind":"issue","category":"시설","summary":"복합기 교체 일정 확인","workerSlackId":"U0000000001","dueDate":"2026-12-28"}
+  ]
+}
+```
+
+- `done`은 빠른 업무 한 행, `issue`는 직원과 기한을 확인할 후속 조치, `review`는 추가 확인 대상입니다. `update`는 기존 직원 업무에 연결합니다. 대상이 명확하면 `target`으로 `{type:"memo"|"task",dateKey,id}`를 보냅니다. 단순 배분과 원장 자료는 수집 대상에서 제외합니다. 새로운 업무와 수기 기록이 일치하면 연결을 먼저 제안합니다.
+- `getDeskSlackJournalReview`는 업무일별 검토 목록과 처리 내역을 반환합니다. 관리자는 전체 목록에서 담당자를 지정하거나 제외할 수 있습니다. 등록은 일치하는 UID와 이름을 가진 담당자가 포털에서 직접 확인해야 합니다. 칼리에는 확정과 설정 변경 경로를 노출하지 않습니다.
+- `saveDeskSlackJournalReview`는 행별 버전과 선택한 작업을 확인합니다. 한 묶음에서 일부만 처리될 수 있으므로 결과를 행별로 확인하고 목록을 다시 읽습니다. 확정 후 `verified`와 `target`을 대상 날짜의 `getDeskDailyJournalData` 결과와 대조합니다. 통신이 중단된 경우 검토 목록에서 처리 상태를 확인한 뒤 미확인 항목만 재시도합니다.
+- 업무 본문과 보고용 복사에는 대리 작성 표기를 넣지 않습니다. `desk_portal/slack_journal_v1`에 설정, 출처 인덱스와 스레드별 검토 상태를 두고, 실제 등록 대상 날짜의 `slackReports`에 수집 주체, 수행자 UID, 확인자 UID, 출처를 분리 보관합니다. 수기 수정과 삭제·복구는 원본 출처를 바꾸지 않습니다. 일반 일지에는 원문 링크와 연결된 추가 보고만 제공합니다.
+
+### 검증
+
+`FIREBASE_DATABASE_EMULATOR_HOST`와 `FIRESTORE_EMULATOR_HOST`에 로컬 주소를 지정합니다. API 폴더에서 `node --test test/slack-journal.test.js`를 실행합니다. 포털 저장소 루트에서 `KALI_MCP_DIR`에 칼리 연결 소스 경로를 설정한 뒤 `node scripts/test-slack-journal-bridge.cjs`로 양쪽을 함께 검사합니다. 브라우저 검증은 `SCENARIO='^slack' node scripts/test-portal-operations.cjs`를 사용합니다. 실사용자 업무 자료를 입력하지 않습니다.

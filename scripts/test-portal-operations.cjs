@@ -112,7 +112,7 @@ async function journal(p,{$},shared){
           (window.draftWrites||=[]).push(payload);
           if(window.holdDraft)await holdDraft.promise;
         }
-      }else if(!['getDeskDailyJournalData','restoreDeskDailyJournalMemo','getDeskDailyJournalMemoHistory'].includes(name))return;
+      }else if(!name.includes('DeskSlackJournal') && !['getDeskDailyJournalData','restoreDeskDailyJournalMemo','getDeskDailyJournalMemoHistory'].includes(name))return;
       return journalCall(name,payload,state.cloudIdentity);
     });
     window.fetchDeskDailyJournalDataRemote_=qa.fetchJournal;
@@ -1503,7 +1503,8 @@ async function journalCloudCases(browser){
         // boundary. The outer route still rejects every external request.
         await page.exposeFunction('journalHttp',async(url,options)=>{
           const dest=new URL(url),name=dest.pathname.split('/').at(-1);
-          assert.equal(dest.origin,'https://journal-1224---desk-portal-api-furtzykzmq-du.a.run.app');
+          assert.equal(dest.origin,['getDeskDailyJournalData','saveDeskDailyJournalMemo','deleteDeskDailyJournalMemo','restoreDeskDailyJournalMemo'].includes(name)
+            ?'https://slack-journal-1226---desk-portal-api-furtzykzmq-du.a.run.app':'https://journal-1224---desk-portal-api-furtzykzmq-du.a.run.app');
           assert.equal(options.method,'POST');
           if(!name.startsWith('get'))assert.ok(options.headers['x-idempotency-key']);
           seen.add(name);
@@ -1856,6 +1857,7 @@ async function journalCloudCases(browser){
 }
 
 async function run(browser){
+  await slackJournalCases(browser);
   await journalCloudCases(browser);
   await payrollCases(browser);
   await receiptCases(browser);
@@ -2037,3 +2039,160 @@ async function run(browser){
   try {await run(browser)}finally{await browser.close()}
   if(fail.length)process.exitCode=1;
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+async function slackJournalCases(browser) {
+  const {createDeskHandlers}=await import('../services/desk-api/src/desk/handlers.js');
+  const {WORKSPACE}=await import('../services/desk-api/src/desk/slack-journal-input.js');
+  const staff=['김하늘','이보라','강수빈'].map((name,i)=>({name,uid:'qa'+i,role:'STAFF',status:'ACTIVE'}));
+  const channels=['시설-점검','업무-공유','데스크-인계','운영지원'].map((name,i)=>({name,id:'C020000000'+i}));
+  const mappings=staff.map(({uid},i)=>({uid,slackUserId:'U030000000'+i}));
+  const admin={uid:'director',role:'ADMIN',name:'관리자'};
+  const getServer=()=>createDeskHandlers({store:memory(),loadStaffDirectory:async()=>staff,
+    now:()=>day+'T04:50:00.000Z'});
+  const getSettings=api=>api.getDeskSlackJournalContext({},admin);
+  const post={channelId:channels[0].id,slackUserId:mappings[0].slackUserId,kind:'done',category:'시설',
+    summary:'4강의실 인터넷 및 프린터 작동 확인',ts:'1797734360.002500'};
+  const issue={...post,kind:'issue',part:2,workerSlackId:post.slackUserId,summary:'복합기 벨트 교체 일정 확인',dueDate:'2026-12-22'};
+  const hold={...post,kind:'issue',summary:'교재 추가 주문 수량 확인',category:'교재',ts:'1797734780.010020'};
+  const unknown={...post,slackUserId:'U9999999999',ts:'1797735770.012235',summary:'서고 재고 점검 완료'};
+  const other={...post,slackUserId:mappings[1].slackUserId,ts:'1797734200.000032',summary:'다른 근무자의 업무'};
+  async function stage(api,items) {
+    const input={dateKey:day,items};
+    const preview=await api.previewDeskSlackJournal(input,admin);
+    assert.ok(preview.success,preview.message);
+    const result=await api.saveDeskSlackJournalDrafts({...input,previewDigest:preview.previewDigest},admin);
+    assert.ok(result.success,result.message);
+    return result.results;
+  }
+  async function prepare(p,ui,server,actor) {
+    const api=await journal(p,ui,server);
+    await p.evaluate(who=>{
+      state.cloudIdentity=who;
+      window.ensureDeskDailyJournalLoaded_=qa.loadJournal;
+      state.firebaseUser={uid:who.uid,getIdToken:async()=>'test'};
+      DeskSlackJournal.reset();
+      DeskSlackJournal.sync();
+    },actor);
+    await p.locator('#slackJournalOpen').waitFor();
+    return api;
+  }
+  const sj='#slackJournal';
+  const ck='[data-field=choose]';
+  const wait=p=>p.waitForFunction(()=>document.querySelector('#slackJournal[open][aria-busy=false]'));
+  async function click(p,key) {
+    await p.locator(sj+' [data-sj='+key+']').first().click();
+    if(key!=='close') await wait(p);
+  }
+  async function open(p) {await p.locator(sj+'Open').click();await wait(p);}
+  const fits=async p=>assert.deepEqual(await p.evaluate(()=>['slackJournal','slackJournalBody','slackJournalTabs','slackJournalFooter'].filter(id=>{
+    const node=document.getElementById(id);
+    return node.scrollWidth>node.clientWidth+1;
+  })),[]);
+
+  await simulate(browser,'slack admin explicitly selects channels, verifies staff and hands off unknown users without publishing',async(p,ui)=>{
+    const server=getServer();
+    assert.ok((await server.saveDeskSlackJournalDirectory({workspace:WORKSPACE,channels,mappings,expectedRevision:''},admin)).success);
+    await prepare(p,ui,server,admin);
+    await open(p);
+    await click(p,'settings');
+    const { $ }=ui;
+    assert.equal(await $('[data-channel]:checked').count(),0);
+    assert.equal(await $('#slackJournalEnabled').isChecked(),false);
+    assert.equal(await $('[data-staff]').count(),3);
+    for(let i=0;i<4;i++) await $('[data-channel]').nth(i).click();
+    assert.equal(await $('[data-channel]:checked').count(),3);
+    assert.match(await $('#slackJournalStatus').innerText(),/최대 3개/);
+    await $('#slackJournalEnabled').check();
+    await ui.shot('slack-settings');
+    await fits(p);
+    await p.setViewportSize({width:390,height:760});
+    await fits(p);
+    await ui.shot('slack-settings-phone');
+    await click(p,'save');
+    assert.match(await $('#slackJournalStatus').innerText(),/저장 완료/);
+    await fits(p);
+    await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async v=>window.qaCopy=v}}));
+    await click(p,'request');
+    assert.match(await p.evaluate(()=>window.qaCopy),/2026-12-20.*관리자가 허용한.*초안만.*확정 등록이나 Slack 발송은 하지 마/);
+    assert.deepEqual((await getSettings(server)).channels,channels.slice(0,3));
+    assert.equal((await getSettings(server)).mappings.length,3);
+    const otherPC=await ui.device();
+    await prepare(otherPC,{$:s=>otherPC.locator(s)},server,admin);
+    await open(otherPC);
+    await click(otherPC,'settings');
+    assert.equal(await otherPC.locator('[data-channel]:checked').count(),3);
+    assert.ok(await otherPC.locator('#slackJournalEnabled').isChecked());
+    await stage(server,[unknown,post]);
+    await click(p,'reload');
+    assert.equal(await $(ck).count(),0);
+    await $('[data-tab=held]').click();
+    await click(p,'assign');
+    await $('.sj-assign select').selectOption('qa0');
+    await click(p,'choose');
+    assert.match(await $('#slackJournalStatus').innerText(),/담당자를 지정/);
+    assert.equal((await server.getDeskSlackJournalReview({dateKey:day},staff[0])).items.length,2);
+    assert.equal((await server.getDeskDailyJournalData({dateKey:day},staff[0])).memos.length,0);
+    await click(p,'close');
+  });
+
+  await simulate(browser,'slack worker selects a batch, resolves a held issue and links a thread without replacing manual writing',async(p,ui)=>{
+    const server=getServer();
+    assert.ok((await server.saveDeskSlackJournalSettings({enabled:true,revision:'',channels:channels.slice(0,3),mappings},admin)).success);
+    const {send,drain}=await prepare(p,ui,server,staff[0]);
+    const read=()=>server.getDeskDailyJournalData({dateKey:day},staff[0]);
+    const { $ }=ui;
+    await send('기존에 직접 쓴 인수인계 메모');
+    await drain();
+    const before=await read();
+    assert.equal(before.memos.length,1);
+    await stage(server,[post,issue,hold,unknown,other]);
+    await open(p);
+    assert.equal(await $(sj+' [data-sj=settings]:visible').count(),0);
+    assert.equal(await $(sj+' article').count(),2);
+    assert.doesNotMatch(await $(sj).innerText(),/다른 근무자의 업무|서고 재고/);
+    await $('[data-field=all]').check();
+    await $(sj+' article').filter({hasText:'4강의실'}).locator('textarea').fill('4강의실 인터넷 및 프린터 정상 작동 확인');
+    await fits(p);
+    await ui.shot('slack-review');
+    await p.setViewportSize({width:390,height:760});
+    await fits(p);
+    await ui.shot('slack-review-phone');
+    await click(p,'register');
+    assert.match(await $('#slackJournalStatus').innerText(),/2건을 등록/);
+    let data=await read();
+    assert.equal(data.memos.length,2);
+    assert.deepEqual(data.memos.find(m=>m.id===before.memos[0].id),before.memos[0]);
+    assert.equal(data.tasks.length,1);
+    assert.ok(data.memos.some(m=>m.text.includes('정상 작동') && m.slackReports?.length===1));
+    assert.ok(data.tasks[0].slackReports[0].permalink.endsWith('p'+post.ts.replace('.','')));
+    assert.equal((await stage(server,[post,issue])).filter(r=>r.status==='duplicate').length,2);
+    await $('[data-tab=held]').click();
+    assert.equal(await $('[data-field=all]').count(),0);
+    await $(ck).check();
+    await click(p,'register');
+    assert.match(await $('#slackJournalStatus').innerText(),/기한/);
+    await $('[data-field=dueDate]').fill('2026-12-23');
+    await click(p,'register');
+    assert.equal((await read()).tasks.length,2);
+    await click(p,'close');
+    await $('.desk-note-body .sj-source').first().waitFor();
+    await stage(server,[{...post,kind:'update',threadTs:post.ts,ts:'1797736120.044239',summary:'출력물 품질 재확인'}]);
+    await open(p);
+    await $('[data-tab=held]').click();
+    const link=$('[data-field=link]');
+    const target=await link.locator('option').filter({hasText:'정상 작동'}).getAttribute('value');
+    await link.selectOption(target);
+    await $(ck).check();
+    await click(p,'register');
+    data=await read();
+    assert.equal(data.memos.length,2);
+    assert.equal(data.memos.find(m=>m.text.includes('정상 작동')).slackReports.length,2);
+    await p.setViewportSize({width:1360,height:900});
+    await $('[data-tab=past]').click();
+    await ui.shot('slack-results');
+    assert.equal(await $(sj+' article').count(),4);
+    await click(p,'close');
+    assert.equal(await $('.desk-note-body .sj-sources a').count(),2);
+    assert.doesNotMatch(await $('.desk-note-body').allTextContents().then(v=>v.join(' ')),/칼리|대리 작성/);
+  });
+}

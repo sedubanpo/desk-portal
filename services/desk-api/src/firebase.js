@@ -73,6 +73,7 @@ export function createFirebaseDependencies({ projectId, checkRevokedTokens, lega
       ...createDeskHandlers({
         store: createDeskStore(legacyDatabase),
         loadStaffDirectory: () => loadStaffDirectory(firestore),
+        loadSlackStaff: () => loadSlackStaff(firestore),
         loadRewardStudents: async () => {
           const snapshot = await firestore.collection('students').get();
           return snapshot.docs.map(doc => ({...doc.data(),id:doc.id})).filter(s => !s.isAlias && s.identityStatus !== 'ALIAS' && s.active !== false && s.isActive !== false && !/^(INACTIVE|DISABLED|DELETED|STOPPED|WITHDRAWN|PAUSED|중지|중지생|퇴원|퇴원생|휴원|휴원생|비활성|삭제)$/.test(String(s.status || s.registrationStatus || s.enrollmentStatus || '').toUpperCase()) && (s.active === true || s.isActive === true || /^(ACTIVE|REGISTERED|ENROLLED|CURRENT|RETURNING|재원|재원생|등록)$/.test(String(s.status || s.registrationStatus || s.enrollmentStatus || '').toUpperCase()))).map(s => ({id:s.id,name:s.name || s.studentName || '',school:s.school || '',grade:String(s.grade || '')})).filter(s=>s.name).sort((a,b)=>a.name.localeCompare(b.name,'ko'));
@@ -101,6 +102,19 @@ export function createFirebaseDependencies({ projectId, checkRevokedTokens, lega
     },
     runIdempotent: createIdempotencyExecutor(firestore)
   };
+}
+
+// An old profile or a shift on the calendar is not proof of current employment.
+export async function loadSlackStaff(firestore) {
+  const users = await firestore.collection('users').where('role','in',['STAFF','DESK']).get();
+  const active = users.docs.filter(d=>d.data()?.status==='ACTIVE');
+  if (!active.length) return [];
+  const linked = await firestore.getAll(...active.map(d=>firestore.collection('userAppAccess').doc(d.id)));
+  const allowed = new Set(linked.filter(d=>d.data()?.apps?.deskPortal===true).map(d=>d.id));
+  return active.filter(d=>allowed.has(d.id)).map(d=>{
+    const {name,status,role,disabled,active,isActive,employmentStatus,staffPosition}=d.data();
+    return {uid:d.id,name,status,role,disabled,active,isActive,employmentStatus,staffPosition};
+  });
 }
 
 async function loadStaffDirectory(firestore, roles = ['STAFF']) {

@@ -1,3 +1,4 @@
+import { withSlackReports } from './journal-sources.js';
 import { dailyTask, dateKey, isSharedTask, newId, rtdbKey, workerKey } from './normalizers.js';
 
 const TRACKED = [
@@ -44,6 +45,37 @@ function permission(before, task, identity) {
   return '';
 }
 
+// Manual and reviewed Slack tasks share the same version, history and attribution rules.
+export function recordJournalTask(day, task, before, identity, stamp, eventId, removing = false) {
+  const id = task.id;
+  const changes = TRACKED.filter(field => JSON.stringify(before?.[field]) !== JSON.stringify(task[field]));
+  task.version = (before?.version || 0) + 1;
+  task.updatedAt = stamp;
+  task.updatedByUid = String(identity.uid || '');
+  task.updatedByName = String(identity.name || '');
+  task.completedAt = task.completed ? (before?.completedAt || stamp) : '';
+  task.deletedAt = removing ? stamp : '';
+  task.deletedByUid = removing ? String(identity.uid || '') : '';
+  task.deletedByName = removing ? String(identity.name || '') : '';
+  const event = {
+    id: eventId,
+    version: task.version,
+    action: removing ? 'DELETED' : !before ? 'CREATED' :
+      before.progressStatus !== task.progressStatus ? 'STATUS_CHANGED' : 'UPDATED',
+    createdAt: stamp,
+    actorUid: String(identity.uid || ''),
+    actorName: String(identity.name || '계정 정보 없음'),
+    changes,
+    before: before ? snapshot(before) : null,
+    after: snapshot(task)
+  };
+  day.tasks = { ...(day.tasks || {}), [id]: task };
+  day.taskHistory = {
+    ...(day.taskHistory || {}),
+    [id]: { ...(day.taskHistory?.[id] || {}), [eventId]: event }
+  };
+}
+
 export function createJournalTaskMethods({ store, now, journalPath, pendingPath }) {
   async function persist(payload, identity, removing = false) {
     if (!allowed(identity)) return fail('인증된 데스크 계정이 필요합니다.');
@@ -57,7 +89,7 @@ export function createJournalTaskMethods({ store, now, journalPath, pendingPath 
     const eventId = newId();
     let error = '';
     let saved;
-    await store.transaction(`${journalPath}/${key}`, current => {
+    const savedDay = await store.transaction(`${journalPath}/${key}`, current => {
       error = '';
       saved = undefined;
       const day = { ...(current || {}) };
@@ -93,8 +125,7 @@ export function createJournalTaskMethods({ store, now, journalPath, pendingPath 
       task.createdAt = before ? before.createdAt : stamp;
       task.createdByUid = before ? before.createdByUid : String(identity.uid || '');
       task.createdByName = before ? before.createdByName : String(identity.name || '');
-      const changes = TRACKED.filter(field => JSON.stringify(before?.[field]) !== JSON.stringify(task[field]));
-      if (before && !changes.length) {
+      if (before && TRACKED.every(field => JSON.stringify(before[field]) === JSON.stringify(task[field]))) {
         saved = before;
         return current ?? null;
       }
@@ -102,31 +133,7 @@ export function createJournalTaskMethods({ store, now, journalPath, pendingPath 
       if (before && requestedVersion !== undefined && requestedVersion !== before.version) {
         return reject('다른 변경이 먼저 저장되었습니다. 새로고침 후 다시 확인해 주세요.');
       }
-      task.version = (before?.version || 0) + 1;
-      task.updatedAt = stamp;
-      task.updatedByUid = String(identity.uid || '');
-      task.updatedByName = String(identity.name || '');
-      task.completedAt = task.completed ? (before?.completedAt || stamp) : '';
-      task.deletedAt = removing ? stamp : '';
-      task.deletedByUid = removing ? String(identity.uid || '') : '';
-      task.deletedByName = removing ? String(identity.name || '') : '';
-      const event = {
-        id: eventId,
-        version: task.version,
-        action: removing ? 'DELETED' : !before ? 'CREATED' :
-          before.progressStatus !== task.progressStatus ? 'STATUS_CHANGED' : 'UPDATED',
-        createdAt: stamp,
-        actorUid: String(identity.uid || ''),
-        actorName: String(identity.name || '계정 정보 없음'),
-        changes,
-        before: before ? snapshot(before) : null,
-        after: snapshot(task)
-      };
-      day.tasks = { ...(day.tasks || {}), [id]: task };
-      day.taskHistory = {
-        ...(day.taskHistory || {}),
-        [id]: { ...(day.taskHistory?.[id] || {}), [eventId]: event }
-      };
+      recordJournalTask(day, task, before, identity, stamp, eventId, removing);
       saved = task;
       return day;
     });
@@ -135,7 +142,7 @@ export function createJournalTaskMethods({ store, now, journalPath, pendingPath 
     await store.update('', {
       [`${pendingPath}/${id}`]: saved.completed || saved.deleted ? null : saved
     });
-    return { success: true, dateKey: key, ...(removing ? { id } : {}), task: saved };
+    return { success: true, dateKey: key, ...(removing ? { id } : {}), task: withSlackReports(savedDay, 'task', saved) };
   }
 
   return {

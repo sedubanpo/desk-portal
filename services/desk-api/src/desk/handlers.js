@@ -4,6 +4,8 @@ import { prepareMessageTemplates } from './message-templates.js';
 import { prepareResponseLog } from './response-log.js';
 import { buildHubNotifications } from './hub-notifications.js';
 import { createJournalDraftMethods } from './journal-drafts.js';
+import { createSlackJournalMethods } from './slack-journal.js';
+import { withSlackReports } from './journal-sources.js';
 import { createJournalMemoMethods } from './journal-memos.js';
 import { createJournalTaskMethods } from './task-service.js';
 import {
@@ -53,6 +55,7 @@ export const DESK_READ_METHODS = new Set([
   'getDeskScheduleDayHistory',
   'getDeskAttendanceMonthData',
   'getDeskCalendarEvents',
+  'getDeskSlackJournalContext', 'previewDeskSlackJournal', 'getDeskSlackJournalReview',
   'getDeskDailyJournalData', 'getDeskJournalDrafts', 'getDeskJournalDraftHistory', 'getDeskDailyJournalMemoHistory',
   'getDeskDailyJournalPendingTasks',
   'getDeskDailyJournalTaskLedger',
@@ -69,6 +72,7 @@ export const DESK_WRITE_METHODS = new Set([
   'saveDeskRoutineTemplate','deleteDeskRoutineTemplate','prepareDeskRoutineDay','updateDeskRoutineDay', 'saveDeskBreak', 'saveDeskOffice', 'saveDeskReward',
   'saveDeskScheduleEntry', 'deleteDeskScheduleEntry', 'batchUpdateDeskScheduleEntries',
   'saveDeskAttendancePunch', 'saveDeskAttendanceCorrectionRequest', 'saveDeskAttendanceCorrectionDecision',
+  'saveDeskSlackJournalDirectory', 'saveDeskSlackJournalSettings', 'saveDeskSlackJournalDrafts', 'saveDeskSlackJournalReview',
   'saveDeskJournalDraft', 'deleteDeskJournalDraft', 'restoreDeskJournalDraft', 'restoreDeskDailyJournalMemo',
   'saveDeskDailyJournalTask', 'deleteDeskDailyJournalTask', 'saveDeskDailyJournalMemo', 'deleteDeskDailyJournalMemo',
   'adjustDeskSupplyConsumable', 'saveDeskSupplyConsumable', 'deleteDeskSupplyConsumable',
@@ -85,7 +89,7 @@ export const DESK_ATTENDANCE_ADMIN_METHODS = new Set(['saveDeskAttendanceCorrect
 
 export const DESK_METHODS = new Set([...DESK_READ_METHODS, ...DESK_WRITE_METHODS]);
 
-export function createDeskHandlers({ store, now = () => new Date().toISOString(), loadStaffDirectory = async () => [], loadStaffIcons = async () => [], loadRewardStudents = async () => [], subscriptionBilling = { capabilities: () => ({}), sync: async () => { throw new Error('구독 청구 연동이 설정되지 않았습니다.'); } } }) {
+export function createDeskHandlers({ store, now = () => new Date().toISOString(), loadStaffDirectory = async () => [], loadSlackStaff = loadStaffDirectory, loadStaffIcons = async () => [], loadRewardStudents = async () => [], subscriptionBilling = { capabilities: () => ({}), sync: async () => { throw new Error('구독 청구 연동이 설정되지 않았습니다.'); } } }) {
   if (!store) throw new TypeError('desk store is required.');
 
   const handlers = {
@@ -384,8 +388,8 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       const key = dateKey(payload.dateKey);
       if (!key) return failure('dateKey가 올바르지 않습니다.');
       const stored = await store.get(`${PATHS.journal}/${key}`) || {};
-      const tasks = Object.entries(stored.tasks || {}).map(([id, item]) => dailyTask(item, id, key, "")).filter(item => !item.deleted).sort(compareDailyTasks);
-      const memos = Object.entries(stored.memos || {}).map(([id, item]) => dailyMemo(item, id, key, now())).sort(compareDailyMemos);
+      const tasks = Object.entries(stored.tasks || {}).map(([id, item]) => withSlackReports(stored,'task',dailyTask(item, id, key, ""))).filter(item => !item.deleted).sort(compareDailyTasks);
+      const memos = Object.entries(stored.memos || {}).map(([id, item]) => withSlackReports(stored,'memo',dailyMemo(item, id, key, now()))).sort(compareDailyMemos);
       return { success: true, dateKey: key, tasks, memos };
     },
 
@@ -395,8 +399,8 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       const workers = new Set((Array.isArray(payload.workers) ? payload.workers : []).map(workerKey).filter(Boolean));
       const seen = new Set();
       const tasks = [];
-      const add = (raw, id, fallbackDate) => {
-        const task = dailyTask(raw, id, fallbackDate, "");
+      const add = (raw, id, fallbackDate, day) => {
+        const task = withSlackReports(day,'task',dailyTask(raw, id, fallbackDate, ""));
         if (!task.id || seen.has(task.id) || !task.dateKey || task.dateKey >= before || task.completed || task.deleted) return;
         if (!isSharedTask(task) && workers.size && !workers.has(workerKey(task.worker))) return;
         seen.add(task.id);
@@ -408,7 +412,7 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       for (const [storedDate, day] of Object.entries(journal || {})) {
         for (const [id, item] of Object.entries(day?.tasks || {})) {
           canonicalIds.add(id);
-          add(item, id, storedDate);
+          add(item, id, storedDate, day);
         }
       }
       for (const [id, item] of Object.entries(indexed || {})) {
@@ -425,7 +429,7 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
       const tasks = [];
       for (const [storedDate, day] of Object.entries(stored)) {
         for (const [id, raw] of Object.entries(day?.tasks || {})) {
-          const task = dailyTask(raw, id, storedDate, "");
+          const task = withSlackReports(day,'task',dailyTask(raw, id, storedDate, ""));
           if (!includeShared && isSharedTask(task)) continue;
           if (!includeRoutine && (task.dateKey === '2099-12-31' || workerKey(task.worker) === workerKey('루틴업무'))) continue;
           tasks.push(task);
@@ -451,6 +455,7 @@ export function createDeskHandlers({ store, now = () => new Date().toISOString()
 
     ...createJournalTaskMethods({ store, now, journalPath: PATHS.journal, pendingPath: PATHS.pending }),
 
+    ...createSlackJournalMethods({store,now,loadStaffDirectory:loadSlackStaff,journalPath:PATHS.journal,pendingPath:PATHS.pending}),
     ...createJournalDraftMethods({ store, now }),
     ...createJournalMemoMethods({ store, now, journalPath: PATHS.journal }),
 

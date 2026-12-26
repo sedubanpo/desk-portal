@@ -463,6 +463,7 @@ window.DeskMemoDrafts = (() => {
   function resetView() {
     cloud?.reset();
     window.DeskJournalHistory?.reset();
+    window.DeskSlackJournal?.reset();
     composerContext = '';
     resumeFocus = null;
     state.desk.daily.editingMemoId = '';

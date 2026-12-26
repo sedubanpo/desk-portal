@@ -389,8 +389,14 @@ test('payroll reads, exports and finalization use the same billing revision', as
   const fn = source.match(/function deskMethodBase_\(fnName, payload\) \{([\s\S]*?)\n    \}/)[1];
   const base = new Function('fnName', 'DESK_CLOUD_API_BASE', 'payload', fn);
   assert.match(base('savePayrollIntranetRequest', 'existing'), /^https:\/\/req-365f065---desk-portal-api-furtzykzmq-du\.a\.run\.app$/);
-  for (const name of ["getDeskJournalDrafts","saveDeskJournalDraft","deleteDeskJournalDraft","getDeskJournalDraftHistory","restoreDeskJournalDraft","getDeskDailyJournalMemoHistory","restoreDeskDailyJournalMemo","getDeskDailyJournalData","saveDeskDailyJournalMemo","deleteDeskDailyJournalMemo"]) {
+  for (const name of ["getDeskJournalDrafts","saveDeskJournalDraft","deleteDeskJournalDraft","getDeskJournalDraftHistory","restoreDeskJournalDraft","getDeskDailyJournalMemoHistory"]) {
     assert.equal(base(name, 'existing'), 'https://journal-1224---desk-portal-api-furtzykzmq-du.a.run.app', name);
+  }
+  for (const name of ["getDeskSlackJournalContext","saveDeskSlackJournalSettings","getDeskSlackJournalReview","saveDeskSlackJournalReview",
+           "getDeskDailyJournalData","saveDeskDailyJournalMemo","deleteDeskDailyJournalMemo","restoreDeskDailyJournalMemo",
+           "getDeskDailyJournalTaskLedger","getDeskDailyJournalPendingTasks","getDeskDailyJournalTaskHistory","saveDeskDailyJournalTask","deleteDeskDailyJournalTask"]) {
+    assert.equal(base(name, 'existing'), 'https://slack-journal-1226---desk-portal-api-furtzykzmq-du.a.run.app', name);
+    assert.ok(source.includes(name + ': true'), name);
   }
   const operations = 'https://ops-1224---desk-portal-api-furtzykzmq-du.a.run.app';
   for (const name of ['getPayrollMonthSummary','getPayrollMonthlyAnalysis','getPayrollWorkbookExport','savePayrollFinalization',

@@ -1,3 +1,4 @@
+import { withSlackReports } from './journal-sources.js';
 import { dailyMemo, newId, rtdbKey, workerKey } from './normalizers.js';
 import { canWriteWorker, journalDate, retireSubmittedDrafts } from './journal-drafts.js';
 
@@ -44,7 +45,7 @@ export function createJournalMemoMethods({ store, now, journalPath }) {
     // Keep the visible rows and their immutable before-images together. All other
     // fields of the day (including task history and office state) survive retries.
     let result;
-    await store.transaction(`${journalPath}/${date}`, data => {
+    const savedDay = await store.transaction(`${journalPath}/${date}`, data => {
       const day = data || {};
       const before = normalized(day.memos?.[id], id, date, at);
       const history = day.memoHistory?.[id];
@@ -90,6 +91,7 @@ export function createJournalMemoMethods({ store, now, journalPath }) {
       // error. An exact memo replay above never appends a second history entry.
       await retireSubmittedDrafts(store, identity, input, payload.draftRefs, at);
     }
+    if (result?.memo) result.memo = withSlackReports(savedDay, 'memo', result.memo);
     return result;
   }
 
