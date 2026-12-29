@@ -204,6 +204,12 @@ async function run(){
         Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>window.copied=t}});
         window.fetch=async(url,opts)=>{
           if(!String(url).includes('/v1/training/'))return orig(url,opts);
+          if(String(url).endsWith('/reminders')){
+            window.alertCalls.push({url,cache:opts.cache,token:opts.headers.Authorization});
+            const payload=structuredClone(window.alertQA);
+            if(window.holdAlert)await new Promise(resolve=>window.releaseAlert=resolve);
+            return Response.json(payload);
+          }
           if(!opts.body)return Response.json(data);
           const key=url.split('/').pop(),body=JSON.parse(opts.body);
           const row={...body,id:body.id||'created',version:body.version+1};
@@ -211,6 +217,111 @@ async function run(){
           return Response.json(row);
         };
       });
+      await p.evaluate(()=>{
+        const q=window.trainingQA;
+        window.alertCalls=[];
+        window.alertQA={uid:q.user.uid,year:'2026',items:[
+          {kind:'check',status:'retry',businessId:'b',name:'테스트 2관'},
+          {kind:'check',status:'applied',businessId:'a',name:'확인 대기 기관'},
+          ...q.courses.map(c=>({kind:'course',courseId:c.id,name:c.name,mode:c.mode,status:q.records.find(r=>r.courseId===c.id).status}))
+        ]};
+        window.loginFixture=()=>{
+          showEntryGate();
+          state.cloudIdentity={...q.user,apps:{deskPortal:true}};
+          state.desk.activeTab='dailyJournal';
+          enterDeskPortal_();
+        };
+        window.loginFixture();
+        enterDeskPortal_();
+      });
+      const reminder='.tr-reminder[open]';
+      await shown(reminder);
+      assert.equal(await $(reminder).count(),1);
+      assert.equal(await $('.tr-reminder-item').count(),2);
+      assert.match(await $(reminder).innerText(),/테스트 2관/);
+      assert.doesNotMatch(await $(reminder).innerText(),/아동학대 신고의무자|확인 대기 기관|인식개선|긴급복지|장애인학대|검수 대기/);
+      const calls=await p.evaluate(()=>window.alertCalls);
+      assert.equal(calls.length,1);assert.match(calls[0].url,/training\/2026\/reminders$/);
+      assert.equal(calls[0].cache,'no-store');assert.equal(calls[0].token,'Bearer test');
+      await $('.tr-reminder-item').filter({hasText:'성희롱'}).click();
+      await shown('.tr-dialog');
+      assert.equal(await $('[aria-controls=deskHrTrainingContent]').getAttribute('aria-pressed'),'true');
+      assert.match(await $('.tr-course-guide').innerText(),/성희롱/);
+      assert.match(await $('.tr-course-guide a').getAttribute('href'),/#harassment$/);
+      await click('.tr-dialog [data-act=close]');
+      await p.evaluate(()=>window.loginFixture());
+      await $('.tr-reminder-item').filter({hasText:'테스트 2관'}).click();
+      await shown('#trCheckDetails');
+      assert.equal(await $('.tr-check [name=business]').inputValue(),'b');
+      assert.match(await $('.tr-instructions').innerText(),/두 번째 관/);
+      await p.evaluate(()=>{
+        const q=window.alertQA;
+        q.items.find(item=>item.courseId==='child').status='revision';
+        q.items.find(item=>item.courseId==='disability').status='missing';
+        q.items[0].name='테스트 2관';
+        q.items[0].status='pending';
+        window.loginFixture();
+      });
+      await shown(reminder);
+      assert.equal(await $('.tr-reminder-item').count(),4);
+      assert.match(await $(reminder).innerText(),/보완하기/);
+      const courseLinks=await $('.tr-reminder-row a[target="_blank"]').evaluateAll(nodes=>nodes.map(a=>a.href));
+      assert.equal(courseLinks.length,2);
+      for(const url of courseLinks)assert.ok(url.startsWith('https://www.gseek.kr/')&&fs.readFileSync('docs/training-guide.html','utf8').includes(url));
+      for(const width of widths){
+        await p.setViewportSize({width,height:width<700?670:950});
+        const overflow=await $(reminder).evaluate(d=>[d,...d.querySelectorAll('button,section')].some(el=>el.scrollWidth>el.clientWidth+1||el.getBoundingClientRect().right>innerWidth));
+        assert.equal(overflow,false,'login reminder '+width);
+        if([320,390,1440].includes(width))await shot('login-alert'+width);
+      }
+      await $('.tr-reminder-item').filter({hasText:'아동학대 신고의무자 교육'}).click();
+      await shown('.tr-status:not(:empty)');
+      assert.match(await $('.tr-status').innerText(),/처리 상태가 변경/);
+      assert.equal(await $('.tr-dialog[open]').count(),0);
+      await p.evaluate(()=>{
+        window.trainingQA.records[2].status='missing';
+        window.loginFixture();
+      });
+      await $('.tr-reminder-item').filter({hasText:'장애인 인식개선 교육'}).click();
+      await shown('.tr-dialog');
+      assert.match(await $('.tr-course-guide a').getAttribute('href'),/#disability$/);
+      await click('.tr-dialog [data-act=close]');
+      await p.evaluate(()=>{
+        window.trainingQA.records[2].status='submitted';
+        window.alertQA.items=[{kind:'check',status:'unassigned'}];
+        window.loginFixture();
+      });
+      await click('.tr-reminder-item');
+      await shown('.tr-check');
+      await p.waitForFunction(()=>document.activeElement?.name==='business');
+      assert.equal(await $('#trCheckDetails').isVisible(),false);
+      await p.evaluate(()=>window.loginFixture());
+      await shown(reminder);await p.keyboard.press('Escape');await shown(reminder,false);
+      await p.evaluate(()=>enterDeskPortal_());
+      assert.equal(await $(reminder).count(),0);
+      await p.evaluate(()=>{
+        window.alertQA.items=[];
+        window.loginFixture();
+      });
+      await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      assert.equal(await $(reminder).count(),0);
+      await p.evaluate(()=>{
+        window.alertQA.items=[{kind:'check',status:'pending',name:'이전 계정 기관',businessId:'a'}];
+        window.holdAlert=true;
+        window.loginFixture();
+      });
+      await p.waitForFunction(()=>!!window.releaseAlert);
+      await p.evaluate(()=>{
+        showEntryGate();
+        window.releaseAlert();window.holdAlert=false;
+        state.cloudIdentity.role='INSTRUCTOR';
+        enterDeskPortal_();
+      });
+      await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      assert.equal(await $(reminder).count(),0);
+      await p.evaluate(()=>{state.cloudIdentity.role='STAFF';document.getElementById('deskWelcome')?.remove();});
+      await p.setViewportSize({width:1440,height:950});
+      console.log('PASS personal login alert, pending exclusions, duplicate entry, stale status, logout and direct navigation');
       await selectTab('recruiting');
       await click('[aria-controls=deskHrTrainingContent]');
       await shown('.tr-lesson');
