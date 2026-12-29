@@ -4,6 +4,7 @@ import {siblingIdsForDocuments} from './student-siblings.js';
 // This reader has no writes. Future lessons never enlarge today's unpaid amount.
 import {createReadCache} from '../payroll/read-cache.js';
 import {isActiveStudent} from './handlers.js';
+import {rolloverApplies, statusMonth} from './graduation.js';
 import {monthName,snapshotId,studentName} from './normalizers.js';
 import {openingMonths,studentOpening} from './accrual-opening.js';
 import {savedBillingLessons,projectMonthlyLessons,estimatedCharge,readCarriedFees,inheritFees,
@@ -119,47 +120,87 @@ export function chargesByDeskName(roster, evidence, monthlyLinks, portalLinks, c
     [name, link.reason ? link : charges.get(link.studentId) || {reason:'수업 자료 없음'}]));
 }
 export function createAccrualReader(db,{now=()=>new Date(),includeIdentity=false}={}) {
-  const cache=createReadCache({ttlMs:2*60*1000,maxEntries:4}), inflight=new Map(),runHistory=historyQueue();
-  return async function getTuitionAccruals({monthName:input,forceRefresh=false}={}){
-    const monthKey=monthName(input);
-    if(!/^\d{2}-\d{2}s$/.test(monthKey))return {success:false,message:'정산 월을 확인해 주세요.'};
-    const month='20'+monthKey.slice(0,5),through=dayInSeoul(now());
-    const key=month+'|'+through;
-    if(inflight.has(key))return inflight.get(key);
-    const task=cache.read(key,async()=>{
+  const prepared=createReadCache({ttlMs:120000,maxEntries:4});
+  const completed=createReadCache({ttlMs:120000,maxEntries:4});
+  let generation=0;
+  const inflight=new Map(),runHistory=historyQueue();
+  async function cached(cache,key,forceRefresh,load) {
+    if (inflight.has(key)) return inflight.get(key);
+    const task=cache.read(key,load,{forceRefresh:forceRefresh===true}).then(entry=>entry.value);
+    inflight.set(key,task);
+    try { return await task; } finally { inflight.delete(key); }
+  }
+  async function prepare(monthKey,through,forceRefresh) {
+    const month='20'+monthKey.slice(0,5);
+    const previous=monthName(new Date(Date.UTC(+month.slice(0,4),+month.slice(5)-2,1)).toISOString().slice(0,7));
+    return cached(prepared,'roster|'+month+'|'+through,forceRefresh,async()=>{
       const inMonth=(collection,field)=>db.collection(collection).where('month','==',month).select(field).limit(5001).get();
-      const [current,legacy,drafts,rosterSnap,session,snapshot,monthly,portal]=await Promise.all([
+      const [current,legacy,drafts,rosterSnap,session,snapshot,monthly,portal,prior]=await Promise.all([
         inMonth('intranetStudentPeriods','studentId'),inMonth('intranetLegacyPeriods','studentId'),inMonth('intranetLessonDrafts','lesson.studentId'),
-        db.collection('students').select('name','studentName','mergedInto','isAlias','status','identityStatus','registrationStatus','enrollmentStatus','active','isActive',...(includeIdentity?['motherContact','motherPhone','fatherContact','fatherPhone','canonicalStudentId','campusId','school','grade']:[])).limit(5001).get(),
+        db.collection('students').select('name','studentName','mergedInto','isAlias','status','identityStatus','registrationStatus','enrollmentStatus','active','isActive','graduation','pausedAt','stoppedAt','statusChangedAt','updatedAt',...(includeIdentity?['motherContact','motherPhone','fatherContact','fatherPhone','canonicalStudentId','campusId','school','grade']:[])).limit(5001).get(),
         db.doc('intranetLessonSessionDecisions/'+month).get(),db.doc('tuitionMonthSnapshots/'+snapshotId(monthKey)).get(),
         db.collection('intranetDeskStudentMappings').where('month','==',month).select('studentId','deskName').limit(5001).get(),
-        db.collection('tuitionIdentityLinks').select('studentName','studentId').limit(5001).get()
+        db.collection('tuitionIdentityLinks').select('studentName','studentId').limit(5001).get(),
+        db.doc('tuitionMonthSnapshots/'+snapshotId(previous)).get()
       ]);
       const roster=bounded(rosterSnap).map(doc=>{const s=doc.data();return {id:doc.id,name:studentName(s.name||s.studentName),active:isActiveStudent(s),isAlias:!!(s.mergedInto||s.isAlias||s.status==='MERGED'||s.identityStatus==='ALIAS')};});
       const validIds=new Set(roster.filter(s=>!s.isAlias&&s.name).map(s=>s.id));
       const ids=[...new Set([...bounded(current),...bounded(legacy),...bounded(drafts)].map(d=>d.data().studentId||d.data().lesson?.studentId).filter(id=>validIds.has(id)))];
       const decisions=Object.fromEntries((session.data()?.records||[]).map(r=>[r.key,r.decision]));
       const summary=snapshot.data()||{};
-      const evidence=[...(summary.rows||[]),...(summary.payments||[])], monthLinks=bounded(monthly).map(d=>d.data()),portalLinks=bounded(portal).map(d=>d.data());
+      const evidence=[...(summary.rows||[]),...(summary.payments||[])].map(({studentName,studentId})=>({studentName,studentId}));
+      const monthLinks=bounded(monthly).map(d=>d.data()),portalLinks=bounded(portal).map(d=>d.data());
       // A student with a carried balance can have no lesson document in the selected month.
       const deskNames=new Set(evidence.map(r=>studentName(r.studentName).normalize('NFC')));
       const eligible=new Set([...ids,...roster.filter(s=>s.active||deskNames.has(s.name.normalize('NFC'))).map(s=>s.id),
         ...[...monthLinks,...portalLinks].filter(l=>deskNames.has(studentName(l.deskName||l.studentName).normalize('NFC'))).map(l=>l.studentId),
         ...evidence.map(e=>e.studentId)]);
-      const charges=await readCharges(db,[...eligible].filter(id=>validIds.has(id)),month,through,decisions,roster,runHistory);
+      const previousRows=prior.data()?.rows || [];
+      const priorIds=new Set(previousRows.map(row=>row.studentId));
+      const priorNames=new Set(previousRows.filter(row=>!row.studentId).map(row=>studentName(row.studentName).normalize('NFC')));
+      const rolling=new Set();
+      for (const doc of rosterSnap.docs) {
+        const student=doc.data();
+        if (!validIds.has(doc.id) || !rolloverApplies(student,monthKey,monthName(through.slice(0,7)))) continue;
+        if (!eligible.has(doc.id) && !priorIds.has(doc.id) && !priorNames.has(studentName(student.name||student.studentName).normalize('NFC'))
+          && statusMonth(student)!==previous) continue;
+        rolling.add(doc.id);
+        eligible.add(doc.id);
+      }
+      // Price only rollover candidates on the summary path. Other students'
+      // lesson histories are needed only when the amount columns are requested.
+      const charges=await readCharges(db,[...rolling],month,through,decisions,roster,runHistory);
+      const remaining=[...eligible].filter(id=>validIds.has(id)&&!rolling.has(id));
+      const identity=new Map();
       if (includeIdentity) {
-        const siblings = siblingIdsForDocuments(rosterSnap.docs);
+        const siblings=siblingIdsForDocuments(rosterSnap.docs);
         for (const doc of rosterSnap.docs) {
-          const charge = charges.get(doc.id), student = doc.data();
-          if (!charge || (student.campusId && student.campusId !== 'banpo')) continue;
-          charges.set(doc.id, {...charge, studentId:doc.id, siblingIds:[...(siblings.get(doc.id)||[])],
-            school:String(student.school||''), grade:String(student.grade||'')});
+          const student=doc.data();
+          if (!eligible.has(doc.id) || (student.campusId && student.campusId !== 'banpo')) continue;
+          identity.set(doc.id,{studentId:doc.id,siblingIds:[...(siblings.get(doc.id)||[])],
+            school:String(student.school||''),grade:String(student.grade||'')});
         }
       }
-      const byName=chargesByDeskName(roster,evidence,monthLinks,portalLinks,charges);
+      return {revision:++generation,month,roster,remaining,identity,decisions,evidence,monthLinks,portalLinks,charges};
+    });
+  }
+  const read=async ({monthName:input,forceRefresh=false}={})=>{
+    const monthKey=monthName(input),through=dayInSeoul(now());
+    if (!/^\d{2}-\d{2}s$/.test(monthKey)) return {success:false,message:'정산 월을 확인해 주세요.'};
+    const {revision,month,roster,remaining,identity,decisions,evidence,monthLinks,portalLinks,charges:rolling}
+      =await prepare(monthKey,through,forceRefresh);
+    return cached(completed,'amounts|'+revision,false,async()=>{
+      const charges=await readCharges(db,remaining,month,through,decisions,roster,runHistory);
+      for (const [id,charge] of rolling) charges.set(id,charge);
+      for (const [id,fields] of identity) if (charges.has(id)) charges.set(id,{...charges.get(id),...fields});
+      const visible=roster.map(s=>rolling.get(s.id)?.opening>0?{...s,active:true}:s);
+      const byName=chargesByDeskName(visible,evidence,monthLinks,portalLinks,charges);
       return {success:true,monthName:monthKey,through,computedAt:now().toISOString(),modelVersion:billingModelVersion,byName};
-    },{forceRefresh:forceRefresh===true}).then(result=>result.value);
-    inflight.set(key,task);
-    try{return await task;}finally{inflight.delete(key);}
+    });
   };
+  read.openings=async ({monthName:monthKey,forceRefresh})=>{
+    const {charges}=await prepare(monthKey,dayInSeoul(now()),forceRefresh);
+    return new Map([...charges].map(([id,charge])=>[id,charge.opening]));
+  };
+  return read;
 }

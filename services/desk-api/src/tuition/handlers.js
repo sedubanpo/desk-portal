@@ -1,3 +1,4 @@
+import {excludedByGraduation, stopped, tuitionRoster} from './graduation.js';
 import { createAssigneeHandlers } from './assignees.js';
 import { createJointHandlers } from './joint.js';
 import { salesBreakdown, settlementDate } from './sales.js';
@@ -78,6 +79,7 @@ export function createTuitionHandlers({ store, readJointAccruals, loadStaffDirec
     return value instanceof Date ? value : new Date(value);
   };
   const nowIso = () => nowDate().toISOString();
+  const currentMonth = () => monthName(formatDateKey(nowDate(), timeZone).slice(0,7));
 
   const scheduleProfiles = createScheduleProfiles(store);
   const handlers = {
@@ -145,7 +147,7 @@ export function createTuitionHandlers({ store, readJointAccruals, loadStaffDirec
       if (!months.length) return failure('Firestore 수강료 월 인덱스가 비어 있습니다. 수강료 Firebase 마이그레이션을 먼저 실행해 주세요.');
       const selectedMonth = monthName(formatDateKey(nowDate(), timeZone).slice(0, 7));
       if (!months.includes(selectedMonth)) months.unshift(selectedMonth);
-      const summary = await buildMonthSummary(store, { monthName: selectedMonth, months });
+      const summary = await buildMonthSummary(store, { monthName: selectedMonth, months }, currentMonth());
       return { success: true, months, selectedMonth, summary };
     },
 
@@ -153,7 +155,7 @@ export function createTuitionHandlers({ store, readJointAccruals, loadStaffDirec
       const months = await loadMonths(store);
       const selectedMonth = monthName(payload.monthName) || months[0];
       if (!selectedMonth) return failure('Firestore 수강료 월 인덱스가 비어 있습니다. 수강료 Firebase 마이그레이션을 먼저 실행해 주세요.');
-      return buildMonthSummary(store, { ...payload, monthName: selectedMonth, months: months.length ? months : [selectedMonth] });
+      return buildMonthSummary(store, { ...payload, monthName: selectedMonth, months: months.length ? months : [selectedMonth] }, currentMonth());
     },
 
     async getTuitionPaymentHistory(payload = {}) {
@@ -229,9 +231,10 @@ export function createTuitionHandlers({ store, readJointAccruals, loadStaffDirec
       if (!month) return failure('생성할 수강료 월 정보가 올바르지 않습니다.');
       if (!requestId) return failure('월 생성 요청 식별자가 없습니다. 다시 시도해 주세요.');
 
-      const studentDocuments = await loadActiveStudentDocuments(store);
+      const roster = await tuitionRoster(store, month, currentMonth(), true);
+      const studentDocuments = [...roster.students.filter(isActiveStudent), ...(roster.carryRows?.([]) || [])];
       const rowsByName = new Map();
-      studentDocuments.filter(isActiveStudent).map(studentMasterTuitionRow).filter(Boolean).forEach(row => {
+      studentDocuments.map(studentMasterTuitionRow).filter(Boolean).forEach(row => {
         if (!rowsByName.has(row.studentName)) rowsByName.set(row.studentName, row);
       });
       const rows = [...rowsByName.values()].sort((a, b) => a.studentName.localeCompare(b.studentName, 'ko'));
@@ -280,7 +283,7 @@ export function createTuitionHandlers({ store, readJointAccruals, loadStaffDirec
         };
       });
       const months = await loadMonths(store);
-      const summary = await buildMonthSummary(store, { monthName: month, months });
+      const summary = await buildMonthSummary(store, { monthName: month, months }, currentMonth());
       return { ...summary, created: result.created };
     },
 
@@ -296,7 +299,7 @@ export function createTuitionHandlers({ store, readJointAccruals, loadStaffDirec
       const keyword = text(payload.keyword || payload.studentName).toLowerCase().replace(/\s+/g, '');
       if (!keyword) return { success: true, rows: [] };
       const seen = new Set();
-      const rows = (await store.list('students', 1000)).filter(isInactiveStudent).map(studentMasterRow)
+      const rows = (await store.list('students', 1000)).filter(s => !excludedByGraduation(s) && isInactiveStudent(s)).map(studentMasterRow)
         .filter(Boolean)
         .filter(row => [row.name, row.school, row.grade, row.registrationStatus].join('').toLowerCase().replace(/\s+/g, '').includes(keyword))
         .filter(row => {
@@ -618,7 +621,7 @@ export function createTuitionHandlers({ store, readJointAccruals, loadStaffDirec
   }]));
 }
 
-async function buildMonthSummary(store, payload) {
+async function buildMonthSummary(store, payload, today) {
   const month = monthName(payload.monthName);
   const months = payload.months || await loadMonths(store);
   const monthContext = payload.monthContext || await loadTuitionMonthContext(store, months);
@@ -637,9 +640,9 @@ async function buildMonthSummary(store, payload) {
     if (!firstNoticeDates[name] || Date.parse(at) < Date.parse(firstNoticeDates[name])) firstNoticeDates[name] = at;
   });
   const previousMonth = previousMonthName(month);
-  const [memoDocuments, studentDocuments, recent, monthPayments, previousMonthPayments, followups, charges] = await Promise.all([
+  const [memoDocuments, roster, recent, monthPayments, previousMonthPayments, followups, charges] = await Promise.all([
     store.list(COLLECTIONS.studentMemos, 500),
-    loadActiveStudentDocuments(store),
+    tuitionRoster(store, month, today, payload.forceRefresh === true),
     store.get(key(COLLECTIONS.paymentIndexes, 'recent')),
     store.get(key(COLLECTIONS.paymentIndexes, monthPaymentIndexId(month))),
     previousMonth ? store.get(key(COLLECTIONS.paymentIndexes, monthPaymentIndexId(previousMonth))) : null,
@@ -652,9 +655,11 @@ async function buildMonthSummary(store, payload) {
   }).filter(([student, warning]) => student && warning.hasWarning));
   const statusFilter = text(payload.statusFilter);
   const keyword = text(payload.keyword).toLowerCase().replace(/\s+/g, '');
-  const masterRows = studentDocuments.filter(isActiveStudent).map(studentMasterTuitionRow).filter(Boolean);
+  const snapshotRows = roster.rows(snapshot.rows);
+  const masterRows = [...roster.students.filter(isActiveStudent), ...(roster.carryRows?.(snapshotRows) || [])]
+    .map(studentMasterTuitionRow).filter(Boolean);
   const previousPayments = previousMonthPaymentMetadata(previousMonthPayments?.payments || []);
-  const rows = mergeStudentMasterRows(snapshot.rows, masterRows).filter(row => {
+  const rows = mergeStudentMasterRows(snapshotRows, masterRows).filter(row => {
     if (statusFilter && statusFilter !== '전체' && unpaidStatus(row.unpaidStatus) !== statusFilter) return false;
     if (!keyword) return true;
     return [row.studentName, row.school, row.grade].join('').toLowerCase().replace(/\s+/g, '').includes(keyword);
@@ -1424,6 +1429,7 @@ function monthIndexDocument(month, timestamp, source) { return { monthName: mont
 function failure(message) { return { success: false, message }; }
 
 function isInactiveStudent(document) {
+  if (excludedByGraduation(document) || stopped(document)) return true;
   const status = text(document?.status || document?.registrationStatus || document?.enrollmentStatus).toUpperCase();
   if (/^(INACTIVE|DISABLED|DELETED|STOPPED|WITHDRAWN|PAUSED|중지|중지생|퇴원|퇴원생|휴원|휴원생|비활성|삭제)$/.test(status)) return true;
   return document?.active === false || document?.isActive === false;
