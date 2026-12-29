@@ -1,12 +1,22 @@
 # Mandatory training records
 
-The HR screen defaults to recruiting. `docs/training-hr.js` adds the separate training tab. `docs/training.html` is the login-protected employee submission entry point; the supplied 2026 guide is copied unchanged to `docs/training-guide-2026.html`.
+The HR screen defaults to recruiting. `docs/training-hr.js` adds the separate training tab. `docs/training.html` requires login. The public `docs/training-guide.html` has year and course links, with 2026 course providers and a search fallback in other years. The existing `docs/training-guide-2026.html` remains the detailed desk reference. The public guide never loads profile, institution, or submission data.
+
+## Institution checks
+
+The required joint sex-offense and child-abuse history check is separate from the five training courses. The recipient follows the institution's official process. The portal tracks progress only. Never attach a personal criminal history report to a certificate. See [police issuance portal](https://crims.police.go.kr/main.do) and [the education office's academy instructions](https://tyedu.gne.go.kr/tyedu/na/ntt/selectNttInfo.do?nttSn=2824527).
+
+Active STAFF and DESK accounts with Desk Portal access and training managers can edit institution instructions. The five built-in branch labels follow the portal business picker. Staff can add an institution or change its display name and notice. Only use non-sensitive shared instructions. The message copy action includes the selected notice and a login link. It never sends anything.
+
+The annual authenticated endpoint includes cross-year settings stored in `deskTraining/settings/businesses` and status records in `deskTraining/settings/checks`. The latter are keyed by institution ID and account UID. Membership is explicitly recorded by an education manager or by a person's own application confirmation. No automatic inference from teaching venues or payroll. Staff can belong to multiple institutions. Only a manager may confirm receipt, mark an item for rechecking or set the registered role. Employees see only their own status. Both writes use version checks and store the last editor and update time. No file or free-text result field exists on the check record.
+
+Run `node scripts/test-desk-studio.cjs 1440,1024,800,390,320 training` with the browser setup in DESIGN.md. The test intercepts all requests and uses synthetic accounts.
 
 ## Access
 
 `/v1/training` authenticates active Firebase ADMIN/STAFF/DESK/INSTRUCTOR accounts. Desk Portal app access is not required for an employee's own training records. Other Desk API routes retain their existing access checks. Only ADMIN, or a user with both `apps.deskPortal` and `permissions.canManageTraining`, manages courses, all workers, reviews and internal education. Permissions come from stored account/access documents, not request bodies.
 
-All course applicability defaults to pending. The supplied guide is a preset, not a blanket applicability determination. Managers designate required/exempt per worker. Uploads change status to submitted, never approved. Review approval needs a certificate or a same-course internal session with the worker in its participant list and an evidence attachment. Workers cannot view group photographs or other employees' records.
+The employee screen treats pending staff courses as required and leaves instructor applicability pending. The supplied guide is a preset, not a blanket applicability determination. Managers designate required/exempt per worker. Uploads change status to submitted, never approved. Review approval needs a certificate or a same-course internal session with the worker in its participant list and an evidence attachment. Workers cannot view group photographs or other employees' records.
 
 ## Storage
 
