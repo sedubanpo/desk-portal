@@ -4,7 +4,7 @@ import {siblingIdsForDocuments} from './student-siblings.js';
 // This reader has no writes. Future lessons never enlarge today's unpaid amount.
 import {createReadCache} from '../payroll/read-cache.js';
 import {isActiveStudent} from './handlers.js';
-import {rolloverApplies, statusMonth} from './graduation.js';
+import {rolloverApplies, statusMonth, stopsInMonth} from './graduation.js';
 import {monthName,snapshotId,studentName} from './normalizers.js';
 import {openingMonths,studentOpening} from './accrual-opening.js';
 import {savedBillingLessons,projectMonthlyLessons,estimatedCharge,readCarriedFees,inheritFees,
@@ -47,7 +47,7 @@ function byMonth(snapshot) {
   }
   return result;
 }
-async function readCharges(db,ids,month,through,decisions,roster,runHistory) {
+async function readCharges(db,ids,month,through,decisions,roster,runHistory,creditOffsets) {
   const charges=new Map();
   const readPrior=openingMonths(db,roster);
   const people=new Map(roster.map(person=>[person.id,person]));
@@ -95,7 +95,15 @@ async function readCharges(db,ids,month,through,decisions,roster,runHistory) {
       try {
         const {rows,period,hasSource}=await forMonth(month);
         if (!hasSource && !Number(opening.opening)) {charges.set(id,{reason:'수업 자료 없음',...opening});continue;}
-        charges.set(id,{...chargeSummary(projectMonthlyLessons(rows,id,month,period,decisions,true),month,through),...opening,...(!hasSource?{noCurrentLessons:true}:{})});
+        const totals=chargeSummary(projectMonthlyLessons(rows,id,month,period,decisions,true),month,through);
+        charges.set(id,{...totals,...opening,...(!hasSource?{noCurrentLessons:true}:{})});
+        // Neither a rounded zero nor a balance floored at zero proves a full offset.
+        const incurred=totals.incurredExact ?? totals.incurred;
+        const paidOverride=financials.get(id)?.periods?.[month]?.paid?.amount;
+        if (creditOffsets && hasSource && !totals.pending && !totals.scheduledPending && !totals.scheduled
+          && incurred>0 && opening.opening===-incurred && (paidOverride==null || paidOverride===0)) {
+          creditOffsets.add(id);
+        }
       } catch(error) {
         // An invalid student's source should withhold only that student's figure.
         if(![409,413].includes(error.status))throw error;
@@ -158,19 +166,29 @@ export function createAccrualReader(db,{now=()=>new Date(),includeIdentity=false
       const previousRows=prior.data()?.rows || [];
       const priorIds=new Set(previousRows.map(row=>row.studentId));
       const priorNames=new Set(previousRows.filter(row=>!row.studentId).map(row=>studentName(row.studentName).normalize('NFC')));
-      const rolling=new Set();
+      const rolling=new Set(), closing=new Set(), today=monthName(through.slice(0,7));
       for (const doc of rosterSnap.docs) {
         const student=doc.data();
-        if (!validIds.has(doc.id) || !rolloverApplies(student,monthKey,monthName(through.slice(0,7)))) continue;
+        if (!validIds.has(doc.id)) continue;
+        if (eligible.has(doc.id) && stopsInMonth(student,monthKey,today)) closing.add(doc.id);
+        if (!rolloverApplies(student,monthKey,today)) continue;
         if (!eligible.has(doc.id) && !priorIds.has(doc.id) && !priorNames.has(studentName(student.name||student.studentName).normalize('NFC'))
           && statusMonth(student)!==previous) continue;
         rolling.add(doc.id);
         eligible.add(doc.id);
       }
-      // Price only rollover candidates on the summary path. Other students'
-      // lesson histories are needed only when the amount columns are requested.
-      const charges=await readCharges(db,[...rolling],month,through,decisions,roster,runHistory);
-      const remaining=[...eligible].filter(id=>validIds.has(id)&&!rolling.has(id));
+      // Share the same pricing pass between the roster and the amount columns.
+      const offsets=new Set(), settled=new Map();
+      const charges=await readCharges(db,[...rolling,...closing],month,through,decisions,roster,runHistory,offsets);
+      if (closing.size && offsets.size) {
+        const links=deskStudentLinks(roster,evidence,monthLinks,portalLinks);
+        const receipts=new Set((summary.payments || []).filter(p=>Number(p.amount)!==0)
+          .map(p=>studentName(p.studentName).normalize('NFC')));
+        for (const [name,{studentId}] of Object.entries(links)) {
+          if (closing.has(studentId) && offsets.has(studentId) && !receipts.has(name)) settled.set(name,studentId);
+        }
+      }
+      const remaining=[...eligible].filter(id=>validIds.has(id)&&!charges.has(id));
       const identity=new Map();
       if (includeIdentity) {
         const siblings=siblingIdsForDocuments(rosterSnap.docs);
@@ -181,26 +199,26 @@ export function createAccrualReader(db,{now=()=>new Date(),includeIdentity=false
             school:String(student.school||''),grade:String(student.grade||'')});
         }
       }
-      return {revision:++generation,month,roster,remaining,identity,decisions,evidence,monthLinks,portalLinks,charges};
+      return {revision:++generation,month,roster,remaining,identity,decisions,evidence,monthLinks,portalLinks,charges,rolling,settled};
     });
   }
   const read=async ({monthName:input,forceRefresh=false}={})=>{
     const monthKey=monthName(input),through=dayInSeoul(now());
     if (!/^\d{2}-\d{2}s$/.test(monthKey)) return {success:false,message:'정산 월을 확인해 주세요.'};
-    const {revision,month,roster,remaining,identity,decisions,evidence,monthLinks,portalLinks,charges:rolling}
+    const {revision,month,roster,remaining,identity,decisions,evidence,monthLinks,portalLinks,charges:preparedCharges,rolling}
       =await prepare(monthKey,through,forceRefresh);
     return cached(completed,'amounts|'+revision,false,async()=>{
       const charges=await readCharges(db,remaining,month,through,decisions,roster,runHistory);
-      for (const [id,charge] of rolling) charges.set(id,charge);
+      for (const [id,charge] of preparedCharges) charges.set(id,charge);
       for (const [id,fields] of identity) if (charges.has(id)) charges.set(id,{...charges.get(id),...fields});
-      const visible=roster.map(s=>rolling.get(s.id)?.opening>0?{...s,active:true}:s);
+      const visible=roster.map(s=>rolling.has(s.id)&&charges.get(s.id)?.opening>0?{...s,active:true}:s);
       const byName=chargesByDeskName(visible,evidence,monthLinks,portalLinks,charges);
       return {success:true,monthName:monthKey,through,computedAt:now().toISOString(),modelVersion:billingModelVersion,byName};
     });
   };
-  read.openings=async ({monthName:monthKey,forceRefresh})=>{
-    const {charges}=await prepare(monthKey,dayInSeoul(now()),forceRefresh);
-    return new Map([...charges].map(([id,charge])=>[id,charge.opening]));
+  read.rosterBalances=async ({monthName:monthKey,forceRefresh})=>{
+    const {charges,rolling,settled}=await prepare(monthKey,dayInSeoul(now()),forceRefresh);
+    return {openings:new Map([...rolling].map(id=>[id,charges.get(id)?.opening])),settled};
   };
   return read;
 }

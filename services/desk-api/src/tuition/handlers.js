@@ -1,4 +1,4 @@
-import {excludedByGraduation, stopped, tuitionRoster} from './graduation.js';
+import {excludedByGraduation, stopped, tuitionRoster, settlementMonthForHistory} from './graduation.js';
 import { createAssigneeHandlers } from './assignees.js';
 import { createJointHandlers } from './joint.js';
 import { salesBreakdown, settlementDate } from './sales.js';
@@ -317,6 +317,7 @@ export function createTuitionHandlers({ store, readJointAccruals, loadStaffDirec
       const student = studentName(payload.studentName);
       if (!student) return failure('학생명이 없습니다.');
       const snapshots = await loadSnapshots(store);
+      const settlementMonth = await settlementMonthForHistory(store, snapshots, student, currentMonth());
       const rows = snapshots.map(snapshot => {
         const row = (snapshot.rows || []).find(item => studentName(item.studentName) === student) || {};
         const payments = (snapshot.payments || []).map(payment).filter(item => item && item.studentName === student);
@@ -324,8 +325,9 @@ export function createTuitionHandlers({ store, readJointAccruals, loadStaffDirec
         const collectedAmount = payments.length
           ? Math.round(payments.reduce((sum, item) => sum - number(item.amount), 0))
           : Math.round(number(row.collectedAmount));
-        const outstandingAmount = Math.max(0, guideAmount - Math.max(0, collectedAmount));
-        const status = resolveStatus(row.unpaidStatus, guideAmount, collectedAmount);
+        const offset = snapshot.selectedMonth === settlementMonth && collectedAmount === 0;
+        const outstandingAmount = offset ? 0 : Math.max(0, guideAmount - Math.max(0, collectedAmount));
+        const status = offset ? '납부완료' : resolveStatus(row.unpaidStatus, guideAmount, collectedAmount);
         return {
           monthName: snapshot.selectedMonth,
           guideAmount,
