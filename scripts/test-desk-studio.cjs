@@ -931,6 +931,9 @@ async function run(){
       const active=async v=>assert.equal(await $(group(v)).getAttribute('aria-pressed'),'true');
       const roster=()=>p.locator('[data-ledger-student]').evaluateAll(els=>els.map(el=>el.dataset.ledgerStudent).sort());
       const ownerFilter=$('#tuitionAssigneeFilter');
+      await shown('.ta-heading [aria-expanded="false"]');
+      await shown('.ta-matrix', false);
+      await click('.ta-heading [aria-controls=taSummaryBody]');
       await shown(group('uid:qa0'));
       assert.match(await label(''),/전체 학생 6명, 난이도 확인 중, 납부 완료 3명, 미납 3명, 완료율 50%/);
       await p.evaluate(()=>finishGrades());
@@ -958,8 +961,8 @@ async function run(){
       await ownerFilter.selectOption('mine'); await active('uid:qa0');
       await $(group('uid:qa0')).press('Enter');
       await active(''); assert.equal((await roster()).length,6);
-      await click('.ta-heading button'); await shown('.ta-matrix',false);
-      await click('.ta-heading button');
+      await click('.ta-heading [aria-controls=taSummaryBody]'); await shown('.ta-matrix',false);
+      await click('.ta-heading [aria-controls=taSummaryBody]');
       await p.evaluate(()=>seedOverview(true));
       await shown(group('uid:qa5'));
       await p.evaluate(()=>finishGrades());
@@ -980,6 +983,91 @@ async function run(){
       await p.evaluate(()=>{restoreOverview();seedTuition();});
       await p.setViewportSize({width:1440,height:950});
       console.log('PASS owner dashboard: unique total, shared students, credits/partial, lazy grades, unresolved/hidden/zero, mine, filter toggle, keyboard, pagination, mobile');
+    }
+    if (!process.argv[3] || process.argv[3]==='visibility') {
+      const gear='.ta-heading .ta-settings', toggle='.ta-heading [aria-controls=taSummaryBody]';
+      const filter='#tuitionAssigneeFilter', dialog='#tuitionAssigneeDialog', save=dialog+' [type=submit]';
+      const owner='[data-ta-group="uid:qa1"]', check=dialog+' [value=qa1]';
+      const reload=async(uid='qa0')=>{
+        await p.goto(origin);
+        await p.evaluate(uid=>{
+          prepareDeskTest();
+          state.cloudIdentity.uid=state.firebaseUser.uid=uid;
+          window.owners={p0:{uids:['qa0','qa1'],revision:1}};
+        },uid);
+        await selectTab('tuition');
+        await p.evaluate(()=>seedTuition());
+        await shown(gear+':enabled svg');
+        assert.equal(await $(toggle).innerText(),'펼치기');
+        await shown('#taSummaryBody',false);
+      };
+      await reload();
+      const a=await $(gear).boundingBox(), b=await $(toggle).boundingBox();
+      assert(a.x+a.width<=b.x && Math.abs(a.y-b.y)<4);
+      await click(gear); await $(check).uncheck();
+      await p.keyboard.press('Escape'); await click(gear);
+      assert(await $(check).isChecked());
+      await $(check).uncheck(); await shot('visibility-settings'); await click(save);
+      await shown('#taSummaryBody',false);
+      await click(toggle);
+      assert.equal(await $(owner).count(),0);
+      assert.equal(await $(filter+' option[value="uid:qa1"]').count(),0);
+      assert.match(await $('[data-ta-group=""]').getAttribute('aria-label'),/전체 학생 3명/);
+      assert.match(await $('[data-ta-group="none"]').getAttribute('aria-label'),/미지정 2명/);
+      await click('[data-ta-student="학생나"]');
+      assert.equal(await $(check).count(),0); await p.keyboard.press('Escape');
+      await click('[data-ta-student="학생가"]');
+      assert(await $(check).isChecked()); await p.keyboard.press('Escape');
+      await reload();
+      assert.equal(await $(owner).count(),0);
+      await reload('qa2');
+      await click(toggle); await shown(owner); await click(owner);
+      await click(gear); await $(check).uncheck(); await click(save);
+      assert.equal(await $(filter).inputValue(),'');
+      assert.equal(await $('[data-ledger-student]').count(),3);
+      await p.setViewportSize({width:320,height:720});
+      await click(gear); await click(dialog+' [data-defaults]');
+      assert(await $(check).isChecked());
+      await shot('visibility-mobile'); await click(save); await shown(owner);
+      await p.setViewportSize({width:1784,height:980});
+      await reload();
+      await click(gear); await click(dialog+' [data-defaults]'); await click(save);
+      await p.evaluate(()=>{
+        const original=window.runServer;
+        window.runServer=(method,data)=>method==='getTuitionGuideCalendar'?Promise.resolve({
+          success:true,calendarMonth:'2026-12',contacts:[
+            {studentName:'학생가',monthName:'27-1s',contactAt:'2026-12-29T01:00:00Z',actorName:'김하늘',contactChannel:'문자',guideAmount:350000},
+            {studentName:'학생나',monthName:'26-11s',contactAt:'2026-12-28T01:00:00Z',contactChannel:'전화'},
+            {studentName:'학생다',contactAt:'2026-12-27T01:00:00Z'}
+          ]}):original(method,data);
+        state.tuition.briefingRows=[{studentName:'학생라',sourceMonth:'26-12s',lastContactAt:'2026-12-26T10:00:00Z',contactCount:1}];
+        state.tuition.payments=[
+          {studentName:'학생가',paidAt:'2026-12-29',sourceDueMonth:'27-1s',sourceMonth:'26-12s',dueDate:'26-12-01',amount:-350000,paymentType:'현장카드',business:'반포2관'},
+          {studentName:'학생나',paidAt:'2026-12-28',dueDate:'26-11-01',amount:220000,paymentType:'현금',business:'반포'},
+          {studentName:'학생다',paidAt:'2026-12-27',sourceMonth:'2026-08',amount:-100000},
+          {studentName:'학생라',paidAt:'2026-12-26',originMonth:'26-09s',amount:-100000},
+          {studentName:'학생마',paidAt:'2026-12-25',sourceDueMonth:'26-13s',amount:-100000}
+        ];
+        renderTuitionPaymentRows(); refreshLucideIcons_();
+      });
+      const payments='#tuitionPaymentBody .tr-billing-month', guides='#recentGuideList .tr-billing-month';
+      assert.deepEqual(await $(payments).allTextContents(),['2027년 1월분','2026년 11월분','2026년 8월분','2026년 9월분','귀속 월 미확인']);
+      assert.equal(await $('#tuitionPaymentBody [data-edit-payment-key]').count(),5);
+      await shot('visibility-receipts');
+      await click('#recentGuideTab'); await shown(guides);
+      assert.deepEqual(await $(guides).allTextContents(),['2027년 1월분','2026년 11월분','귀속 월 미확인','2026년 12월분']);
+      await shot('visibility-notices');
+      for(const width of [1784,1440,1101,768,390,320]){
+        await p.setViewportSize({width,height:850});
+        for (const [tab,labels] of [['#recentPaymentTab',payments],['#recentGuideTab',guides]]) {
+          await click(tab); await shown(labels);
+          assert(await $(labels).evaluateAll(els=>els.every(el=>el.scrollWidth<=el.clientWidth+1)),'귀속 월 너비 '+width);
+        }
+        await shown(gear+' svg');
+      }
+      await p.setViewportSize({width:1440,height:950});
+      await reload();
+      console.log('PASS assignee visibility, preserved assignments, account isolation, active filter reset and receipt/notice months');
     }
     if (!process.argv[3] || process.argv[3]==='batch') {
       await p.setViewportSize({width:1440,height:950});
