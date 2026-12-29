@@ -215,6 +215,22 @@ async function run(){
       await click('[aria-controls=deskHrTrainingContent]');
       await shown('.tr-lesson');
       assert.equal(await $('.tr-lesson').count(),5);
+      const priorityIds=['child','harassment','disability'];
+      const lessonIds=sel=>$(sel).evaluateAll(els=>els.map(el=>el.dataset.course));
+      assert.deepEqual(await lessonIds('.tr-priority [data-course]'),priorityIds);
+      assert.match(await $('.tr-priority').innerText(),/사업주 또는 기관장에게 과태료/);
+      assert.match(await $('.tr-progress-text').innerText(),/검수 완료 1\/3 · 진행 필요 1건 · 검수 대기 1건/);
+      assert.deepEqual(await lessonIds('.tr-needs-action [data-course]'),['harassment']);
+      assert.equal(await $('.tr-needs-action button').innerText(),'참여 안내');
+      await click('[data-act=next-priority]');
+      assert.equal(await p.evaluate(()=>document.activeElement.dataset.course),'harassment');
+      await click('[data-act=request]');
+      const copied=await p.evaluate(()=>window.copied);
+      assert.match(copied,/경력조회|범죄전력 조회/);
+      const first=copied.split('[우선 필수 교육 3종]')[1].split('[그 밖의 의무교육]')[0];
+      for(const title of ['아동학대 신고의무자','성희롱 예방교육','장애인 인식개선'])assert.ok(first.includes(title));
+      assert.doesNotMatch(first,/긴급복지|장애인학대 및/);
+      assert.doesNotMatch(copied,/hub_nonce|김하늘/);
       const resize=async(width,selector)=>{
         await p.setViewportSize({width,height:width<700?860:1030});
         await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -230,6 +246,10 @@ async function run(){
       };
       await p.evaluate(()=>window.scrollTo(0,0));
       await checkWidths('#deskHrTrainingContent','hr-training');
+      await resize(320,'#deskHrTrainingContent');
+      await click('[data-act=next-priority]');
+      await shot('priority320');
+      await resize(1440,'#deskHrTrainingContent');
       await click('[data-act=guide]');
       assert.equal(await p.evaluate(()=>window.copied),origin+'/training-guide.html?year=2026');
       await click('[data-edit-record][data-course=child]');
@@ -264,6 +284,19 @@ async function run(){
       await $('.tr-dialog [name=status]').selectOption('received');await click('.tr-dialog button[type=submit]');
       await shown('[data-check=qa1]');
       await checkWidths('#deskHrTrainingContent','hr-admin');
+      await $('.tr-priority-summary').evaluate(el=>el.scrollIntoView({block:'start'}));
+      await shot('priority-manager');
+      assert.equal(await $('.tr-priority-light').count(),6);
+      await click('[data-act=priority-filter]');
+      assert.equal(await $('[name=statusFilter]').inputValue(),'priority');
+      assert.equal(await $('.tr-course-light').count(),5);
+      assert.equal(await $('.tr-course-light.approved,.tr-course-light:not(.tr-priority-light)').count(),0);
+      await $('[name=workerFilter]').selectOption('qa0');
+      assert.deepEqual(await lessonIds('.tr-course-light'),['harassment','disability']);
+      assert.match(await $('.tr-priority-summary').innerText(),/검수 완료 1\/3/);
+      await click('[data-act=priority-filter]');
+      assert.equal(await $('[name=statusFilter]').inputValue(),'');
+      await $('[name=workerFilter]').selectOption('');
       await click('[data-act=request]');
       const text=await p.evaluate(()=>window.copied);
       assert.match(text,/training-guide.html\?year=2026/);assert.match(text,/training.html\?year=2026/);
@@ -271,6 +304,21 @@ async function run(){
       await click('.training-app [data-act=reload]');await shown('[data-act=instructions]',false);
       assert.equal(await $('[data-act=instructions],[data-act=new-check]').count(),0);
       await click('[data-act=guide]');await shown('.tr-dialog textarea[readonly]');
+      await p.evaluate(()=>{
+        const q=window.trainingQA;
+        q.workers=[q.user];
+        q.records[0].applicability='exempt';
+        q.records[1].status='revision';
+        q.records[2].status='approved';
+      });
+      await click('.tr-dialog [data-act=close]');
+      await click('.training-app [data-act=reload]');
+      await p.waitForFunction(()=>document.querySelector('.tr-progress-text')?.textContent==='검수 완료 1/2 · 진행 필요 1건');
+      assert.equal(await $('.tr-needs-action button').innerText(),'보완하기');
+      await p.evaluate(()=>window.trainingQA.records[1].status='approved');
+      await click('.training-app [data-act=reload]');
+      await p.waitForFunction(()=>document.querySelector('.tr-progress-text')?.textContent==='검수 완료 2/2');
+      assert.equal(await $('.tr-needs-action,[data-act=next-priority]').count(),0);
       const fixture=await p.evaluate(()=>window.trainingQA);
       await p.route('**/training.html*',route=>route.fulfill({contentType:'text/html',body:fs.readFileSync('docs/training.html','utf8')
         .replace(/<script src="https:.*?<\/script>/g,'')
@@ -284,7 +332,18 @@ async function run(){
       assert.match(await $('.tr-course-guide').innerText(),/긴급복지/);
       await p.goto(origin+'/training-guide.html?year=2026');
       assert.equal(await $('.course a').count(),4);
+      assert.deepEqual(await $('#online article').evaluateAll(els=>els.map(el=>el.id)),['harassment','child','disability']);
+      assert.equal(await $('#online details a[href*="law.go.kr"]').count(),3);
+      assert.equal(await $('#other article').count(),2);
       await checkWidths('body','training-guide');
+      for(const id of priorityIds){
+        await p.goto(origin+'/training-guide.html?year=2026#'+id);
+        await p.waitForFunction(id=>document.querySelector('#submitLink').hash==='#'+id,id);
+        assert.equal(await $('#submitLink').getAttribute('href'),origin+'/training.html?year=2026#'+id);
+      }
+      await p.goto(origin+'/training-guide-2026.html');
+      assert.match(await $('#notice-text').inputValue(),/우선 필수 교육 3종/);
+      assert.match(await $('.priority-notice').innerText(),/미실시/);
       await p.goto(origin+'/training-guide.html?year=2026#emergency');
       assert.equal(await $('#submitLink').getAttribute('href'),origin+'/training.html?year=2026#emergency');
       await p.goto(origin+'/training-guide.html?year=2027');
