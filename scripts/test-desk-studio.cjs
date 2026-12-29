@@ -193,6 +193,104 @@ async function run(){
       await click(nav(name));
       await $(nav(name)).and($('[aria-current=page]')).waitFor({state:'attached'});
     };
+    if(process.argv[3]==='training'){
+      await p.evaluate(()=>{
+        const orig=window.fetch;
+        const user={uid:'qa0',name:'김하늘',role:'STAFF',group:'staff'};
+        const courses=[['child','아동학대 신고의무자 교육'],['harassment','직장 내 성희롱 예방교육'],['disability','직장 내 장애인 인식개선 교육'],['emergency','긴급복지지원 신고의무자 교육'],['abuse','장애인학대 및 장애인 대상 성범죄 신고의무자 교육']].map(([id,name])=>({id,name,mode:id==='harassment'?'internal':'online'}));
+        const data=window.trainingQA={canEditInstructions:true,manager:false,user,workers:[user],courses,sessions:[],checks:[],
+          businesses:[{id:'a',name:'테스트 1관',notice:'첫 번째 관',version:0},{id:'b',name:'테스트 2관',notice:'두 번째 관',version:0}],
+          records:courses.map(({id},i)=>({workerUid:user.uid,workerName:user.name,courseId:id,status:['approved','missing','submitted','revision','missing'][i],applicability:'required',reviewNote:i===3?'과정명이 보이는 파일을 다시 올려 주세요.':''}))};
+        Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>window.copied=t}});
+        window.fetch=async(url,opts)=>{
+          if(!String(url).includes('/v1/training/'))return orig(url,opts);
+          if(!opts.body)return Response.json(data);
+          const key=url.split('/').pop(),body=JSON.parse(opts.body);
+          const row={...body,id:body.id||'created',version:body.version+1};
+          data[key]=data[key].filter(r=>r.id!==row.id).concat(row);
+          return Response.json(row);
+        };
+      });
+      await selectTab('recruiting');
+      await click('[aria-controls=deskHrTrainingContent]');
+      await shown('.tr-lesson');
+      assert.equal(await $('.tr-lesson').count(),5);
+      const resize=async(width,selector)=>{
+        await p.setViewportSize({width,height:width<700?860:1030});
+        await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        const spill=await $(selector).evaluate(el=>[el,...el.querySelectorAll('button,.tr-lesson,.tr-check-tools,.tr-top-tools,.tr-dialog,.tr-record-layout,.tr-editor,article')].filter(e=>e.clientWidth&&(e.scrollWidth>e.clientWidth+2||e.getBoundingClientRect().right>innerWidth+2)).map(e=>[e.tagName,e.className,e.clientWidth,e.scrollWidth,e.getBoundingClientRect().right,innerWidth]));
+        assert.deepEqual(spill,[],selector+' '+width+' '+JSON.stringify(spill));
+      };
+      const checkWidths=async(selector,name)=>{
+        for(const w of widths){
+          await resize(w,selector);
+          if([1440,390,320].includes(w))await shot(name+w);
+        }
+        await resize(1440,selector);
+      };
+      await p.evaluate(()=>window.scrollTo(0,0));
+      await checkWidths('#deskHrTrainingContent','hr-training');
+      await click('[data-act=guide]');
+      assert.equal(await p.evaluate(()=>window.copied),origin+'/training-guide.html?year=2026');
+      await click('[data-edit-record][data-course=child]');
+      assert.equal(await $('.tr-course-guide a').getAttribute('href'),origin+'/training-guide.html?year=2026#child');
+      await checkWidths('.tr-dialog','hr-lesson');
+      await click('.tr-dialog [data-act=close]');
+      await $('.tr-check [name=business]').selectOption('b');
+      await click('[data-act=instructions]');
+      assert.equal(await $('.tr-dialog textarea').inputValue(),'두 번째 관');
+      await $('.tr-dialog textarea').fill('사업자 안내\n테스트 <img src=x>');
+      await checkWidths('.tr-dialog','hr-edit');
+      await click('.tr-dialog button[type=submit]');
+      await click('.training-app [data-act=reload]');
+      assert.equal(await $('.tr-check [name=business]').inputValue(),'b');
+      assert.equal(await $('.tr-instructions img').count(),0);
+      await click('[data-act=notice]');
+      const notice=await p.evaluate(()=>window.copied);
+      assert.match(notice,/사업자 안내/);assert.match(notice,/training.html\?year=2026&business=b#check/);
+      assert.doesNotMatch(notice,/hub_nonce|첫 번째 관/);
+      await click('[data-act=applied]');await click('.tr-dialog button[type=submit]');
+      await shown('.tr-dialog',false);
+      assert.equal(await $('.tr-check-state').innerText(),'수령 확인 중');
+      await $('.tr-check [name=business]').selectOption('a');
+      assert.equal(await $('.tr-check-state').innerText(),'신청 전');
+      await click('[data-act=instructions]');await click('[data-act=new-business]');
+      await $('.tr-dialog input').fill('신규 사업장');await $('.tr-dialog textarea').fill('별도 안내');
+      await click('.tr-dialog button[type=submit]');await shown('.tr-dialog',false);assert.equal(await $('.tr-check [name=business]').inputValue(),'created');
+      await p.evaluate(()=>{window.trainingQA.manager=true;window.trainingQA.workers.push({uid:'qa1',role:'STAFF',name:'가상조교',position:'조교'});});
+      await click('.training-app [data-act=reload]');await click('[data-act=new-check]');
+      await $('.tr-dialog [name=workerUid]').selectOption('qa1');
+      assert.equal(await $('.tr-dialog [name=category]').inputValue(),'조교');
+      await $('.tr-dialog [name=status]').selectOption('received');await click('.tr-dialog button[type=submit]');
+      await shown('[data-check=qa1]');
+      await checkWidths('#deskHrTrainingContent','hr-admin');
+      await click('[data-act=request]');
+      const text=await p.evaluate(()=>window.copied);
+      assert.match(text,/training-guide.html\?year=2026/);assert.match(text,/training.html\?year=2026/);
+      await p.evaluate(()=>{window.trainingQA.manager=false;window.trainingQA.canEditInstructions=false;Object.defineProperty(navigator,'clipboard',{value:null});});
+      await click('.training-app [data-act=reload]');await shown('[data-act=instructions]',false);
+      assert.equal(await $('[data-act=instructions],[data-act=new-check]').count(),0);
+      await click('[data-act=guide]');await shown('.tr-dialog textarea[readonly]');
+      const fixture=await p.evaluate(()=>window.trainingQA);
+      await p.route('**/training.html*',route=>route.fulfill({contentType:'text/html',body:fs.readFileSync('docs/training.html','utf8')
+        .replace(/<script src="https:.*?<\/script>/g,'')
+        .replace('<script src="./training-login.js"></script>',`<script>document.querySelector('#trainingLogin').hidden=true;const el=document.getElementById('trainingRoot');el.hidden=false;window.fetch=async()=>Response.json(${JSON.stringify(fixture).replaceAll('<','\\u003c')});DeskTraining.mount(el,{getToken:async()=>'test'});</script>`)}));
+      await p.goto(origin+'/training.html?year=2026&business=b#check');
+      await shown('#trCheckDetails');
+      assert.equal(await $('[name=business]').inputValue(),'b');
+      await checkWidths('#trainingRoot','standalone');
+      await p.goto(origin+'/training.html?year=2026#emergency');
+      await shown('.tr-dialog');
+      assert.match(await $('.tr-course-guide').innerText(),/긴급복지/);
+      await p.goto(origin+'/training-guide.html?year=2026');
+      assert.equal(await $('.course a').count(),4);
+      await checkWidths('body','training-guide');
+      await p.goto(origin+'/training-guide.html?year=2026#emergency');
+      assert.equal(await $('#submitLink').getAttribute('href'),origin+'/training.html?year=2026#emergency');
+      await p.goto(origin+'/training-guide.html?year=2027');
+      assert.equal(await $('.course a[href*="2026"]').count(),0);
+      console.log('PASS training: rights, courses, company settings, progress, employee guide and mobile widths');
+    }
     const checkFixed=async()=>{
       const cell='[data-desk-fixed-weekday="1"][data-desk-fixed-slot="slot_1000"]';
       const note='[data-desk-fixed-reason-weekday="1"][data-desk-fixed-reason-slot="slot_1000"]';
