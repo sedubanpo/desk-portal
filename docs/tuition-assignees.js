@@ -10,6 +10,28 @@
   let rows = new Map(), staff = new Map(), status = 'idle', generation = 0;
   let currentMonth = '', currentAccount = '', editor = null, lastRead = 0;
 
+  // The directory has no separate role for cleaning staff. Keep the initial
+  // exception tied to the approved account, without publishing staff names or IDs.
+  const defaultHiddenKey = '856dd6b320a0601a06a81e3c559125dffb1f7af9c0dc2518ddd1c091eab908c5';
+  const visibilityKey = () => 'desk:tuition:assignee-visibility:v1:' + account();
+  let defaults = new Set(), visibility = new Map();
+  const visibleStaff = uid => visibility.get(uid) ?? !defaults.has(uid);
+  function savedVisibility() {
+    try {
+      const entries = JSON.parse(localStorage.getItem(visibilityKey()) || '[]');
+      return new Map(entries.filter(pair => Array.isArray(pair) && typeof pair[0] === 'string' && typeof pair[1] === 'boolean'));
+    } catch { return new Map(); }
+  }
+  async function hiddenByDefault(people) {
+    const excluded = new Set();
+    if (window.crypto?.subtle) {
+      await Promise.all(people.map(async ({uid}) => {
+        if (await hashDeskLoginAlias_('tuition-summary:' + uid) === defaultHiddenKey) excluded.add(uid);
+      }));
+    }
+    return excluded;
+  }
+
   const top = document.createElement('div');
   top.className = 'ta-grade-row';
   const grade = filters.firstElementChild;
@@ -30,16 +52,20 @@
   };
   retry.onclick = () => { load(); refreshRows(); };
   function options() {
-    const previous = filter.value;
+    const group = selectedGroup();
+    const previous = group.startsWith('uid:') && !visibleStaff(group.slice(4)) ? '' : filter.value;
     filter.replaceChildren(new Option('전체', ''), new Option('미지정', 'none'));
     if (status === 'ready' && state.tuition.allRows?.some(row => !rows.get(key(row.studentName))?.studentId))
       filter.add(new Option('학생 연결 확인', 'unlinked'));
-    if (staff.has(account())) filter.add(new Option('내 담당 학생', 'mine'));
+    if (staff.has(account()) && visibleStaff(account())) filter.add(new Option('내 담당 학생', 'mine'));
     for (const person of staff.values()) {
+      if (!visibleStaff(person.uid)) continue;
       filter.add(new Option(person.name + (person.active ? '' : ' (비활성)'), 'uid:' + person.uid));
     }
     const former = new Set([...rows.values()].flatMap(row => row.uids).filter(uid => !staff.has(uid)));
-    for (const uid of former) filter.add(new Option(personLabel(uid), 'uid:' + uid));
+    for (const uid of former) {
+      if (visibleStaff(uid)) filter.add(new Option(personLabel(uid), 'uid:' + uid));
+    }
     if (previous && ![...filter.options].some(option => option.value === previous))
       filter.add(new Option('이전 담당자', previous));
     filter.value = previous;
@@ -98,6 +124,9 @@
     summaryNotice = '';
     rows.clear();
     staff.clear();
+    defaults.clear();
+    visibility.clear();
+    setExpanded(false);
     editor = null;
     dialog.close();
     dialog.replaceChildren();
@@ -130,11 +159,21 @@
       const result = await runServer('getTuitionAssignees', {monthName:currentMonth, account:currentAccount});
       if (!valid()) return;
       if (!result?.success || !Array.isArray(result.rows) || !Array.isArray(result.staff)) throw Error();
+      const initial = await hiddenByDefault(result.staff);
+      if (!valid()) return;
+      defaults = initial;
+      visibility = savedVisibility();
       staff = new Map(result.staff.map(person => [person.uid, person]));
       rows = new Map(result.rows.map(row => [key(row.studentName), row]));
       status = 'ready';
+      const wasFiltered = filtered();
       options();
       lastRead = Date.now();
+      if (wasFiltered && !filtered()) {
+        filter.disabled = false;
+        filter.dispatchEvent(new Event('change', {bubbles:true}));
+        return;
+      }
     } catch {
       if (!valid()) return;
       status = 'error';
@@ -184,24 +223,32 @@
     <h3><svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3v14h14M7 4h9M7 9h5M7 14h7"/></svg>담당자별 수납 현황</h3>
     <span class="ta-current" role="status"></span>
     <span class="ta-hint">담당자를 누르면 아래에 해당 학생만 표시됩니다.</span>
-    <button type="button" aria-expanded="true" aria-controls="taSummaryBody">접기</button>
+    <div class="ta-actions">
+      <button type="button" class="ta-settings" aria-label="담당자 표시 설정" title="담당자 표시 설정" aria-haspopup="dialog" disabled>
+        <i data-lucide="settings" aria-hidden="true"></i>
+      </button>
+      <button type="button" aria-expanded="false" aria-controls="taSummaryBody">펼치기</button>
+    </div>
   </div>
-  <div id="taSummaryBody">
+  <div id="taSummaryBody" hidden>
     <div class="ta-matrix"></div>
     <p class="ta-basis"></p>
   </div>`;
   bar.before(summary);
   const matrix = summary.querySelector('.ta-matrix');
-  const toggle = summary.querySelector('.ta-heading button');
+  const toggle = summary.querySelector('[aria-controls="taSummaryBody"]');
+  const settings = summary.querySelector('.ta-settings');
+  settings.onclick = openVisibility;
   const current = summary.querySelector('.ta-current');
   const basis = summary.querySelector('.ta-basis');
   const body = summary.querySelector('#taSummaryBody');
   let summaryScope = [], summaryNotice = '', lastContent = '';
-  toggle.onclick = () => {
-    body.hidden = !body.hidden;
-    toggle.textContent = body.hidden ? '펼치기' : '접기';
-    toggle.setAttribute('aria-expanded', String(!body.hidden));
-  };
+  function setExpanded(expanded) {
+    body.hidden = !expanded;
+    toggle.textContent = expanded ? '접기' : '펼치기';
+    toggle.setAttribute('aria-expanded', String(expanded));
+  }
+  toggle.onclick = () => setExpanded(body.hidden);
   const selectedGroup = () => filter.value === 'mine' ? 'uid:' + account() : filter.value;
   matrix.onclick = event => {
     const trigger = event.target.closest('button[data-ta-group]');
@@ -235,7 +282,7 @@
       if (item.uids.length > 1) shared++;
       for (const uid of item.uids) count(group('uid:' + uid, personLabel(uid)));
     }
-    const owners = [...groups.values()].filter(g => g.value.startsWith('uid:'));
+    const owners = [...groups.values()].filter(g => g.value.startsWith('uid:') && visibleStaff(g.value.slice(4)));
     owners.sort((a,b) => b.total - a.total || a.label.localeCompare(b.label, 'ko'));
     const ordered = [all, ...owners, none];
     if (groups.has('unlinked') || filter.value === 'unlinked') ordered.push(group('unlinked','학생 연결 확인'));
@@ -266,9 +313,11 @@
     const pending = state.tuition.pendingSummary || currentMonth !== month() || state.tuition.ledgerMonth !== month();
     const problem = status === 'error' ? '담당자 조회에 실패했습니다. 담당자 필터 옆에서 다시 조회해 주세요.'
       : status !== 'ready' || pending ? '담당자별 현황을 불러오는 중입니다.' : summaryNotice;
+    settings.disabled = status !== 'ready' || currentMonth !== month() || !staff.size;
     if (problem) {
       lastContent = '';
-      current.textContent = basis.textContent = '';
+      current.textContent = status === 'error' ? '담당자 조회 실패' : '';
+      basis.textContent = '';
       matrix.innerHTML = `<p role="status">${esc(problem)}</p>`;
       return;
     }
@@ -314,6 +363,63 @@
     openEditor([{name,item}], false);
   });
 
+  function openVisibility() {
+    if (settings.disabled || currentAccount !== account() || currentMonth !== month()) return;
+    const draft = {account:account(), month:month()};
+    editor = draft;
+    dialog.classList.remove('ta-bulk');
+    dialog.innerHTML = `<form>
+      <header><h2 id="taTitle">담당자 표시 설정</h2><button type="button" data-close aria-label="닫기">×</button></header>
+      <p>수납 현황, 필터, 신규 배정 목록에 표시할 직원을 선택하세요. 숨겨도 기존 배정과 전체 집계는 유지됩니다.</p>
+      <div class="ta-tools"><strong>데스크 직원 <span role="status"></span></strong>
+        <button type="button" data-defaults>기본값으로</button></div>
+      <div class="ta-people" role="group" aria-label="표시할 담당자">
+        ${[...staff.values()].map(({uid,position}) => `<label>
+          <input type="checkbox" value="${esc(uid)}" ${visibleStaff(uid) ? 'checked' : ''}>
+          <span>${esc(personLabel(uid))}</span><small>${esc(position || '')}</small>
+        </label>`).join('')}
+      </div>
+      <p>이 브라우저에서 내 계정에만 적용됩니다.</p>
+      <p role="alert"></p>
+      <footer><button type="button" data-close>취소</button><button type="submit">저장</button></footer>
+    </form>`;
+    const form = dialog.querySelector('form');
+    const checks = [...form.querySelectorAll('input')];
+    const update = () => {
+      form.querySelector('[role=status]').textContent = checks.filter(c => c.checked).length + ' / ' + checks.length + '명 표시';
+    };
+    form.onchange = update;
+    form.querySelector('[data-defaults]').onclick = () => {
+      for (const box of checks) box.checked = !defaults.has(box.value);
+      update();
+    };
+    form.querySelectorAll('[data-close]').forEach(el => { el.onclick = () => dialog.close(); });
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (draft !== editor || draft.account !== account() || draft.month !== month() || status !== 'ready') return;
+      const next = new Map(visibility);
+      for (const box of checks) {
+        if (box.checked === !defaults.has(box.value)) next.delete(box.value);
+        else next.set(box.value, box.checked);
+      }
+      try {
+        localStorage.setItem(visibilityKey(), JSON.stringify([...next]));
+      } catch {
+        form.querySelector('[role=alert]').textContent = '표시 설정을 저장하지 못했습니다. 브라우저의 사이트 데이터 저장 권한을 확인해 주세요.';
+        return;
+      }
+      visibility = next;
+      dialog.close();
+      const before = filter.value;
+      options();
+      if (before !== filter.value) filter.dispatchEvent(new Event('change', {bubbles:true}));
+      else renderSummary();
+    };
+    update();
+    dialog.showModal();
+    checks[0]?.focus({preventScroll:true});
+  }
+
   const operations = {
     add: ['추가', '기존 담당자를 유지하고 선택한 직원을 추가합니다.'],
     replace: ['교체', '기존 담당자를 모두 빼고 선택한 직원으로 교체합니다.'],
@@ -336,8 +442,9 @@
     let mode = bulk ? 'add' : 'replace';
     const unresolved = targets.filter(t => !t.item?.studentId).map(t => t.name);
     const assigned = new Set(targets.flatMap(t => t.item?.uids || []));
-    const candidates = [...staff.values()].filter(p => p.active).map(p => p.uid)
-      .concat([...assigned].filter(uid => !staff.get(uid)?.active));
+    // Existing owners must stay editable and removable even if hidden from new assignments.
+    const candidates = [...staff.values()].filter(p => p.active && visibleStaff(p.uid)).map(p => p.uid)
+      .concat([...assigned].filter(uid => !staff.get(uid)?.active || !visibleStaff(uid)));
     const title = bulk ? '담당자 일괄 설정' : '담당자 지정';
     dialog.classList.toggle('ta-bulk', bulk);
     dialog.innerHTML = `<form>
@@ -382,7 +489,7 @@
       form.querySelector('.ta-people').hidden = clearing;
       if (search) search.hidden = clearing;
       checks.forEach(el => {
-        const available = !bulk || (removing ? assigned.has(el.value) : staff.get(el.value)?.active);
+        const available = !bulk || (removing ? assigned.has(el.value) : staff.get(el.value)?.active && visibleStaff(el.value));
         el.parentElement.hidden = !available || !personLabel(el.value).includes(query);
       });
       const empty = form.querySelector('[data-empty]');

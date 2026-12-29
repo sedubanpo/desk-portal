@@ -21,18 +21,31 @@
       '" title="수납 사업자 관"><i data-lucide="' + icon + '" aria-hidden="true"></i>' + escapeHtml(label) + '</span></div>';
   }
 
+  // A receipt or contact can be for a different year than its activity date.
+  // Never infer the billing period from the open tab, paidAt or contactAt.
+  function billingLabel(item) {
+    const due = String(item.dueDate || '').trim().match(/^((?:20)?\d{2})[-./]\s*(\d{1,2})[-./]/);
+    const candidates = [item.sourceDueMonth, item.monthName, due && due[1] + '-' + due[2], item.sourceMonth, item.originMonth];
+    for (const value of candidates) {
+      const period = TuitionGuideCalendar.billingMonth(String(value || '').trim());
+      const month = Number(period.slice(5));
+      if (month >= 1 && month <= 12) {
+        return '<span class="tr-billing-month">' + period.slice(0, 4) + '년 ' + month + '월분</span>';
+      }
+    }
+    return '<span class="tr-billing-month tr-billing-missing">귀속 월 미확인</span>';
+  }
+
   let source, page = 1, filterKey = '', renderedCards = '';
   const calendarMonth = () => TuitionGuideCalendar.billingMonth(state.tuition.selectedMonth);
   const account = () => state.cloudIdentity?.uid || state.firebaseUser?.uid || '';
 
   function card(item) {
-    const billing = TuitionGuideCalendar.billingMonth(item.monthName);
     const actor = item.actorName && item.actorName !== '기존 기록' ? item.actorName : '담당자 미상';
-    const billedYear = billing.slice(0, 4);
-    const yearLabel = billedYear === item.day.slice(0, 4) ? '' : billedYear + '년 ';
-    const details = [item.contactChannel, actor, billing && yearLabel + Number(billing.slice(5)) + '월분'];
+    const details = [item.contactChannel, actor];
     return '<li><div class="tr-guide-line"><strong>' + tuitionIdentity_(item.studentName) + '</strong>' +
       '<time datetime="' + escapeHtml(item.contactAt) + '">' + escapeHtml(item.day.slice(5).replace('-', '/') + ' ' + item.time) + '</time></div>' +
+      billingLabel(item) +
       '<p>' + escapeHtml(details.filter(Boolean).join(' · ')) + '</p>' +
       (item.guideAmount != null ? '<p class="tr-guide-amount">안내액 ' + escapeHtml(formatWon(item.guideAmount)) + '</p>' : '') +
       (item.memo ? '<p class="tr-guide-memo">' + escapeHtml(item.memo) + '</p>' : '') + '</li>';
@@ -131,5 +144,5 @@
     draw();
   };
   retry.onclick = () => { source = null; update(); };
-  window.TuitionRecentActivity = {update, businessLabel};
+  window.TuitionRecentActivity = {update, businessLabel, billingLabel};
 })();

@@ -60,7 +60,7 @@ body #moduleTuition #tuitionStudentListPanel button.ta-owner:disabled {color:#64
 #tuitionAssigneeDialog footer {justify-content:flex-end; margin-top:6px;}
 #tuitionAssigneeDialog button {background:white; border:1px solid #cfdaeb; border-radius:9px; color:#324460; font:inherit; font-weight:650; font-size:14px; min-height:40px; padding:0 18px; cursor:pointer; box-shadow:none;}
 #tuitionAssigneeDialog header button {font-size:24px; font-weight:400; min-width:40px; border:0; padding:0; margin-right:-9px;}
-#tuitionAssigneeDialog [data-clear] {font-size:12px; border:0; padding:0 4px;}
+#tuitionAssigneeDialog :is([data-clear],[data-defaults]) {font-size:12px; border:0; padding:0 4px;}
 #tuitionAssigneeDialog button:enabled:hover {background:#f1f5fb;}
 #tuitionAssigneeDialog button[type=submit] {background:#2159dc; border-color:transparent; color:#fff; min-width:85px;}
 #tuitionAssigneeDialog button[type=submit]:enabled:hover {background:#1749be;}
@@ -140,11 +140,14 @@ body #moduleTuition #tuitionStudentListPanel .ta-selection button[data-batch]:en
 .ta-summary .ta-hint {font-size:12px; color:#576b85; margin-left:6px;}
 .ta-summary:has([aria-expanded=false]) .ta-hint {display:none;}
 .ta-summary .ta-current {font-size:12px; font-weight:650; color:#2252be;}
+.ta-heading .ta-actions {margin-left:auto; display:flex; align-items:center; gap:2px;}
+body #moduleTuition .ta-heading .ta-settings {width:36px; justify-content:center; padding:0;}
+.ta-heading .ta-settings svg {width:17px; height:17px; color:inherit;}
 body #moduleTuition .ta-heading button {
-  background:transparent; color:#456182; margin-left:auto; min-height:36px; border:none; box-shadow:none;
+  background:transparent; color:#456182; margin:0; min-height:36px; border:none; box-shadow:none;
   display:inline-flex; align-items:center; gap:8px; padding:0 9px; font-size:12px; font-weight:600; border-radius:7px;
 }
-.ta-heading button::after {content:""; width:6px; height:6px; border:solid currentColor; border-width:1.5px 1.5px 0 0; transform:translateY(2px) rotate(-45deg);}
+.ta-heading button[aria-expanded]::after {content:""; width:6px; height:6px; border:solid currentColor; border-width:1.5px 1.5px 0 0; transform:translateY(2px) rotate(-45deg);}
 .ta-heading button[aria-expanded=false]::after {transform:translateY(-2px) rotate(135deg);}
 body #moduleTuition .ta-heading button:hover {background:#eef3fd;}
 .ta-summary .ta-matrix {max-height:min(456px,53dvh); overflow:auto; overscroll-behavior:auto; scroll-padding-top:36px;}
@@ -215,7 +218,10 @@ body #moduleTuition #tuitionStudentListPanel .ta-summary button:focus-visible {o
 }
 @container ta-overview (max-width:340px) {
   body #moduleTuition #tuitionStudentListPanel .ta-matrix button.ta-line {gap:5px 7px; padding:9px 8px;}
-  .ta-summary .ta-heading svg {display:none;}
+  .ta-summary .ta-heading h3 svg {display:none;}
+  .ta-summary .ta-heading {display:grid; grid-template-columns:1fr auto; gap:0 4px;}
+  .ta-summary .ta-actions {grid-column:2; grid-row:1/3;}
+  .ta-summary .ta-current {grid-column:1;}
   .ta-summary .ta-line small {margin:0; font-size:10px;}
   .ta-summary .ta-levels {gap:3px; grid-template-columns:repeat(4,1fr) 1.55fr;}
 }
