@@ -18,6 +18,12 @@ const OPEN_COURSES=new Set(['child','harassment','disability','emergency','abuse
 export function canManageTraining(user) {
  return user.role==='ADMIN' || (user.apps?.deskPortal===true && user.permissions?.canManageTraining===true);
 }
+// Editing instructions grants no access to another person's training or check history.
+const canEditInstructions=user=>canManageTraining(user) ||
+ (user.apps?.deskPortal===true && ['STAFF','DESK'].includes(user.role));
+const defaultBusinesses=[
+ ['banpo','반포관'],['banpo2','반포2관'],['segok','세곡관'],['apgujeong','압구정관'],['daechi','대치관']
+].map(([id,name])=>({id,name,notice:'등록된 사업자와 시설명을 먼저 확인해 주세요. 조회에 필요한 기관 정보와 자료 제출 방법은 해당 관 데스크에 문의해 주세요.',version:0}));
 const fail=(message,status=400)=>{throw new ApiError(status,'training_invalid',message);};
 const str=(v,max=2000)=>String(v??'').trim().slice(0,max);
 const id=v=>/^[a-zA-Z0-9_-]{1,128}$/.test(String(v))?String(v):fail('항목 식별자가 올바르지 않습니다.');
@@ -42,6 +48,18 @@ export function createTrainingRouter({verifyIdToken,loadAccount,firestore,bucket
  router.use(express.json({limit:'15mb'}));
  router.param('year',(req,_res,next,value)=>{if(!/^20\d\d$/.test(value))return next(new ApiError(400,'invalid_year','연도는 2000~2099년으로 선택해 주세요.'));req.trainingYear=value;next();});
  const root=req=>firestore.collection('deskTraining').doc(req.trainingYear);
+ const settings=firestore.collection('deskTraining').doc('settings');
+ const businesses=settings.collection('businesses');
+ // An institution's receipt remains valid in the UI when the training year changes.
+ const registry=settings.collection('checks');
+ const readBusinesses=async()=>{
+  const result=new Map(defaultBusinesses.map(item=>[item.id,item]));
+  for(const doc of (await businesses.get()).docs){
+   const {name,notice,version}=doc.data();
+   result.set(doc.id,{id:doc.id,name,notice,version});
+  }
+  return [...result.values()];
+ };
  const manage=req=>{if(!canManageTraining(req.identity))fail('교육 관리 권한이 필요합니다.',403);};
  const allowed=(req,record)=>{if(!canManageTraining(req.identity)&&record.workerUid!==req.identity.uid)fail('본인의 제출 내역만 확인할 수 있습니다.',403);};
  const worker=async (uid,allowInactive=false)=>{const snap=await firestore.collection('users').doc(id(uid)).get();const u=snap.data();if(!snap.exists||!['ADMIN','STAFF','DESK','INSTRUCTOR'].includes(u.role)||(!allowInactive&&u.status!=='ACTIVE'))fail('활성 근무자 계정을 선택해 주세요.');const profile=(await firestore.collection('userProfiles').doc(uid).get()).data()||{};return trainingPerson(uid,u,profile);};
@@ -49,11 +67,49 @@ export function createTrainingRouter({verifyIdToken,loadAccount,firestore,bucket
  const save=async(ref,body,req)=>firestore.runTransaction(async tx=>{const old=await tx.get(ref),v=old.exists?old.data():{};if(Number(body.version||0)!==Number(v.version||0))fail('다른 사용자가 수정했습니다. 새로고침 후 다시 저장해 주세요.',409);const next={...body,version:Number(v.version||0)+1,updatedAt:new Date().toISOString(),updatedBy:req.identity.uid};tx.set(ref,next);return {...next,id:ref.id};});
  router.get('/:year',async(req,res,next)=>{try{
   const admin=canManageTraining(req.identity),r=root(req);
-  const [cs,rs,ss,us,ps,icons]=await Promise.all([r.collection('courses').get(),(admin?r.collection('records'):r.collection('records').where('workerUid','==',req.identity.uid)).get(),admin?r.collection('sessions').get():Promise.resolve({docs:[]}),admin?firestore.collection('users').get():Promise.resolve({docs:[]}),admin?firestore.collection('userProfiles').get():firestore.collection('userProfiles').doc(req.identity.uid).get(),firestore.collection('sharedIconAssets').get()]);
+  const [businessList,checks,cs,rs,ss,us,ps,icons]=await Promise.all([
+   readBusinesses(),
+   (admin?registry:registry.where('workerUid','==',req.identity.uid)).get(),
+   r.collection('courses').get(),(admin?r.collection('records'):r.collection('records').where('workerUid','==',req.identity.uid)).get(),admin?r.collection('sessions').get():Promise.resolve({docs:[]}),admin?firestore.collection('users').get():Promise.resolve({docs:[]}),admin?firestore.collection('userProfiles').get():firestore.collection('userProfiles').doc(req.identity.uid).get(),firestore.collection('sharedIconAssets').get()]);
+  const trainingChecks={businesses:businessList,canEditInstructions:canEditInstructions(req.identity),
+   checks:checks.docs.map(doc=>{
+    const {workerUid,workerName,businessId,category,status,updatedAt,version}=doc.data();
+    return {workerUid,workerName,businessId,category,status,updatedAt,version};
+   })};
   const courses=new Map(TRAINING_COURSES.map(c=>[c.id,c]));cs.docs.forEach(d=>courses.set(d.id,{...d.data(),id:d.id}));
   const profiles=new Map(admin?ps.docs.map(d=>[d.id,d.data()]):[[req.identity.uid,ps.data()||{}]]);
   const archivedWorkers=new Map();rs.docs.forEach(d=>{const r=d.data();archivedWorkers.set(r.workerUid,{uid:r.workerUid,name:r.workerName,role:r.workerRole||'',group:r.workerRole==='INSTRUCTOR'?'instructors':'staff',position:r.workerPosition||'',subjects:r.workerSubjects||[]});});ss.docs.forEach(d=>(d.data().participants||[]).forEach(w=>archivedWorkers.set(w.uid,w)));us.docs.filter(d=>['ADMIN','STAFF','DESK','INSTRUCTOR'].includes(d.data().role)&&(d.data().status==='ACTIVE'||archivedWorkers.has(d.id))).forEach(d=>archivedWorkers.set(d.id,trainingPerson(d.id,d.data(),profiles.get(d.id))));
-  res.json({icons:icons.docs.map(d=>d.data()).filter(a=>String(a.status||'ACTIVE').toUpperCase()==='ACTIVE'&&String(a.lookupKey||'').startsWith('staff-position:')).map(a=>({lookupKey:a.lookupKey,imageUrl:a.imageUrl||a.downloadURL||''})),user:req.identity,manager:admin,courses:[...OPEN_COURSES].map(id=>courses.get(id)),records:rs.docs.filter(d=>OPEN_COURSES.has(d.data().courseId)).map(d=>({...d.data(),id:d.id})),sessions:ss.docs.filter(d=>OPEN_COURSES.has(d.data().courseId)).map(d=>({...d.data(),id:d.id})),workers:admin?[...archivedWorkers.values()].sort((a,b)=>a.name.localeCompare(b.name,'ko')): [trainingPerson(req.identity.uid,req.identity,profiles.get(req.identity.uid))]});
+  res.json({...trainingChecks,icons:icons.docs.map(d=>d.data()).filter(a=>String(a.status||'ACTIVE').toUpperCase()==='ACTIVE'&&String(a.lookupKey||'').startsWith('staff-position:')).map(a=>({lookupKey:a.lookupKey,imageUrl:a.imageUrl||a.downloadURL||''})),user:req.identity,manager:admin,courses:[...OPEN_COURSES].map(id=>courses.get(id)),records:rs.docs.filter(d=>OPEN_COURSES.has(d.data().courseId)).map(d=>({...d.data(),id:d.id})),sessions:ss.docs.filter(d=>OPEN_COURSES.has(d.data().courseId)).map(d=>({...d.data(),id:d.id})),workers:admin?[...archivedWorkers.values()].sort((a,b)=>a.name.localeCompare(b.name,'ko')): [trainingPerson(req.identity.uid,req.identity,profiles.get(req.identity.uid))]});
+ }catch(e){next(e);}});
+ // These instructions are for signed-in workers. Public guide pages contain only common steps.
+ router.post('/:year/businesses',async(req,res,next)=>{try{
+  if(!canEditInstructions(req.identity))fail('데스크 근무자만 안내를 수정할 수 있습니다.',403);
+  const {id:requested,name,notice,version}=req.body;
+  if(typeof name!=='string'||!name.trim()||name.length>60||typeof notice!=='string'||!notice.trim()||notice.length>1600)
+   fail('사업자명과 안내 문구를 확인해 주세요.');
+  const list=await readBusinesses();
+  if(requested&&!list.some(item=>item.id===requested))fail('사업자를 찾을 수 없습니다.',404);
+  if(list.some(item=>item.name===name.trim()&&item.id!==requested))fail('이미 등록한 사업자명입니다.');
+  const ref=businesses.doc(requested||randomUUID());
+  const saved=await save(ref,{name:name.trim(),notice:notice.trim(),version:version||0},req);
+  res.json({id:saved.id,name:saved.name,notice:saved.notice,version:saved.version});
+ }catch(e){next(e);}});
+ // One status per person and registered institution. Never accept a report file or its contents.
+ router.post('/:year/checks',async(req,res,next)=>{try{
+  const admin=canManageTraining(req.identity),b=req.body;
+  if(!admin&&(b.workerUid!==req.identity.uid||b.status!=='applied'))fail('본인의 신청 사실만 등록할 수 있습니다.',403);
+  if(!['pending','applied','received','retry'].includes(b.status))fail('조회 진행 상태를 확인해 주세요.');
+  if(Object.keys(b).some(k=>!['workerUid','businessId','status','version','category'].includes(k)))fail('조회 자료와 개인정보는 등록할 수 없습니다.');
+  const business=(await readBusinesses()).find(item=>item.id===b.businessId);
+  if(!business)fail('등록된 사업자를 선택해 주세요.');
+  const w=await worker(b.workerUid);
+  const ref=registry.doc(business.id+'__'+w.uid);
+  const old=(await ref.get()).data()||{};
+  if(Number(b.version||0)!==Number(old.version||0))fail('조회 상태가 변경됐습니다. 새로고침 후 확인해 주세요.',409);
+  if(!admin&&old.status==='received')fail('이미 수령 확인한 내역입니다.',409);
+  const category=(admin&&b.category)||old.category||(/조교/.test(w.position+' '+w.subjects.join(' '))?'조교':w.role==='INSTRUCTOR'?'강사':'근무자');
+  if(!['강사','근무자','조교'].includes(category))fail('근무 구분을 확인해 주세요.');
+  res.json(await save(ref,{businessId:business.id,workerUid:w.uid,workerName:w.name,category,status:b.status,version:b.version||0},req));
  }catch(e){next(e);}});
  router.post('/:year/courses',async(req,res,next)=>{try{manage(req);const b=req.body,cid=b.id?id(b.id):randomUUID();if(!OPEN_COURSES.has(cid))fail('현재 운영하는 다섯 과정만 설정할 수 있습니다.');if(!str(b.name,150))fail('교육명을 입력해 주세요.');res.json(await save(root(req).collection('courses').doc(cid),{name:str(b.name,150),mode:b.mode==='internal'?'internal':'online',description:str(b.description),dueDate:date(b.dueDate),version:b.version||0},req));}catch(e){next(e);}});
  router.post('/:year/records',async(req,res,next)=>{try{
