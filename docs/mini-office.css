@@ -512,3 +512,99 @@ body.desk-daily-journal-mode .journal-context-grid:empty{display:none;}
   .mo-main-floor .mo-station:nth-child(n) { grid-column:auto; }
   .mo-main-floor .mo-station:last-child { grid-column:1/-1; width:calc(50% - 4px); justify-self:center; }
 }
+
+/* Shared rooms keep a separate, independently draggable card for each person. */
+.mo-scene:has(.mo-shared) { grid-template-columns:minmax(0,var(--main-size)) minmax(0,var(--annex-size)) minmax(0,1fr); }
+.mo-scene:has(.mo-shared) .mo-main-floor { grid-template-columns:repeat(var(--main-columns),minmax(0,1fr)); }
+.mo-scene:has(.mo-shared) .mo-desks { grid-template-columns:minmax(0,1fr); }
+.mo-shared {
+  display:grid; grid-template-columns:repeat(var(--places),minmax(0,1fr)); align-content:start;
+  gap:0 7px; background:#ffffff42; border-radius:10px;
+}
+.mo-main-floor .mo-shared { grid-column:span var(--places); }
+.mo-shared :is(h5,.mo-join) { grid-column:1/-1; }
+.mo-shared .mo-seat:nth-of-type(n+4) { padding-top:12px; }
+@container office (max-width:1349px) {
+  .mo-scene[data-places="11"]:has(.mo-shared) { grid-template-columns:var(--annex-size) 1fr; }
+  .mo-scene[data-places="11"] .mo-main { grid-column:1/-1; }
+}
+@container office (max-width:1229px) {
+  .mo-scene[data-places="10"]:has(.mo-shared) { grid-template-columns:var(--annex-size) 1fr; }
+  .mo-scene[data-places="10"] .mo-main { grid-column:1/-1; }
+}
+@container office (max-width:1109px) {
+  .mo-scene[data-places="9"]:has(.mo-shared) { grid-template-columns:var(--annex-size) 1fr; }
+  .mo-scene[data-places="9"] .mo-main { grid-column:1/-1; }
+}
+@container office (max-width:989px) {
+  .mo-scene:has(.mo-shared) { grid-template-columns:var(--annex-size) 1fr; }
+  .mo-scene:has(.mo-shared) .mo-main { grid-column:1/-1; }
+}
+.mo-desks .mo-station { width:100%; max-width:calc(185px * var(--places)); justify-self:center; }
+@container office (max-width:814px) {
+  .mo-scene:has(.mo-shared) .mo-main-floor { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .mo-main-floor .mo-shared { grid-column:1/-1; order:1; }
+  .mo-main-floor:has(.mo-shared) .mo-station:last-child { grid-column:2; }
+}
+@container office (max-width:650px) {
+  .mo-scene:has(.mo-shared) .mo-main-floor { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .mo-scene:has(.mo-shared) .mo-main-floor .mo-station { grid-column:auto; }
+  .mo-scene:has(.mo-shared) .mo-main-floor .mo-shared { grid-column:1/-1; order:1; }
+  .mo-scene:has(.mo-shared) .mo-main-floor .mo-station:last-child { width:100%; }
+  .mo-scene .mo-shared { grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:7px; }
+  .mo-shared .mo-seat:nth-of-type(n+4) { padding-top:0; }
+}
+.mini-office .mo-join {
+  margin-top:7px; width:100%; padding:6px 3px; color:var(--tag); background:#ffffffc9;
+  font-size:12px; font-weight:650; border:1px dashed #94b2e1;
+}
+.mini-office .mo-join:is(:hover,.mo-drop-target) { color:#134db7; background:#e1edff; border-color:#326cea; }
+.mini-office .mo-join.mo-drop-target { outline:2px dashed var(--studio-action); outline-offset:2px; }
+.mini-office .mo-copy {
+  display:inline-flex; gap:6px; align-items:center; justify-content:center; padding:7px 11px;
+  color:var(--studio-pressed); background:white; font-size:12px; font-weight:650;
+}
+.mini-office .mo-copy:hover { background:var(--studio-tint); border-color:#8daff5; }
+.mo-roster header > span + .mo-copy { margin-left:auto; }
+.mo-roster .mo-copy-status:not(:empty) { margin:0 0 8px; font-size:12px; color:#156047; text-align:right; }
+.mini-office .mo-roster .mo-motion-control,.mini-office .mo-seat-manage { min-height:40px; }
+.mini-office .mo-active-label,.mo-idle { font-size:11px; color:#536683; text-align:center; padding:6px 2px; }
+.mo-active-label b { color:var(--tag); font-weight:650; }
+.mo-work-rows {
+  padding:0; margin:0; max-height:296px; overflow:auto; list-style:none; scrollbar-width:thin;
+  border-block:1px solid #e3eaf5; font-variant-numeric:tabular-nums;
+}
+.mo-work-rows li + li { border-top:1px solid #e3eaf5; }
+.mini-office .mo-bubble .mo-work-title {
+  display:grid; gap:2px; min-width:0; text-align:left; white-space:normal; overflow-wrap:anywhere;
+  padding:6px 5px 0; line-height:1.45; text-wrap:pretty;
+}
+.mo-work-title time { font-size:10.5px; color:#566984; }
+.mo-work-title strong {
+  font-size:12px; font-weight:550; white-space:pre-line; display:-webkit-box;
+  -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;
+}
+.mo-work-rows:has(li + li) .mo-work-title strong { font-size:11.5px; line-height:1.45; }
+.mini-office .mo-bubble .mo-progress-control {
+  display:flex; align-items:center; justify-content:center; gap:6px; min-height:40px; padding:3px 5px;
+}
+.mo-work-rows .mo-progress { flex:1; min-width:0; }
+.mo-work-rows .mo-progress-caption { color:var(--tag); font-size:11px; font-weight:650; }
+.mini-office .mo-seat.on-break :is(.mo-active-label,.mo-work-rows,.mo-idle) { display:none; }
+.mo-dialog .mo-task-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; font-size:13px; }
+.mo-dialog .mo-task-head [data-new-task] { margin:0; }
+.mo-dialog .mo-task-list { max-height:200px; overflow:auto; grid-template-columns:minmax(0,1fr); gap:5px; }
+.mo-dialog .mo-task-list button { grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:9px; font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
+.mo-dialog .mo-task-list button span { white-space:pre-line; }
+.mo-dialog .mo-task-list button:focus-visible,.mini-office .mo-work-rows button:focus-visible { outline-offset:-3px; }
+.mo-dialog .mo-new-rows > div { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:center; }
+.mo-dialog .mo-new-rows button { color:#a43147; }
+.mo-dialog [data-add-row] { width:100%; border-style:dashed; background:var(--studio-bg); color:var(--studio-pressed); }
+.mo-dialog .mo-form-body p { overflow-wrap:anywhere; }
+.mini-office :is(.mo-copy,.mo-join,.mo-work-title):active,.mo-dialog [data-add-row]:active { transform:scale(.96); }
+@container office (max-width:525px) {
+  .mini-office .mo-roster header .mo-copy { margin-left:auto; }
+  .mini-office .mo-roster header .mo-motion-control { order:2; margin:0; }
+  .mo-roster header small { order:3; }
+  .mo-work-title strong,.mo-work-rows:has(li + li) .mo-work-title strong { font-size:12.5px; }
+}

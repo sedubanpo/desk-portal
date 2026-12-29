@@ -51,11 +51,72 @@ function motionControl(){
    <b>${paused?'동작 재생':'동작 멈추기'}</b>
  </button>`;
 }
+const shared=id=>data?.sharedSeats?.includes(id)===true;
+const scheduled=p=>p.shifts?.length&&!p.offSchedule;
+const tasksOf=p=>Object.values(p.tasks||(p.task?[p.task]:{})).sort((a,b)=>
+ Number(b.id===p.task?.id)-Number(a.id===p.task?.id)||
+ String(a.startedAt||'').localeCompare(String(b.startedAt||''))||(a.batchIndex||0)-(b.batchIndex||0));
+function seatLabel(p){
+ const label=seats.find(([id])=>id===p.seat)?.[1];
+ if(p.seat==='main-classroom'&&p.classroom)return label+' '+p.classroom;
+ return label||(p.seat==='annex-3'?'구 3관(폐관)':p.checkedOut?'근무 종료':'미배치');
+}
+function reportText(list){
+ const now=Date.now()+serverOffset;
+ const lines=[],groups=new Map();
+ const workers=list.map(p=>({...p,jobs:tasksOf(p)})).filter(p=>scheduled(p)||p.seat||p.jobs.length||p.lastCompletedAt);
+ const ordered=[...seats.map(([id])=>id),''];
+ for(const p of workers){
+  const section=p.seat?.startsWith('main-')?'1관':p.seat?seatLabel(p):p.checkedOut?'근무 종료':'미배치';
+  if(!groups.has(section))groups.set(section,[]);
+  groups.get(section).push(p);
+ }
+ const date=data.dateKey,stamp=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',weekday:'short'}).format(new Date(date+'T12:00:00+09:00'));
+ lines.push(stamp+' 데스크 근무 현황'+(date===dateNow()?' · '+clock(now)+' 기준':''));
+ lines.push('근무표 '+workers.filter(scheduled).length+'명 · 자리 배치 '+workers.filter(p=>p.seat).length+'명 · 진행 업무 '+workers.reduce((n,p)=>n+p.jobs.length,0)+'건');
+ const rank=p=>ordered.indexOf(p.seat||'');
+ const clean=text=>text.replace(/\s+/g,' ').trim();
+ const slots=sortedBreaks();
+ const sections=['1관','2관(4층)','3관(2동)','미배치','근무 종료'];
+ for(const [section,group] of [...groups].sort(([a],[b])=>sections.indexOf(a)-sections.indexOf(b))){
+  lines.push('','['+section+']');
+  for(const p of group.sort((a,b)=>rank(a)-rank(b))){
+   const shifts=scheduled(p)?p.shifts.map(s=>s.start&&s.end?s.start+'–'+s.end:'시간 미정').sort().join(', '):'근무표 외';
+   const place=section==='1관'?clean(seatLabel(p)).replace(/^1관 /,'')+' · ':'';
+   const back=breakEnd(p.uid,slots,now);
+   lines.push(place+p.name+' ('+shifts+')'+(back>now?' · 휴게 중, '+clock(back)+' 복귀 예정':''));
+   const tasks=p.jobs;
+   for(const task of tasks)lines.push('  - '+clean(task.text)+' ('+(Number(task.progress)||0)+'%)');
+   if(!tasks.length)lines.push('  - '+(p.lastCompletedAt?'업무 완료 · '+clock(p.lastCompletedAt):p.checkedOut?'진행 업무 없음':'업무 대기'));
+  }
+ }
+ return lines.join('\n');
+}
+async function copyOfficeReport(){
+ const c=bridge.context();
+ if(!connected||!data||saving||drag||!c.active||!c.identity||c.identity.uid+':'+c.dateKey+':'+dateNow()!==dataContextKey)return;
+ const key=dataContextKey,text=reportText(people());
+ const status=()=>root.querySelector('.mo-copy-status');
+ try{
+  await navigator.clipboard.writeText(text);
+  if(key===dataContextKey&&status()){
+   const node=status();node.textContent='근무 현황을 복사했습니다.';
+   setTimeout(()=>{node.textContent='';},3500);
+  }
+ }catch{
+  if(key!==dataContextKey||dialog.open)return;
+  dialog.setAttribute('aria-label','근무 현황 복사');
+  dialog.innerHTML='<header><h3>근무 현황 복사</h3><button type="button" data-close>닫기</button></header><div class="mo-form-body"><label>자동 복사가 차단됐습니다. 아래 내용을 직접 복사하세요.<textarea readonly rows="13"></textarea></label></div>';
+  const field=dialog.querySelector('textarea');field.value=text;
+  dialog.querySelector('[data-close]').onclick=()=>dialog.close();
+  dialog.showModal();field.focus();field.select();
+ }
+}
 function renderRoster(list){
- const scheduled=list.filter(p=>p.shifts?.length&&!p.offSchedule);
+ const roster=list.filter(scheduled);
  const today=data.dateKey===dateNow();
- return `<header><strong>${today?'오늘':'선택일'} 근무자</strong><span>${scheduled.length}명</span>${today&&scheduled.some(allowed)?'<small>얼굴을 자리로 끌거나 눌러 배치하세요.</small>':''}${today&&list.some(p=>seats.some(([id])=>id===p.seat))?motionControl():''}</header><div class="mo-portraits">${scheduled.map(p=>{
-  const seat=seats.find(([id])=>id===p.seat)?.[1]||(p.seat==='annex-3'?'구 3관(폐관)':p.checkedOut?'근무 종료':'미배치');
+ return `<header><strong>${today?'오늘':'선택일'} 근무자</strong><span>${roster.length}명</span>${today&&roster.some(allowed)?'<small>얼굴을 자리로 끌거나 눌러 배치하세요.</small>':''}${today&&list.some(p=>seats.some(([id])=>id===p.seat))?motionControl():''}<button type="button" class="mo-copy" data-office-copy ${connected?'':'disabled'}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1"/></svg>근무 현황 복사</button></header><div class="mo-copy-status" role="status"></div><div class="mo-portraits">${roster.map(p=>{
+  const seat=seatLabel(p);
   return `<button type="button" class="mo-roster-person" ${today&&allowed(p)?'data-drag-worker':'data-worker'}="${escape(p.key)}"><span class="mo-portrait" aria-hidden="true">${character(p.name,true)}</span><span class="mo-roster-info"><strong>${escape(p.name)}</strong><small>${escape(seat)}</small>${p.presence?`<span class="mo-roster-status" title="${escape(p.presence)}">${activityIcon(p.presence)}${escape(p.presence)}</span>`:''}${breakMarkup(p)}</span></button>`;
  }).join('')||'<small>근무표에 등록된 근무자가 없습니다.</small>'}</div>`;
 }
@@ -93,15 +154,17 @@ function shiftMarkup(p){
  return `<span class="mo-shift" title="근무표 기준 · ${escape(label)}" aria-label="${escape(p.name)} 근무표 기준 ${escape(label)}"><span class="mo-shift-track"><i style="height:${percent}%"></i></span><small>${escape(label)}</small></span>`;
 }
 // Rest is a live display over the seat. The stored task, progress and seat stay independent.
+const sortedBreaks=()=>(data.breakSlots||[]).slice().sort((a,b)=>a.start-b.start);
+function breakEnd(uid,slots,now){
+ let end=now;
+ for(const slot of slots)if(slot.uid===uid&&slot.start<=end&&end<slot.end)end=slot.end;
+ return end;
+}
 function updateSeatBreaks(){
  if(!data)return;
- const now=Date.now()+serverOffset;
- const slots=(data.breakSlots||[]).slice().sort((a,b)=>a.start-b.start);
+ const now=Date.now()+serverOffset,slots=sortedBreaks();
  for(const indicator of root.querySelectorAll('[data-break-uid]')){
-  let returnAt=now;
-  for(const slot of slots){
-   if(slot.uid===indicator.dataset.breakUid && slot.start<=returnAt && returnAt<slot.end)returnAt=slot.end;
-  }
+  const returnAt=breakEnd(indicator.dataset.breakUid,slots,now);
   const active=returnAt>now;
   const label=active?'복귀 예정 '+clock(returnAt):'';
   if(indicator.lastElementChild.textContent!==label)indicator.lastElementChild.textContent=label;
@@ -167,7 +230,21 @@ function workstation(id,person,editable){
    <svg class="mo-workstation" viewBox="0 0 72 58" shape-rendering="crispEdges" aria-hidden="true">${art}</svg>
  </div>`;
 }
+function taskRow(p,t,editable){
+ const key=escape(p.key),id=escape(t.id),progress=Number(t.progress)||0;
+ const name=escape(p.name),text=escape(t.text);
+ return `<li>
+   <button type="button" class="mo-work-title" data-open-task="${id}" data-worker="${key}" title="${text}" aria-label="${name} 업무 보기 · ${text}">
+    <time>${clock(t.startedAt)}</time><strong>${text}</strong>
+   </button>
+   <button type="button" class="mo-progress-control" data-progress="${key}" data-job="${id}" aria-label="${name} ${text} 진행률 ${progress}% 조절" ${editable?'':'disabled'}>
+    <span class="mo-progress" role="progressbar" aria-label="${text} 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}"><i style="width:${progress}%"></i></span>
+    <span class="mo-progress-caption">${progress}%</span>
+   </button>
+ </li>`;
+}
 function seatMarkup(id,p) {
+ const tasks=p?tasksOf(p):[];
  const task=p?.task,editable=p&&allowed(p)&&data.dateKey===dateNow();
  const label=seats.find(s=>s[0]===id)[1];
  const desk=workstation(id,p,editable);
@@ -175,24 +252,19 @@ function seatMarkup(id,p) {
    <button type="button" class="mo-bubble-content" data-seat="${id}" data-worker="" aria-label="${label} 자리 선택"><span aria-hidden="true">＋</span> 자리 선택</button>
  </div>`;
  const key=escape(p.key),name=escape(p.name);
- return `<div data-seat-id="${id}" class="mo-seat ${task?'working':'occupied'}">
+ return `<div data-seat-id="${id}" class="mo-seat ${task?'working':'occupied'}" data-occupant="${key}">
    ${desk}
    <button type="button" class="mo-name" data-worker="${key}" data-seat="${id}">${badge(p.name)}${p.offSchedule?'<small>근무표 변경됨</small>':''}</button>
    <span data-shift-worker="${key}">${shiftMarkup(p)}</span>
    <div class="mo-bubble">
      ${breakMarkup(p)}
      ${p.presence?`<button type="button" class="mo-presence" data-worker="${key}" title="${escape(p.presence)}">${activityIcon(p.presence)}<b>${escape(p.presence)}</b></button>`:''}
-     <button type="button" class="mo-bubble-content" data-history="${key}" data-seat="${id}" aria-label="${name} 업무 히스토리 보기">
-       <span>${task?'진행 중 · '+clock(task.startedAt):p.lastCompletedAt?'완료 · '+clock(p.lastCompletedAt):'업무 대기'}</span>
-       ${task?'<strong>'+escape(task.text)+'</strong>':''}
-     </button>
-     ${task?`<button type="button" class="mo-progress-control" data-progress="${key}" aria-label="${name} 업무 진행률 ${Number(task.progress)||0}% 조절" ${!editable?'disabled':''}>
-       <span class="mo-progress" role="progressbar" aria-label="업무 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Number(task.progress)||0}"><i style="width:${Number(task.progress)||0}%"></i></span>
-       <span class="mo-progress-caption">${Number(task.progress)||0}% · ${Object.keys(p.tasks||{[task.id]:task}).length}개 업무</span>
-     </button>`:''}
-     <button type="button" class="mo-history-link" data-history="${key}">업무 히스토리 ↗</button>
+     ${tasks.length?`<div class="mo-active-label">진행 중 <b>${tasks.length}건</b></div>
+      <ul class="mo-work-rows" aria-label="${name} 진행 업무">${tasks.map(t=>taskRow(p,t,editable)).join('')}</ul>`:
+      `<div class="mo-idle">${p.lastCompletedAt?'완료 · '+clock(p.lastCompletedAt):'업무 대기'}</div>`}
+     <button type="button" class="mo-history-link" data-history="${key}" aria-label="${name} 업무 히스토리 보기">업무 히스토리 ↗</button>
    </div>
-   ${allowed(p)?`<button type="button" class="mo-seat-manage" data-worker="${key}">＋ 업무 관리</button>`:''}
+   ${editable&&tasks.length<(data.maxTasks||20)?`<button type="button" class="mo-seat-manage" data-worker="${key}" data-add-work aria-label="${name} 업무 추가">＋ 업무 추가</button>`:''}
  </div>`;
 }
 let noticeSignature='';
@@ -214,22 +286,37 @@ const nooks={
 function nook(id){
  return `<div class="mo-nook" aria-hidden="true"><svg viewBox="0 0 84 72" shape-rendering="crispEdges"><use href="./assets/office-interior.svg#${nooks[id]}"/></svg></div>`;
 }
+// Allocate one column per shared occupant, wrapping groups larger than three.
+const roomColumns=(id,list)=>Math.max(1,Math.min(3,list.filter(p=>p.seat===id).length));
 function renderRoom(id, label, desks, list) {
  const main=id==='main';
- const inUse=desks.filter(([seat])=>list.some(p=>p.seat===seat)).length;
+ const inUse=list.filter(p=>desks.some(([seat])=>seat===p.seat)).length;
  return `<section class="mo-room ${main?'mo-main':''} ${currentRoom===id?'mobile-active':''}" data-room="${id}" aria-label="${label} 근무 배치">
-   <div class="mo-wall">${main?'<svg class="mo-hanging" viewBox="0 0 45 45" shape-rendering="crispEdges" aria-hidden="true"><use href="./assets/office-interior.svg#hanging"/></svg>':''}<h4>${label}<small>${inUse} / ${desks.length}석 사용</small></h4></div>
+   <div class="mo-wall">${main?'<svg class="mo-hanging" viewBox="0 0 45 45" shape-rendering="crispEdges" aria-hidden="true"><use href="./assets/office-interior.svg#hanging"/></svg>':''}<h4>${label}<small>${inUse}명 배치</small></h4></div>
    <div class="${main?'mo-main-floor':'mo-desks'}">${desks.map(([seat,name],i)=>{
-     const person=list.find(p=>p.seat===seat);
+     const occupants=list.filter(p=>p.seat===seat);
      const title=!main?'데스크':i<3?'데스크 '+(i+1):name.replace('1관 ','');
-     return `<section class="mo-station" aria-label="${name} 1석"><h5>${title}</h5>${seatMarkup(seat,person)}${person?'':nook(seat)}</section>`;
+     const together=shared(seat);
+     const add=together&&occupants.length>0&&data.dateKey===dateNow()&&list.some(p=>canPlace(p,seat));
+     return `<section class="mo-station${occupants.length>1?' mo-shared':''}" style="--places:${roomColumns(seat,list)}" aria-label="${name} ${occupants.length}명">
+       <h5>${title}${together?' · '+occupants.length+'명':''}</h5>
+       ${occupants.length?occupants.map(p=>seatMarkup(seat,p)).join(''):seatMarkup(seat,null)+nook(seat)}
+       ${add?`<button type="button" class="mo-join" data-seat-id="${seat}" data-seat="${seat}" data-worker="" aria-label="${name} 근무자 추가 배치">＋ 추가 배치</button>`:''}
+      </section>`;
    }).join('')}</div>
  </section>`;
 }
 function paint(){if(!data||drag)return;
  const list=people();
  root.classList.toggle('mo-today',data.dateKey===dateNow());
- root.querySelector('.mo-scene').innerHTML=renderRoom('main','1관',seats.slice(0,5),list)
+ const scene=root.querySelector('.mo-scene');
+ const main=4+roomColumns('main-director',list),annex=roomColumns('annex-4f',list);
+ scene.style.setProperty('--main-columns',main);
+ scene.style.setProperty('--annex-columns',annex);
+ scene.style.setProperty('--main-size',main+'fr');
+ scene.style.setProperty('--annex-size',annex+'fr');
+ scene.dataset.places=main+annex+1;
+ scene.innerHTML=renderRoom('main','1관',seats.slice(0,5),list)
   +seats.slice(5).map(seat=>renderRoom(seat[0],seat[1],[seat],list)).join('');
  root.querySelector('.mo-roster').innerHTML=renderRoster(list);
  updateSeatBreaks();
@@ -429,6 +516,7 @@ function routineChange(e){
 let officeContent,officeStatus,officeRetry,slowTimer;
 function setConnected(value){
  connected=value;root.dataset.connected=String(value);
+ const copy=root.querySelector('[data-office-copy]');if(copy)copy.disabled=!value;
  toolbar.querySelector('[data-my]').disabled=!value||!people().some(allowed);
 }
 function showOfficeWait(dateKey,phase){
@@ -535,41 +623,148 @@ function sync(){
  if(key)connect();
 }
 
-function openPerson(key,seat){
- if(!data||!connected)return;const list=people(),person=list.find(p=>p.key===key);
- if(!person){const choices=list.filter(allowed);if(!choices.length)return;show(choices[0],seat,choices);return;}
- show(person,seat);
+const canPlace=(p,seat)=>allowed(p)&&!p.offSchedule&&p.seat!==seat&&(!p.checkedOut||p.uid===bridge.context().identity.uid);
+function openPerson(key,seat,editingId){
+ if(!data||!connected||saving)return;
+ const list=people(),person=list.find(p=>p.key===key);
+ if(!person){
+  const choices=list.filter(p=>canPlace(p,seat));
+  if(!choices.length)return;
+  choices.sort((a,b)=>Number(!!a.seat)-Number(!!b.seat));
+  show(choices[0],seat,choices);return;
+ }
+ show(person,seat,null,null,editingId);
+ if(editingId!==undefined)dialog.querySelector('[name=text]')?.focus();
+}
+function setupTaskRows(form,remaining){
+ const add=form.querySelector('[data-add-row]');
+ if(!add)return;
+ const rows=form.querySelector('.mo-new-rows');
+ const clearError=()=>{form.querySelector('.mo-form-error').textContent='';};
+ form.addEventListener('input',clearError);
+ function update(){
+  const count=rows.children.length+1;
+  add.disabled=count>=remaining;
+  add.textContent=count>=remaining?'진행 업무 한도 20건':'＋ 업무 칸 추가';
+  form.querySelector('[data-action=start]').textContent=count>1?count+'건 업무 시작':'업무 시작';
+  form.querySelector('[data-progress-label]').textContent=count>1?'공통 시작 진행률':'진행률';
+  for(const [i,row] of [...rows.children].entries()){
+   row.querySelector('span').textContent='업무 '+(i+2);
+   row.querySelector('button').setAttribute('aria-label','업무 '+(i+2)+' 입력 칸 삭제');
+  }
+ }
+ add.onclick=()=>{
+  if(saving||rows.children.length+1>=remaining)return;
+  const row=document.createElement('div');
+  row.innerHTML='<label><span></span><textarea name="extraText" rows="2" maxlength="500" placeholder="업무 내용을 입력하세요"></textarea></label><button type="button">삭제</button>';
+  row.querySelector('button').onclick=()=>{row.remove();clearError();update();add.focus();};
+  rows.append(row);update();row.querySelector('textarea').focus();
+ };
+ update();
 }
 function show(person,preferredSeat,choices,recordDate,editingId){
- const tasks=Object.values(person.tasks||(person.task?{[person.task.id]:person.task}:{}));
+ const tasks=tasksOf(person);
  const selectedId=person.task?.id;
- person={...person,task:editingId===null?null:tasks.find(t=>t.id===(editingId||selectedId))};
+ const worker=person;
+ person={...worker,task:editingId===null?null:tasks.find(t=>t.id===(editingId||selectedId))};
  const editable=allowed(person),date=recordDate||data.dateKey,isToday=date===dateNow();
+ const canStart=editable&&isToday&&!person.offSchedule&&tasks.length<(data.maxTasks||20);
  let originalVersion=person.version||0;
+ const options=seats.map(([id,label])=>{
+  const others=people().filter(p=>p.seat===id&&p.key!==person.key);
+  const occupied=others.length&&!shared(id);
+  const suffix=shared(id)?' · 함께 배치 가능':occupied?' · '+escape(others[0].name):'';
+  return `<option value="${id}" ${id===(preferredSeat||person.seat)?'selected':''} ${occupied?'disabled':''}>${label}${suffix}</option>`;
+ }).join('');
  dialog.setAttribute('aria-label','자리와 진행 업무');
- dialog.innerHTML=`<form><header><div><p>${escape(date)} · ${person.offSchedule?'근무표 변경됨':'미니 사무실'}</p><h3>${badge(person.name)}</h3></div><button type="button" data-close aria-label="닫기">✕</button></header><div class="mo-form-body">${choices?.length>1?`<label>배치할 근무자<select data-person>${choices.map(p=>`<option value="${escape(p.key)}" ${p.key===person.key?'selected':''}>${escape(p.name)}</option>`).join('')}</select></label>`:''}${editable&&canManage()&&person.uid!==bridge.context().identity.uid?'<p class="mo-proxy">대리 처리 · 실제 처리자도 함께 기록됩니다.</p>':''}${person.checkedOut?'<p class="mo-help">퇴근으로 자리가 비워졌습니다. 연장 근무를 하려면 본인이 자리를 다시 선택해 주세요.</p>':''}<label>오늘의 자리<select name="seat" ${!editable||!isToday?'disabled':''}><option value="">미배치</option>${seats.map(([id,label])=>{const occupied=people().find(p=>p.seat===id&&p.key!==person.key);return `<option value="${id}" ${id===(preferredSeat||person.seat)?'selected':''} ${occupied?'disabled':''}>${label}${occupied?' · '+escape(occupied.name):''}</option>`;}).join('')}</select></label><label data-classroom-field>강의실 번호·이름<input name="classroom" maxlength="30" placeholder="예: 301호" value="${escape(person.classroom||'')}" ${!editable||!isToday?'disabled':''}></label>${editable&&isToday?'<button type="button" data-action="seat">자리 저장</button>':''}<section class="mo-status-editor"><label>현재 상태<input name="presence" maxlength="60" placeholder="예: 커피 픽업하러 가는 중" value="${escape(person.presence||'')}" ${!editable||!isToday?'readonly':''}></label><div><span class="mo-status-preview"></span>${editable&&isToday?'<button type="button" data-action="presence">상태 저장</button>':''}</div><small>동료에게만 표시됩니다. 비워서 저장하면 상태를 지웁니다.</small></section><hr><div class="mo-task-list" aria-label="진행 업무 목록">${tasks.map(t=>`<button type="button" data-task="${escape(t.id)}" aria-pressed="${t.id===person.task?.id}"><span>${escape(t.text)}</span><small>${Number(t.progress)||0}%${t.id===selectedId?' · 말풍선 표시 중':''}</small></button>`).join('')}</div>${editable&&isToday&&tasks.length?'<button type="button" data-new-task>＋ 새로운 업무</button>':''}<label>${person.task?'진행 중인 업무':'새로운 업무'}<textarea name="text" maxlength="500" rows="3" placeholder="지금 하고 있는 업무를 알려주세요" ${!editable||!isToday?'readonly':''}>${escape(person.task?.text||'')}</textarea></label>${person.task?`<p class="mo-task-time">시작 ${escape(person.task.startedAt.slice(0,10))} ${clock(person.task.startedAt)} · ${escape(person.task.startedBy)}</p><p class="mo-help">완료하면 수정한 최종 내용과 시작·완료 시각이 해당 업무일의 일지에 기록됩니다.</p>`:'<p class="mo-help">업무 시작을 누르면 선택한 자리와 업무가 함께 저장되어 동료들에게 공유됩니다.</p>'}<label class="mo-progress-editor">진행률 <output>${Number(person.task?.progress)||0}%</output><input name="progress" type="range" min="0" max="100" step="5" value="${Number(person.task?.progress)||0}" ${!editable||!isToday?'disabled':''}></label><p class="mo-icon-preview" aria-live="polite"></p><p class="mo-form-error" role="alert"></p></div><footer><button type="button" data-open-history>업무 히스토리</button>${editable?person.task?`${isToday?'<button type="button" data-action="select">말풍선에 표시</button><button type="button" data-action="edit">내용·진행률 저장</button>':''}<button type="button" data-action="cancel">업무 취소</button><button type="button" class="mo-primary" data-action="complete">✓ 완료하고 일지 기록</button>`:isToday?'<button type="button" class="mo-primary" data-action="start">업무 시작</button>':'':'<span>업무 내용 보기 · 본인과 업무 관리 권한자만 수정할 수 있습니다.</span>'}</footer></form>`;
+ dialog.innerHTML=`<form>
+  <header><div><p>${escape(date)} · ${person.offSchedule?'근무표 변경됨':'미니 사무실'}</p><h3>${badge(person.name)}</h3></div><button type="button" data-close aria-label="닫기">✕</button></header>
+  <div class="mo-form-body">
+   ${choices?.length>1?`<label>배치할 근무자<select data-person>${choices.map(p=>`<option value="${escape(p.key)}" ${p.key===person.key?'selected':''}>${escape(p.name)} · ${escape(seatLabel(p))}</option>`).join('')}</select></label>`:''}
+   ${editable&&canManage()&&person.uid!==bridge.context().identity.uid?'<p class="mo-proxy">대리 처리 · 실제 처리자도 함께 기록됩니다.</p>':''}
+   ${person.checkedOut?'<p class="mo-help">퇴근으로 자리가 비워졌습니다. 연장 근무를 하려면 본인이 자리를 다시 선택해 주세요.</p>':''}
+   <label>오늘의 자리<select name="seat" ${!editable||!isToday?'disabled':''}><option value="">미배치</option>${options}</select></label>
+   <label data-classroom-field>강의실 번호·이름<input name="classroom" maxlength="30" placeholder="예: 301호" value="${escape(person.classroom||'')}" ${!editable||!isToday?'disabled':''}></label>
+   ${editable&&isToday?'<button type="button" data-action="seat">자리 저장</button>':''}
+   <section class="mo-status-editor"><label>현재 상태<input name="presence" maxlength="60" placeholder="예: 커피 픽업하러 가는 중" value="${escape(person.presence||'')}" ${!editable||!isToday?'readonly':''}></label><div><span class="mo-status-preview"></span>${editable&&isToday?'<button type="button" data-action="presence">상태 저장</button>':''}</div><small>동료에게만 표시됩니다. 비워서 저장하면 상태를 지웁니다.</small></section>
+   <hr>
+   <div class="mo-task-head"><b>진행 업무 ${tasks.length}건</b>${canStart&&person.task?'<button type="button" data-new-task>＋ 새로운 업무</button>':''}</div>
+   <div class="mo-task-list" aria-label="진행 업무 목록">${tasks.map(t=>`<button type="button" data-task="${escape(t.id)}" aria-pressed="${t.id===person.task?.id}"><span>${escape(t.text)}</span><small>${Number(t.progress)||0}%${t.id===selectedId?' · 맨 위':''}</small></button>`).join('')}</div>
+   <label>${person.task?'진행 중인 업무':'새로운 업무'}<textarea name="text" maxlength="500" rows="3" placeholder="업무 한 건을 입력하세요" ${!editable||!isToday?'readonly':''}>${escape(person.task?.text||'')}</textarea></label>
+   ${!person.task&&canStart&&data.maxTasks?'<div class="mo-new-rows"></div><button type="button" data-add-row>＋ 업무 칸 추가</button>':''}
+   ${person.task?`<p class="mo-task-time">시작 ${escape(person.task.startedAt.slice(0,10))} ${clock(person.task.startedAt)} · ${escape(person.task.startedBy)}</p><p class="mo-help">완료하면 이 업무의 최종 내용과 시작·완료 시각이 해당 업무일의 일지에 기록됩니다.</p>`:canStart?'<p class="mo-help">한 칸에 한 건씩 입력하세요. 업무 시작을 누르면 선택한 자리와 함께 저장됩니다.</p>':''}
+   <label class="mo-progress-editor"><span data-progress-label>진행률</span> <output>${Number(person.task?.progress)||0}%</output><input name="progress" type="range" min="0" max="100" step="1" value="${Number(person.task?.progress)||0}" ${!editable||!isToday?'disabled':''}></label>
+   <p class="mo-icon-preview" aria-live="polite"></p><p class="mo-form-error" role="alert"></p>
+  </div>
+  <footer>
+   <button type="button" data-open-history>업무 히스토리</button>
+   ${editable?person.task?`${isToday?`${tasks.length>1&&person.task.id!==selectedId?'<button type="button" data-action="select">맨 위로 표시</button>':''}<button type="button" data-action="edit">내용·진행률 저장</button>`:''}<button type="button" data-action="cancel">업무 취소</button><button type="button" class="mo-primary" data-action="complete">✓ 완료하고 일지 기록</button>`:canStart?'<button type="button" class="mo-primary" data-action="start">업무 시작</button>':'':'<span>업무 내용 보기 · 본인과 업무 관리 권한자만 수정할 수 있습니다.</span>'}
+  </footer>
+ </form>`;
  const form=dialog.querySelector('form');
+ setupTaskRows(form,data.maxTasks-tasks.length);
  const field=form.elements.presence,previewStatus=form.querySelector('.mo-status-preview');
  const updatePreview=()=>{const text=field.value.trim();previewStatus.innerHTML=text?activityIcon(text)+'<span>'+escape(text)+'</span>':'';};
  field.addEventListener('input',updatePreview);updatePreview();
  field.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();form.querySelector('[data-action="presence"]')?.click();}});
  const roomField=form.querySelector('[data-classroom-field]');const toggleRoom=()=>{roomField.hidden=form.elements.seat.value!=='main-classroom';};form.elements.seat.onchange=toggleRoom;toggleRoom();
  form.elements.progress.oninput=()=>form.querySelector('output').textContent=form.elements.progress.value+'%';
- form.querySelectorAll('[data-task]').forEach(b=>b.onclick=()=>show(person,preferredSeat,choices,recordDate,b.dataset.task));
- const add=form.querySelector('[data-new-task]');if(add)add.onclick=()=>show(person,preferredSeat,choices,recordDate,null);
+ const switchTask=id=>{
+  const dirty=form.elements.text.value!==(person.task?.text||'')||Number(form.elements.progress.value)!==(person.task?.progress||0)||[...form.querySelectorAll('[name=extraText]')].some(el=>el.value.trim());
+  if(dirty&&!confirm('저장하지 않은 업무 내용이 사라집니다. 다른 업무를 여시겠어요?'))return;
+  show({...worker,version:originalVersion,presence:field.value,classroom:form.elements.classroom.value,seat:form.elements.seat.value},null,choices,recordDate,id);
+  dialog.querySelector('[name=text]').focus();
+ };
+ form.querySelectorAll('[data-task]').forEach(b=>b.onclick=()=>switchTask(b.dataset.task));
+ const add=form.querySelector('[data-new-task]');if(add)add.onclick=()=>switchTask(null);
  const preview=()=>{const icon=taskIcon(form.elements.text.value);form.querySelector('.mo-icon-preview').textContent=form.elements.text.value.trim()?icon.symbol+' '+icon.label+' · '+motionNames[icon.motion]:'업무 내용에 따라 캐릭터 동작과 모니터 아이콘이 바뀝니다.';};form.elements.text.addEventListener('input',preview);preview();form.onsubmit=e=>e.preventDefault();dialog.querySelector('[data-close]').onclick=()=>dialog.close();
  dialog.querySelector('[data-open-history]').onclick=()=>showHistory(person,date);
- const picker=dialog.querySelector('[data-person]');if(picker)picker.onchange=()=>show(listPerson(picker.value),preferredSeat,choices);
+ const picker=dialog.querySelector('[data-person]');
+ if(picker)picker.onchange=()=>{
+  const next=listPerson(picker.value);
+  if(!next||!canPlace(next,preferredSeat)){
+   picker.value=person.key;
+   form.querySelector('.mo-form-error').textContent='배치가 변경됐습니다. 창을 닫고 다시 선택하세요.';return;
+  }
+  if([...form.querySelectorAll('textarea')].some(el=>el.value!==el.defaultValue)&&!confirm('저장하지 않은 업무 내용이 사라집니다. 근무자를 바꾸시겠어요?')){
+   picker.value=person.key;return;
+  }
+  show(next,preferredSeat,choices);
+ };
  let pending=null;
  form.onclick=async e=>{const b=e.target.closest('[data-action]');if(!b||saving)return;
   const action=b.dataset.action;
   if(action==='cancel'&&!b.dataset.confirmed){b.dataset.confirmed='yes';b.textContent='일지 없이 취소 확인';return;}
   const payload=action==='presence'?{dateKey:date,workerKey:person.key,version:originalVersion,action,text:field.value}:{dateKey:date,workerKey:person.key,version:originalVersion,action,seat:form.elements.seat.value,text:form.elements.text.value,progress:Number(form.elements.progress.value),classroom:form.elements.classroom.value,...(person.task?{taskId:person.task.id}:{})};
+  if(action==='start'){
+   const inputs=[form.elements.text,...form.querySelectorAll('[name=extraText]')];
+   const blank=inputs.find(el=>!el.value.trim());
+   if(blank){form.querySelector('.mo-form-error').textContent='빈 칸에 업무를 입력하거나 해당 칸을 삭제하세요.';blank.focus();return;}
+   if(inputs.length>1){
+    payload.action='startMany';payload.texts=inputs.map(el=>el.value.trim());delete payload.text;
+   }
+  }
   const signature=JSON.stringify(payload);if(!pending||pending.signature!==signature)pending={signature,id:crypto.randomUUID()};payload.operationId=pending.id;
   if(!connected){form.querySelector('.mo-form-error').textContent='연결을 복구한 뒤 다시 시도해 주세요.';return;}
   const enabled=[...form.querySelectorAll('button,input,select,textarea')].filter(el=>!el.disabled);
   saving=true;dialog.oncancel=e=>e.preventDefault();enabled.forEach(el=>el.disabled=true);
-  try{await api(payload);if(action==='presence'){originalVersion++;person.presence=field.value.trim();pending=null;form.querySelector('.mo-form-error').textContent=person.presence?'현재 상태를 저장했습니다.':'현재 상태를 지웠습니다.';}else if(action==='seat'){originalVersion++;pending=null;form.querySelector('.mo-form-error').textContent='';form.querySelector('.mo-help').textContent='자리를 저장했습니다. 작성 중인 업무를 이어서 저장하세요.';}else dialog.close();bridge.refreshJournal(date);root.querySelector('.mo-notice').textContent=action==='complete'?'완료했습니다. 일일 업무일지에 기록했습니다.':action==='cancel'?'업무를 취소했습니다. 일지에는 기록하지 않았습니다.':'저장했습니다.';}
+  try{
+   await api(payload);
+   if(action==='presence'||action==='seat'){
+    originalVersion++;pending=null;
+    const feedback=form.querySelector('.mo-form-error');
+    feedback.textContent='';
+    if(action==='presence'){
+     person.presence=field.value.trim();
+     feedback.textContent=person.presence?'현재 상태를 저장했습니다.':'현재 상태를 지웠습니다.';
+    }else{
+     const help=form.querySelector('.mo-help')||feedback;
+     help.textContent='자리를 저장했습니다. 작성 중인 업무를 이어서 저장하세요.';
+    }
+   }else dialog.close();
+   bridge.refreshJournal(date);
+   root.querySelector('.mo-notice').textContent=action==='complete'?'완료했습니다. 일일 업무일지에 기록했습니다.':action==='cancel'?'업무를 취소했습니다. 일지에는 기록하지 않았습니다.':payload.action==='startMany'?payload.texts.length+'건의 업무를 시작했습니다.':'저장했습니다.';
+  }
   catch(err){form.querySelector('.mo-form-error').textContent=err.message;}
   finally{saving=false;dialog.oncancel=null;enabled.forEach(el=>el.disabled=false);}
  };
@@ -577,7 +772,7 @@ function show(person,preferredSeat,choices,recordDate,editingId){
 }
 let historyRequest=0;
 function showHistory(person,recordDate){
- const labels={progress:'진행률 변경',select:'말풍선 업무 선택',start:'업무 시작',edit:'내용 수정',complete:'완료 · 일지 기록',cancel:'업무 취소'};
+ const labels={progress:'진행률 변경',select:'맨 위에 표시할 업무 선택',start:'업무 시작',edit:'내용 수정',complete:'완료 · 일지 기록',cancel:'업무 취소'};
  let date=recordDate||data.dateKey,cursor='',rows=[];
  dialog.setAttribute('aria-label','업무 히스토리');
  dialog.innerHTML=`<header><div><p>업무 히스토리</p><h3>${badge(person.name)}</h3></div><button type="button" data-close aria-label="닫기">✕</button></header><div class="mo-form-body mo-history-body"><div class="mo-history-tools"><label>조회 날짜<input type="date" value="${escape(date)}" aria-label="업무 히스토리 날짜"></label><button type="button" data-reload>새로고침</button></div><p class="mo-history-message" role="status"></p><div class="mo-history-list"></div><button type="button" data-more hidden>이전 기록 더 보기</button></div><footer><button type="button" class="mo-primary" data-current>현재 자리·업무 ${allowed(person)?'관리':'보기'}</button>${allowed(person)&&data.dateKey===dateNow()?'<form class="mo-history-quick"><input name="quickTask" aria-label="새로운 업무 바로 입력" maxlength="500" placeholder="새로운 업무 입력" required><button type="submit">업무 추가</button><span role="status"></span></form>':''}</footer>`;
@@ -607,9 +802,10 @@ function showHistory(person,recordDate){
  dialog.querySelector('[data-reload]').onclick=()=>load();more.onclick=()=>load(true);
  if(!dialog.open)dialog.showModal();load();
 }
-function showProgress(person){
- if(!allowed(person)||!person.task||data.dateKey!==dateNow())return;
- const task=person.task,date=data.dateKey,version=person.version||0;
+function showProgress(person,id){
+ const task=tasksOf(person).find(t=>t.id===id);
+ if(!allowed(person)||!task||data.dateKey!==dateNow())return;
+ const date=data.dateKey,version=person.version||0;
  dialog.setAttribute('aria-label','업무 진행률 조절');
  dialog.innerHTML=`<form><header><h3>업무 진행률</h3><button type="button" data-close aria-label="닫기">✕</button></header><div class="mo-form-body"><p>${escape(task.text)}</p><label class="mo-progress-editor">진행률 <output>${Number(task.progress)||0}%</output><input name="progress" aria-label="업무 진행률" type="range" min="0" max="100" step="1" value="${Number(task.progress)||0}"></label><div class="mo-progress-presets">${[0,25,50,75,100].map(n=>`<button type="button" data-percent="${n}">${n}%</button>`).join('')}</div><p class="mo-form-error" role="alert"></p></div><footer><button class="mo-primary" type="submit">진행률 저장</button></footer></form>`;
  const form=dialog.querySelector('form'),input=form.elements.progress;let pending=null;
@@ -648,7 +844,7 @@ function installDrag(){
   if(!current.moved){paint();if(!cancel)openPerson(current.person.key);suppressClickUntil=Date.now()+400;return;}
   suppressClickUntil=Date.now()+400;
   const seat=current.target?.dataset.seatId;if(cancel||!seat||seat===current.person.seat){paint();return;}
-  const other=people().find(p=>p.seat===seat&&p.key!==current.person.key);
+  const other=shared(seat)?null:people().find(p=>p.seat===seat&&p.key!==current.person.key);
   if(other&&!current.person.seat){root.querySelector('.mo-notice').textContent='빈자리를 선택해 주세요.';paint();return;}
   if(other&&!allowed(other)){root.querySelector('.mo-notice').textContent='다른 근무자와의 자리 교환은 관리 권한이 필요합니다.';paint();return;}
   saving=true;
@@ -662,6 +858,7 @@ function init(b){bridge=b;root=document.getElementById('deskMiniOffice');if(!roo
  officeContent=root.querySelector('.mo-content');
  // The preference survives live roster redraws. No worker timers or writes are needed.
  root.querySelector('.mo-roster').addEventListener('click',e=>{
+  if(e.target.closest('[data-office-copy]')){copyOfficeReport();return;}
   const button=e.target.closest('.mo-motion-control');
   if(button)button.querySelector('b').textContent=root.classList.toggle('mo-paused')?'동작 재생':'동작 멈추기';
  });
@@ -692,7 +889,7 @@ function init(b){bridge=b;root=document.getElementById('deskMiniOffice');if(!roo
  const picker=document.querySelector('.journal-worker-picker');if(picker){root.querySelector('.mo-journal-overview').append(picker);window.DeskShiftChecks?.mount(picker,bridge);const old=document.querySelector('.journal-context-grid');if(old)old.style.display='none';}
  routineStatusDialog=document.createElement('dialog');routineStatusDialog.className='mo-dialog mo-routine-state-dialog';document.body.append(routineStatusDialog);
  dialog=document.createElement('dialog');dialog.className='mo-dialog';dialog.setAttribute('aria-label','자리와 진행 업무');document.body.append(dialog);
- const handleClick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.routineBulkStatus){changeRoutineSelectionStatus(b.dataset.routineBulkStatus);return;}if(b.hasAttribute('data-routine-status-clear')){if(!routineStatusSaving){routineStatusSelected.clear();routineStatusMessage='';renderRoutines();}return;}if(b.dataset.routineStatus){showRoutineStatus(b.dataset.routineStatus,b.dataset.routineWorker);return;}if(b.hasAttribute('data-routine-clear')){if(!routineAssigning){routineSelected.clear();routineMessage='';renderRoutines();}return;}if(b.dataset.routineMe){if(!routineAssigning){routineMessage='';if(b.dataset.routineMe==='responsible')routineResponsible=bridge.context().identity.uid;else routineAssistant=bridge.context().identity.uid;renderRoutines();}return;}if(b.hasAttribute('data-routine-dashboard')){openRoutineDialog();return;}if(b.hasAttribute('data-routine-close')){routineDialog.close();return;}if(b.hasAttribute('data-routine-open')){if(routineDialog.open)routineDialog.close();bridge.openRoutines?.();return;}if(b.hasAttribute('data-routine-refresh')){routineFetchedAt=0;syncRoutines(true);return;}if(b.dataset.noticeAck){b.disabled=true;Promise.resolve(bridge.acknowledge?.(b.dataset.noticeAck)).then(r=>{if(!r?.success)alert('읽음 기록을 저장하지 못했습니다. 다시 시도해 주세요.');}).catch(()=>alert('읽음 기록을 저장하지 못했습니다. 다시 시도해 주세요.')).finally(()=>{noticeSignature='';paintBoard();});return;}if(b.dataset.progress){const p=listPerson(b.dataset.progress);if(p)showProgress(p);return;}if(b.dataset.dragWorker){if(Date.now()<suppressClickUntil)return;openPerson(b.dataset.dragWorker);return;}if(b.hasAttribute('data-collapse')){collapsed=!collapsed;root.querySelector('.mo-board').hidden=collapsed;root.querySelector('.mo-content').hidden=collapsed;b.querySelector('span').textContent=collapsed?'펼치기':'접기';b.setAttribute('aria-expanded',String(!collapsed));return;}if(b.dataset.roomTab){currentRoom=b.dataset.roomTab;root.querySelectorAll('[data-room-tab]').forEach(t=>t.setAttribute('aria-pressed',String(t===b)));paint();return;}if(b.dataset.previous){const p=data.previousPending.find(p=>p.key===b.dataset.previous);if(p)show(p,null,null,data.previousDate);return;}if(b.dataset.history){const p=listPerson(b.dataset.history);if(p)showHistory(p);return;}if(b.hasAttribute('data-my')){const p=people().find(p=>p.uid===bridge.context().identity.uid)||people().find(allowed);if(p)openPerson(p.key);return;}if(b.hasAttribute('data-worker'))openPerson(b.dataset.worker,b.dataset.seat);};
+ const handleClick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.routineBulkStatus){changeRoutineSelectionStatus(b.dataset.routineBulkStatus);return;}if(b.hasAttribute('data-routine-status-clear')){if(!routineStatusSaving){routineStatusSelected.clear();routineStatusMessage='';renderRoutines();}return;}if(b.dataset.routineStatus){showRoutineStatus(b.dataset.routineStatus,b.dataset.routineWorker);return;}if(b.hasAttribute('data-routine-clear')){if(!routineAssigning){routineSelected.clear();routineMessage='';renderRoutines();}return;}if(b.dataset.routineMe){if(!routineAssigning){routineMessage='';if(b.dataset.routineMe==='responsible')routineResponsible=bridge.context().identity.uid;else routineAssistant=bridge.context().identity.uid;renderRoutines();}return;}if(b.hasAttribute('data-routine-dashboard')){openRoutineDialog();return;}if(b.hasAttribute('data-routine-close')){routineDialog.close();return;}if(b.hasAttribute('data-routine-open')){if(routineDialog.open)routineDialog.close();bridge.openRoutines?.();return;}if(b.hasAttribute('data-routine-refresh')){routineFetchedAt=0;syncRoutines(true);return;}if(b.dataset.noticeAck){b.disabled=true;Promise.resolve(bridge.acknowledge?.(b.dataset.noticeAck)).then(r=>{if(!r?.success)alert('읽음 기록을 저장하지 못했습니다. 다시 시도해 주세요.');}).catch(()=>alert('읽음 기록을 저장하지 못했습니다. 다시 시도해 주세요.')).finally(()=>{noticeSignature='';paintBoard();});return;}if(b.dataset.progress){const p=listPerson(b.dataset.progress);if(p)showProgress(p,b.dataset.job);return;}if(b.dataset.dragWorker){if(Date.now()<suppressClickUntil)return;openPerson(b.dataset.dragWorker);return;}if(b.hasAttribute('data-collapse')){collapsed=!collapsed;root.querySelector('.mo-board').hidden=collapsed;root.querySelector('.mo-content').hidden=collapsed;b.querySelector('span').textContent=collapsed?'펼치기':'접기';b.setAttribute('aria-expanded',String(!collapsed));return;}if(b.dataset.roomTab){currentRoom=b.dataset.roomTab;root.querySelectorAll('[data-room-tab]').forEach(t=>t.setAttribute('aria-pressed',String(t===b)));paint();return;}if(b.dataset.previous){const p=data.previousPending.find(p=>p.key===b.dataset.previous);if(p)show(p,null,null,data.previousDate);return;}if(b.dataset.history){const p=listPerson(b.dataset.history);if(p)showHistory(p);return;}if(b.hasAttribute('data-my')){const p=people().find(p=>p.uid===bridge.context().identity.uid)||people().find(allowed);if(p)openPerson(p.key);return;}if(b.hasAttribute('data-worker'))openPerson(b.dataset.worker,b.dataset.seat,b.hasAttribute('data-add-work')?null:b.dataset.openTask);};
  routinePanel.addEventListener('change',routineChange);routinePanel.addEventListener('submit',e=>{if(e.target.matches('.mo-routine-assign-form')){e.preventDefault();assignRoutineSelection();}});
  root.onclick=handleClick;toolbar.onclick=e=>{e.stopPropagation();handleClick(e);};installDrag();
  document.addEventListener('visibilitychange',sync);window.addEventListener('offline',sync);window.addEventListener('online',sync);timer=setInterval(()=>{sync();const minute=Math.floor((Date.now()+serverOffset)/60000);if(minute!==lastShiftMinute){lastShiftMinute=minute;updateSeatBreaks();root.querySelectorAll('[data-shift-worker]').forEach(el=>{const p=listPerson(el.dataset.shiftWorker);if(p)el.innerHTML=shiftMarkup(p);});}},1000);sync();
