@@ -56,15 +56,65 @@ test('starting work saves the selected seat and rejects occupied seats without s
  snapshot=await f.office.snapshot('2026-10-16');assert.equal(snapshot.workers[s.people[0].key].seat,'annex-2');assert.equal(snapshot.workers[s.people[0].key].task.text,'업무');
 });
 
-test('main director office is one reservable seat with normal task and collision rules',async()=>{
+test('the director office accepts multiple staff while retaining individual tasks',async()=>{
  const f=fixture(),s=await f.office.snapshot('2026-10-16');
  assert.equal((await f.mutate({action:'seat',seat:'main-director'})).success,true);
- assert.equal((await f.mutate({action:'seat',seat:'main-director',workerKey:s.people[1].key},f.admin)).success,false);
+ assert.equal((await f.mutate({action:'seat',seat:'main-director',workerKey:s.people[1].key},f.admin)).success,true);
  assert.equal((await f.mutate({action:'start',seat:'main-director',text:'원장실 상담',version:1})).success,true);
  assert.equal((await f.mutate({action:'complete',version:2})).success,true);
  const day=f.records['desk_portal/daily_journal/2026-10-16'];
- assert.equal(Object.values(day.office.workers)[0].seat,'main-director');
+ assert.deepEqual(Object.values(day.office.workers).map(w=>w.seat),['main-director','main-director']);
  assert.equal(Object.values(day.memos)[0].text,'원장실 상담');
+});
+
+test('moving into a shared room preserves every occupant and leaving only releases one place',async()=>{
+ for(const seat of ['main-director','annex-4f']){
+  const f=fixture(),date='2026-10-16';
+  f.staff.push({uid:'deputy',name:'홍성우',status:'ACTIVE'});
+  const {people:[a,b,c],sharedSeats}=await f.office.snapshot(date);
+  assert.deepEqual(sharedSeats,['main-director','annex-4f']);
+  await f.mutate({action:'start',seat,text:'첫 업무'});
+  await f.mutate({action:'seat',seat:'main-1',workerKey:b.key},f.admin);
+  const move={action:'move',seat,workerKey:b.key,version:1,targetKey:'',targetVersion:0};
+  assert.equal((await f.mutate({...move,targetKey:a.key,targetVersion:1},f.admin)).success,false);
+  assert.equal((await f.mutate(move,{uid:b.uid,name:b.name,role:'STAFF'})).success,true);
+  assert.equal((await f.mutate({action:'startMany',seat,workerKey:c.key,texts:['발주','확인']},f.admin)).success,true);
+  const before=(await f.office.snapshot(date)).workers;
+  assert.equal(Object.values(before).filter(w=>w.seat===seat).length,3);
+  assert.equal(before[a.key].version,1);
+  assert.equal(before[a.key].task.text,'첫 업무');
+  assert.equal((await f.mutate({action:'seat',seat:'',workerKey:b.key,version:2},f.admin)).success,true);
+  const after=(await f.office.snapshot(date)).workers;
+  assert.equal(after[b.key].seat,'');
+  assert.deepEqual(after[a.key],before[a.key]);assert.deepEqual(after[c.key],before[c.key]);
+ }
+});
+
+test('batch starts validate and commit all or none, replay once, and retain per-task history and completion',async()=>{
+ const f=fixture(),date='2026-10-16',[a,b]=(await f.office.snapshot(date)).people;
+ const batch={action:'startMany',texts:['전화, 방문 상담','문서 확인','시설 점검'],seat:'main-1',progress:25,operationId:'batch-office-test-001'};
+ await f.mutate({action:'start',seat:'main-1',workerKey:b.key,text:'기존 업무'},f.admin);
+ assert.equal((await f.mutate(batch)).success,false);
+ batch.seat='annex-4f';
+ for(const texts of [undefined,[],['하나'],['A','  '],['A',42],['A','x'.repeat(501)],Array(21).fill('업무')]){
+  assert.equal((await f.mutate({...batch,texts})).success,false);
+ }
+ assert.equal((await f.mutate(batch,{uid:b.uid,role:'STAFF'})).success,false);
+ assert.equal((await f.office.snapshot(date)).workers[a.key],undefined);
+ assert.equal((await f.mutate(batch)).success,true);assert.equal((await f.mutate(batch)).replayed,true);
+ assert.equal((await f.mutate({...batch,texts:['다른','업무']})).success,false);
+ const worker=(await f.office.snapshot(date)).workers[a.key];
+ const tasks=Object.values(worker.tasks);
+ assert.deepEqual(tasks.map(t=>t.text),batch.texts);assert.equal(worker.version,1);
+ assert.equal(new Set(tasks.map(t=>t.id)).size,3);
+ assert.equal((await f.mutate({...batch,version:1,operationId:'batch-office-test-002',texts:Array(18).fill('업무')})).success,false);
+ assert.equal((await f.mutate({action:'progress',version:1,taskId:tasks[2].id,progress:65})).success,true);
+ assert.equal((await f.mutate({action:'complete',version:2,taskId:tasks[1].id})).success,true);
+ const day=f.records['desk_portal/daily_journal/'+date];
+ assert.deepEqual(Object.values(day.memos).map(m=>m.text),['문서 확인']);
+ assert.deepEqual(Object.values(day.office.workers[a.key].tasks).map(t=>t.progress),[25,65]);
+ const history=await f.office.history({dateKey:date,workerKey:a.key});
+ assert.deepEqual(history.events.filter(e=>e.action==='start').map(e=>e.after).sort(),batch.texts.slice().sort());
 });
 
 

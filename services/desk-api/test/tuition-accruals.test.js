@@ -208,3 +208,27 @@ test('joint candidates compare complete guardian numbers and never return contac
   const regular=await createAccrualReader(db,{now})({monthName:'26-11s'});
   assert.equal(regular.byName.예시a.siblingIds,undefined);
 });
+
+test('rollover shares actual billing openings with tuition columns and does not expose the ID index',async()=>{
+  const students={
+    a:{name:'중지학생',status:'PAUSED',updatedAt:'2026-12-25T00:00Z'},
+    b:{name:'일시정지학생',status:'STOPPED',updatedAt:'2026-11-25T00:00Z'},
+    c:{name:'졸업학생',status:'ACTIVE',graduation:{year:2026,automatic:true,hidden:true}},
+    d:{name:'재원학생',active:true},e:{name:'무관학생',status:'PAUSED',updatedAt:'2026-09-15T00:00Z'}
+  };
+  const dbData={students,tuitionMonthSnapshots:{
+    'tm_26-12s':{rows:[{studentId:'b',studentName:'일시정지학생'}]},
+    'tm_27-01s':{rows:[{studentId:'a',studentName:'중지학생'},{studentId:'c',studentName:'졸업학생'}]}
+  },intranetFinancials:{b:{periods:{'2027-01':{opening:{amount:1500}}}},c:{periods:{'2027-01':{opening:{amount:-3000}}}}}};
+  const read=createAccrualReader(database(dbData),{now:()=>new Date('2026-12-29T02:00Z')});
+  const payload={monthName:'27-01s'};
+  const [byId,bill]=await Promise.all([read.openings(payload),read(payload)]);
+  assert.deepEqual([...byId].sort(),[['a',0],['b',1500],['c',-3000]]);
+  assert.equal(bill.byName.중지학생.opening,0);
+  assert.equal(bill.byName.일시정지학생.opening,1500);
+  assert.equal(bill.byName.졸업학생.opening,-3000);
+  assert.equal(bill.openings,undefined);
+  dbData.intranetFinancials.b.periods['2027-01'].opening.amount=0;
+  assert.equal((await read.openings({...payload,forceRefresh:true})).get('b'),0);
+  assert.equal((await read(payload)).byName.일시정지학생,undefined);
+});

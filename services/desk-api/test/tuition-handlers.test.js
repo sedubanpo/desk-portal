@@ -1363,3 +1363,63 @@ test('a later full refund, partial refund or removal of a receipt recalculates t
     assert.equal(row.unpaidStatus,action==='credit'?'이월금':action==='partial'?'일부완료':'확인필요');
   }
 });
+
+test('rollover uses current status and verified Intranet opening, preserves receipts, older rows, unresolved balances and unrelated names', async () => {
+  const seed=tuitionSeed(), month='27-01s', prior='26-12s', docs=seed.documents;
+  const statuses=['PAUSED','STOPPED','GRADUATED','일시 정지','졸업','중지','ACTIVE','RETURNING','PAUSED','STOPPED','PAUSED','PAUSED','PAUSED','PAUSED','ACTIVE','ACTIVE'];
+  const rows=statuses.map((status,i)=>{
+    const id='s'+i, name=i===11||i===12?'동명이인':'예시'+i;
+    docs['students/'+id]={name,status,active:i===0||i===6,updatedAt:'2026-12-25T07:00:00Z'};
+    return {studentName:name,studentId:id,masterRegistrationStatus:'ACTIVE',unpaidStatus:'안내이전',guideAmount:0,collectedAmount:0};
+  });
+  docs['students/s9'].statusChangedAt='2026-12-31T15:01:00Z';
+  docs['students/s14'].graduation={automatic:true,year:2026,stage:'HIDDEN',hidden:true};
+  docs['students/s15'].graduation={automatic:true,year:2026,stage:'RETAINED',hidden:false};
+  rows[15].hiddenFromTuition=true;
+  docs['tuitionIdentityLinks/conflict']={studentId:'s6',studentName:rows[10].studentName};
+  rows[11].studentId='';
+  rows.splice(12,1);
+  const payment={...seed.payment,requestId:'separate-receipt',studentName:'예시0',sourceMonth:month,sourceDueMonth:month,originMonth:month};
+  for (const m of [month,prior]) {
+    docs['tuitionMonthIndex/tmi_'+m]={monthName:m};
+    docs['tuitionMonthSnapshots/'+snapshotId(m)]={success:true,selectedMonth:m,rows:clone(rows),payments:[payment],allPayments:[payment]};
+  }
+  const store=memoryStore(docs), before=store.dump();
+  const balances=new Map(statuses.map((_,i)=>['s'+i,0]));
+  balances.set('s1',1); balances.set('s2',85000); balances.set('s3',-250); balances.set('s8',null); balances.delete('s13');
+  store.readOpenings=async ({monthName})=>monthName===month?balances:new Map();
+  const api=createTuitionHandlers({store,now:()=>new Date('2026-12-29T07:30Z')});
+  const summary=await api.getTuitionMonthSummary({monthName:month});
+  assert.equal(summary.success,true,summary.message);
+  const names=summary.rows.map(row=>row.studentName);
+  for (const i of [0,3,4,5,14]) assert.ok(!names.includes('예시'+i),i);
+  for (const i of [1,2,6,7,8,9,10,13,15]) assert.ok(names.includes('예시'+i),i);
+  assert.ok(names.includes('동명이인'));
+  assert.equal(summary.rows.find(r=>r.studentId==='s15').hiddenFromTuition,false);
+  assert.equal(summary.kpi.totalStudents,names.length);
+  assert.ok(summary.payments.some(p=>p.studentName==='예시0'));
+  assert.ok(summary.allPayments.some(p=>p.studentName==='예시0'));
+  assert.ok((await api.getTuitionBootstrapData()).summary.rows.some(r=>r.studentId==='s0'));
+  assert.equal((await api.getTuitionMonthSummary({monthName:month,keyword:'예시0'})).rows.length,0);
+  balances.set('s0',500);
+  assert.ok((await api.getTuitionMonthSummary({monthName:month,forceRefresh:true})).rows.some(r=>r.studentId==='s0'));
+  assert.deepEqual(store.dump(),before);
+});
+
+test('new month includes only verified positive inactive carryovers and dynamically drops settled balances',async()=>{
+  const docs=tuitionSeed().documents;
+  for(const [id,status] of [['a','PAUSED'],['b','STOPPED'],['c','GRADUATED'],['d','ACTIVE']]) {
+    docs['students/'+id]={name:'표본'+id,status,updatedAt:'2026-12-22T08:00Z'};
+  }
+  const store=memoryStore(docs),balances=new Map([['a',0],['b',12500],['c',0]]);
+  store.readOpenings=async()=>balances;
+  const api=createTuitionHandlers({store,now:()=>new Date('2026-12-29T02:00Z')});
+  const monthName='27-01s';
+  const made=await api.createTuitionMonth({monthName,clientRequestId:'create-new-year'});
+  assert.equal(made.success,true,made.message);
+  assert.deepEqual(made.rows.map(r=>r.studentId),['b','d']);
+  balances.set('b',0); balances.set('c',200);
+  const next=await api.getTuitionMonthSummary({monthName});
+  assert.deepEqual(next.rows.map(r=>r.studentId).sort(),['c','d']);
+  assert.equal(store.transactionCount(),1);
+});
