@@ -1,3 +1,4 @@
+import {excludedByGraduation} from './tuition/graduation.js';
 import {createAccrualReader} from './tuition/accruals.js';
 import { createCardUsageHandlers } from './desk/card-usage.js';
 import { createBreakHandlers, watchOfficeBreaks } from './desk/breaks.js';
@@ -43,6 +44,8 @@ export function createFirebaseDependencies({ projectId, checkRevokedTokens, lega
   const payroll=createPayrollHandlers({store:createPayrollStore(firestore),sheets:workspace,intranet:createIntranetPayrollReader(firestore)});
   const workforce=createWorkforceHandlers({firestore,deskStore:createDeskStore(legacyDatabase),loadStaffDirectory:()=>loadStaffDirectory(firestore)});
   const tuitionStore=createTuitionStore(firestore);
+  const getTuitionAccruals=createAccrualReader(firestore);
+  tuitionStore.readOpenings=getTuitionAccruals.openings;
   const office=createOffice({store:createDeskStore(legacyDatabase),loadStaffDirectory:()=>loadStaffDirectory(firestore,['ADMIN','STAFF','DESK'])});
   return {
     slackInbox: {store:createDeskStore(legacyDatabase),secret:signingKey(projectId)},
@@ -78,7 +81,7 @@ export function createFirebaseDependencies({ projectId, checkRevokedTokens, lega
         loadSlackStaff: () => loadSlackStaff(firestore),
         loadRewardStudents: async () => {
           const snapshot = await firestore.collection('students').get();
-          return snapshot.docs.map(doc => ({...doc.data(),id:doc.id})).filter(s => !s.isAlias && s.identityStatus !== 'ALIAS' && s.active !== false && s.isActive !== false && !/^(INACTIVE|DISABLED|DELETED|STOPPED|WITHDRAWN|PAUSED|중지|중지생|퇴원|퇴원생|휴원|휴원생|비활성|삭제)$/.test(String(s.status || s.registrationStatus || s.enrollmentStatus || '').toUpperCase()) && (s.active === true || s.isActive === true || /^(ACTIVE|REGISTERED|ENROLLED|CURRENT|RETURNING|재원|재원생|등록)$/.test(String(s.status || s.registrationStatus || s.enrollmentStatus || '').toUpperCase()))).map(s => ({id:s.id,name:s.name || s.studentName || '',school:s.school || '',grade:String(s.grade || '')})).filter(s=>s.name).sort((a,b)=>a.name.localeCompare(b.name,'ko'));
+          return snapshot.docs.map(doc => ({...doc.data(),id:doc.id})).filter(s => !excludedByGraduation(s) && !s.isAlias && s.identityStatus !== 'ALIAS' && s.active !== false && s.isActive !== false && !/^(INACTIVE|DISABLED|DELETED|STOPPED|WITHDRAWN|PAUSED|중지|중지생|퇴원|퇴원생|휴원|휴원생|비활성|삭제)$/.test(String(s.status || s.registrationStatus || s.enrollmentStatus || '').toUpperCase()) && (s.active === true || s.isActive === true || /^(ACTIVE|REGISTERED|ENROLLED|CURRENT|RETURNING|재원|재원생|등록)$/.test(String(s.status || s.registrationStatus || s.enrollmentStatus || '').toUpperCase()))).map(s => ({id:s.id,name:s.name || s.studentName || '',school:s.school || '',grade:String(s.grade || '')})).filter(s=>s.name).sort((a,b)=>a.name.localeCompare(b.name,'ko'));
         },
         loadStaffIcons: async () => {
           const snapshot = await firestore.collection("sharedIconAssets").where("category", "==", "PERSON").get();
@@ -97,7 +100,7 @@ export function createFirebaseDependencies({ projectId, checkRevokedTokens, lega
         loadStaffDirectory: () => loadStaffDirectory(firestore, ['STAFF', 'DESK']),
         readJointAccruals: createAccrualReader(firestore, {includeIdentity:true})
       }),
-      getTuitionAccruals:createAccrualReader(firestore),
+      getTuitionAccruals,
       ...workforce,
       ...payroll,
       getPayrollWorkbookExport:createPayrollExportHandler({payroll,workforce,tuitionStore})
