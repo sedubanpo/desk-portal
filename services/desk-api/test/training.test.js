@@ -10,7 +10,7 @@ function setup(){
  function col(path,predicate=()=>true){return {doc:id=>doc(path+'/'+id),where:(key,_op,value)=>col(path,v=>v[key]===value),get:async()=>({docs:[...values].filter(([k,v])=>k.startsWith(path+'/')&&k.split('/').length===path.split('/').length+1&&predicate(v)).map(([k,v])=>({id:k.split('/').at(-1),data:()=>v}))})};}
  const firestore={collection:col,runTransaction:async fn=>fn({get:r=>r.get(),set:(r,v)=>values.set(r.path,v),update:(r,v)=>values.set(r.path,{...values.get(r.path),...v})})};
  const bucket={file:path=>({save:async buffer=>objects.set(path,buffer),delete:async()=>objects.delete(path),download:async()=>{if(!objects.has(path))throw Error('missing');return [objects.get(path)];}})};
- const app=express();app.use('/v1/training',createTrainingRouter({firestore,bucket,verifyIdToken:async token=>({uid:token}),loadAccount:async uid=>({account:values.get('users/'+uid),access:{apps:{deskPortal:uid==='a'}}})}));app.use(errorHandler);
+ const app=express();app.use('/v1/training',createTrainingRouter({firestore,bucket,verifyIdToken:async token=>({uid:token}),loadAccount:async uid=>({account:values.get('users/'+uid),access:{apps:{deskPortal:uid==='a'||(uid==='v'&&!values.get('users/v').noDesk)}}})}));app.use(errorHandler);
  const call=(who='a')=>({get:path=>request(app).get('/v1/training'+path).set('Authorization','Bearer '+who),post:(path,body)=>request(app).post('/v1/training'+path).set('Authorization','Bearer '+who).send(body)});
  return {values,objects,call};
 }
@@ -64,3 +64,54 @@ test('only five courses are visible and accepting evidence; other records remain
 });
 
 test('newly reopened courses accept employee records',async()=>{const {call}=setup();for(const courseId of ['emergency','abuse']){const result=await call('u').post('/2026/records',{courseId});assert.equal(result.status,200);assert.equal(result.body.courseId,courseId);}});
+
+test('desk staff can share business instructions without gaining record or review access', async()=>{
+ const {call,values}=setup();
+ const before=(await call('v').get('/2026')).body;
+ assert.equal(before.manager,false);
+ assert.equal(before.canEditInstructions,true);
+ assert.equal(before.businesses.length,5);
+ const change={id:'banpo',name:'테스트 기관',notice:'첫 줄\n두 번째 줄',version:0};
+ assert.equal((await call('u').post('/2026/businesses',change)).status,403);
+ assert.equal((await call('v').post('/2026/businesses',change)).status,200);
+ assert.equal((await call('a').post('/2026/businesses',change)).status,409);
+ assert.equal((await call('v').post('/2026/businesses',{...change,version:1,notice:' '})).status,400);
+ assert.equal((await call('v').post('/2026/courses',{id:'child',name:'권한 없음'})).status,403);
+ const details=(await call('u').get('/2027')).body;
+ assert.equal(details.canEditInstructions,false);
+ assert.equal(details.businesses[0].notice,change.notice);
+ assert.equal(details.businesses[1].name,'반포2관');
+ assert.equal(details.businesses[0].updatedBy,undefined);
+ assert.equal(values.get('deskTraining/settings/businesses/banpo').updatedBy,'v');
+ const added=await call('v').post('/2026/businesses',{name:'신규 관',notice:'데스크 문의'});
+ assert.equal(added.status,200);
+ assert.ok(added.body.id);
+ assert.equal((await call('v').post('/2026/businesses',{name:'신규 관',notice:'안내'})).status,400);
+ values.set('users/v',{name:'담당',role:'STAFF',status:'ACTIVE',noDesk:true});
+ assert.equal((await call('v').post('/2026/businesses',change)).status,403);
+});
+test('check requests are private by worker, separate by institution, independent of training year, and never count as certificates',async()=>{
+ const {call,values,objects}=setup();
+ const body={businessId:'banpo',workerUid:'u',status:'pending',category:'조교'};
+ assert.equal((await call().post('/2026/checks',body)).status,200);
+ assert.equal((await call('v').post('/2026/checks',{...body,status:'applied',version:1})).status,403);
+ assert.equal((await call('u').post('/2026/checks',{...body,status:'received',version:1})).status,403);
+ assert.equal((await call('u').post('/2026/checks',{...body,status:'applied',version:1,category:'근무자'})).body.category,'조교');
+ assert.equal((await call('u').post('/2026/checks',{...body,status:'applied',version:1})).status,409);
+ assert.equal((await call().post('/2026/checks',{...body,status:'received',version:2})).status,200);
+ assert.equal((await call('u').post('/2026/checks',{...body,status:'applied',version:3})).status,409);
+ assert.equal((await call().post('/2026/checks',{...body,businessId:'bad'})).status,400);
+ assert.equal((await call('u').post('/2026/checks',{...body,businessId:'banpo2',status:'applied',files:[pdf]})).status,400);
+ assert.equal((await call('u').post('/2026/checks',{...body,businessId:'banpo2',status:'applied'})).status,200);
+ assert.equal((await call().post('/2026/checks/banpo__u/files',pdf)).status,400);
+ assert.equal(objects.size,0);
+ assert.equal((await call('v').get('/2026')).body.checks.length,0);
+ const own=(await call('u').get('/2026')).body;
+ assert.equal(own.records.length,0);
+ assert.equal(own.courses.length,5);
+ assert.equal(own.checks.length,2);
+ assert.equal(own.checks[0].status,'received');
+ assert.equal(own.checks[1].status,'applied');
+ assert.equal((await call().get('/2027')).body.checks.length,2);
+ assert.equal(values.get('deskTraining/settings/checks/banpo__u').updatedBy,'a');
+});
