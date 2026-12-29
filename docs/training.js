@@ -15,7 +15,7 @@ const options=(items,value)=>items.map(([v,n])=>`<option value="${esc(v)}" ${v==
 const select=(name,label,items,value)=>`<label>${esc(label)}<select name="${name}">${options(items,value)}</select></label>`;
 const area=(name,label,value='')=>`<label class="tr-full">${esc(label)}<textarea name="${name}" maxlength="10000">${esc(value)}</textarea></label>`;
 const download=(blob,name)=>{const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);};
-window.DeskTraining={mount(container,{getToken,base='https://desk-portal-api-furtzykzmq-du.a.run.app'}){
+window.DeskTraining={mount(container,{getToken,initialTarget,base='https://desk-portal-api-furtzykzmq-du.a.run.app'}){
  container._trainingAbort?.abort();const events=new AbortController();container._trainingAbort=events;
  let year=new Intl.DateTimeFormat('en',{year:'numeric',timeZone:'Asia/Seoul'}).format(),data=null,view='records',workerFilter='',workerGroup='staff',statusFilter='',busy=false,editor=null;
  container.classList.add('training-app');
@@ -72,6 +72,8 @@ window.DeskTraining={mount(container,{getToken,base='https://desk-portal-api-fur
  async function action(fn){if(busy)return;busy=true;container.querySelectorAll('button,input,select,textarea').forEach(b=>b.disabled=true);try{await fn();}catch(e){if(events.signal.aborted)return;message(e.message,true);const formStatus=container.querySelector('.tr-form-status');if(formStatus)formStatus.textContent=e.message;}finally{busy=false;container.querySelectorAll('button,input,select,textarea').forEach(b=>b.disabled=false);}}
  async function load(){
   const result=await api('');
+  if(events.signal.aborted)return;
+  if(initialTarget&&initialTarget.uid!==result.user.uid)throw Error('계정이 변경되었습니다. 다시 로그인해 주세요.');
   data={businesses:[],checks:[],...result};
   data.courses=[...priorityIds,'emergency','abuse'].map(id=>result.courses.find(c=>c.id===id)).filter(Boolean);
   const invalidBusiness=businessId&&!selectedBusiness();
@@ -79,6 +81,23 @@ window.DeskTraining={mount(container,{getToken,base='https://desk-portal-api-fur
   editor=null;
   render();
   if(invalidBusiness){showDetails=false;render();message('링크의 사업자를 찾을 수 없습니다. 등록 사업자를 확인해 주세요.',true);}
+  if(firstLoad&&initialTarget&&!invalidBusiness){
+   const {item,uid}=initialTarget;
+   if(item.kind==='check'){
+    const selectOrg=container.querySelector('[name=business]');
+    if(!item.businessId)message('등록된 사업자를 선택한 뒤 해당 사업자의 경력조회 안내를 확인하세요.');
+    selectOrg?.scrollIntoView({block:'center'});
+    selectOrg?.focus({preventScroll:true});
+   }else if(findCourse(item.courseId)){
+    const saved=data.records.find(r=>r.workerUid===uid&&r.courseId===item.courseId);
+    if(saved&&(saved.applicability==='exempt'||['approved','submitted'].includes(saved.status))){
+     message('처리 상태가 변경되었습니다. 현재는 제출할 필요가 없습니다.');
+    }else{
+     container.querySelector('.tr-priority,.tr-worker-grid')?.scrollIntoView({block:'start'});
+     recordEditor(uid,item.courseId);
+    }
+   }
+  }
   if(firstLoad&&standalone){
    const course=location.hash.slice(1);
    if(findCourse(course)&&!data.manager)recordEditor(data.user.uid,course);
@@ -90,6 +109,11 @@ window.DeskTraining={mount(container,{getToken,base='https://desk-portal-api-fur
  const standalone=container.id==='trainingRoot';
  if(standalone&&/^20\d\d$/.test(query.get('year')))year=query.get('year');
  let businessId=standalone?query.get('business')||'':'',showDetails=!!businessId||(standalone&&location.hash==='#check'),firstLoad=true;
+ if(initialTarget){
+  year=initialTarget.year;
+  businessId=initialTarget.item.businessId||'';
+  showDetails=initialTarget.item.kind==='check'&&!!businessId;
+ }
  const selectedBusiness=()=>data.businesses.find(b=>b.id===businessId);
  const orgChecks=()=>data.checks.filter(r=>r.businessId===businessId);
  const ownCheck=()=>orgChecks().find(r=>r.workerUid===data.user.uid);

@@ -150,3 +150,59 @@
  .tr-priority .tr-lesson .tr-badge{margin-left:42px}
  .tr-priority .tr-lesson .tr-inline{gap:4px}
 }
+
+/* Personal follow-up shown once when a desk operator enters the portal. */
+dialog.tr-reminder{
+ box-sizing:border-box;width:min(508px,calc(100% - 28px));max-width:none;max-height:min(88dvh,800px);
+ padding:0;margin:auto;background:#fff;color:var(--studio-ink);border:0;border-radius:18px;
+ box-shadow:0 22px 74px #10224436,0 4px 14px #0c20331c;font:inherit;word-break:keep-all;
+ overflow-wrap:anywhere;font-variant-numeric:tabular-nums;text-align:left
+}
+dialog.tr-reminder[open]{display:flex;flex-direction:column;overflow:hidden}
+.tr-reminder::backdrop{background:rgb(13 28 54 / 43%)}
+.tr-reminder *{box-sizing:border-box}
+.tr-reminder button{background:white;border:0;color:inherit;font:inherit;cursor:pointer}
+.tr-reminder :is(button,a):focus-visible{outline:3px solid var(--studio-action);outline-offset:2px}
+.tr-reminder button:active{scale:.98}
+.tr-reminder button svg{height:20px;width:20px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.tr-reminder-head,.tr-reminder-foot,.tr-reminder-item,.tr-reminder-action{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.tr-reminder-head{padding:23px 24px 0;align-items:flex-start}
+.tr-reminder-year{font-size:13px;font-weight:700;color:var(--studio-pressed)}
+.tr-reminder-head h2{font-size:21px;font-weight:800;letter-spacing:-.025em;line-height:1.4;margin:6px 0 0;text-wrap:balance}
+.tr-reminder-head h2 span{white-space:nowrap;color:#a93d0a}
+.tr-reminder-head button{display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:9px;color:#495c75;margin:-5px -7px 0 0}
+.tr-reminder-head button:hover{background:var(--studio-bg)}
+#trReminderHelp{padding:0 24px;font-size:13px;line-height:1.55;margin:7px 0 0;color:#53657e}
+.tr-reminder-body{overflow:auto;overscroll-behavior:contain;padding:20px 24px;min-height:0}
+.tr-reminder-body section+section{margin-top:20px}
+.tr-reminder-body h3{font-size:14px;font-weight:750;line-height:1.5;margin:0 0 9px;color:#263953}
+.tr-reminder-row{display:flex;align-items:center;border:1px solid #f1d3aa;background:#fffaf2;border-radius:10px}
+.tr-reminder-row+.tr-reminder-row{margin-top:8px}
+.tr-reminder .tr-reminder-item{
+ flex:1;min-width:0;border-radius:9px;min-height:66px;background:transparent;
+ text-align:left;padding:11px 14px;line-height:1.45
+}
+.tr-reminder-row a{display:flex;align-items:center;justify-content:center;min-height:40px;padding:6px 12px;font-size:13px;font-weight:700;color:var(--studio-pressed);white-space:nowrap;text-decoration:none;border-left:1px solid #f1d3aa}
+.tr-reminder-row a:hover{text-decoration:underline;text-underline-offset:3px}
+.tr-reminder .tr-reminder-item:hover{background:#fff4df}
+.tr-reminder-item strong,.tr-reminder-item small{display:block}
+.tr-reminder-item small{color:#9c3c0b;font-size:12px;font-weight:700;margin-bottom:3px}
+.tr-reminder-item strong{font-size:15px;font-weight:700}
+.tr-reminder-action{gap:3px;font-size:13px;color:var(--studio-pressed);white-space:nowrap}
+.tr-reminder-action svg{width:16px!important;height:16px!important}
+.tr-reminder-foot{border-top:1px solid var(--studio-line);padding:12px 24px;justify-content:flex-end}
+.tr-reminder-foot button{font-weight:700;font-size:14px;border-radius:8px;padding:9px 16px;min-height:42px;border:1px solid var(--studio-control)}
+.tr-reminder-foot button:hover{background:var(--studio-bg)}
+@media(max-width:480px){
+ .tr-reminder-head{padding:18px 16px 0}.tr-reminder-head h2{font-size:18px}
+ #trReminderHelp{padding:0 16px}.tr-reminder-body{padding:18px 16px}
+ .tr-reminder-foot{padding:10px 16px}.tr-reminder-foot button{width:100%}
+ .tr-reminder .tr-reminder-item{padding:10px;gap:7px}.tr-reminder-item strong{font-size:14px}
+ .tr-reminder-action{font-size:12px}
+ .tr-reminder-row{flex-direction:column;align-items:stretch}
+ .tr-reminder-row a{justify-content:flex-end;border:0;border-top:1px solid #f1d3aa;font-size:12px}
+}
+@media(max-height:480px){
+ .tr-reminder-head{padding-top:12px}.tr-reminder-year,#trReminderHelp{display:none}
+ .tr-reminder-body{padding-block:10px}.tr-reminder-foot{padding-block:6px}
+}
