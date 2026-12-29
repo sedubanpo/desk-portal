@@ -115,3 +115,41 @@ test('check requests are private by worker, separate by institution, independent
  assert.equal((await call().get('/2027')).body.checks.length,2);
  assert.equal(values.get('deskTraining/settings/checks/banpo__u').updatedBy,'a');
 });
+
+test('login reminders show only my actionable priorities and no other employee data',async()=>{
+ const {call,values}=setup();
+ const get=()=>call('v').get('/2026/reminders?workerUid=u');
+ const initial=await get();
+ assert.equal(initial.status,200);
+ assert.match(initial.headers['cache-control'],/no-store/);
+ assert.deepEqual(initial.body.items[0],{kind:'check',status:'unassigned'});
+ assert.deepEqual(initial.body.items.slice(1).map(i=>i.courseId),['child','harassment','disability']);
+ for(const [businessId,status] of [['banpo','applied'],['banpo2','pending'],['segok','received'],['daechi','retry']])
+  values.set('deskTraining/settings/checks/'+businessId+'__v',{workerUid:'v',businessId,status,workerName:'private'});
+ values.set('deskTraining/settings/checks/apgujeong__u',{workerUid:'u',businessId:'apgujeong',status:'pending'});
+ values.set('deskTraining/settings/businesses/daechi',{name:'새 사업자',notice:'private'});
+ values.set('deskTraining/2026/courses/harassment',{name:'예방교육',mode:'internal',description:'private'});
+ for(const [courseId,status] of [['child','submitted'],['harassment','revision'],['disability','approved'],['abuse','revision'],['emergency','missing']])
+  values.set('deskTraining/2026/records/v__'+courseId,{workerUid:'v',courseId,status,applicability:'pending',files:[{name:'private'}],reviewNote:'private'});
+ values.set('deskTraining/2026/records/u__child',{workerUid:'u',courseId:'child',status:'missing'});
+ assert.deepEqual((await get()).body,{uid:'v',year:'2026',items:[
+  {kind:'check',businessId:'banpo2',name:'반포2관',status:'pending'},
+  {kind:'check',businessId:'daechi',name:'새 사업자',status:'retry'},
+  {kind:'course',courseId:'harassment',name:'예방교육',mode:'internal',status:'revision'}
+ ]});
+ values.get('deskTraining/2026/records/v__harassment').applicability='exempt';
+ for(const b of ['banpo2','daechi'])values.get('deskTraining/settings/checks/'+b+'__v').status='applied';
+ assert.deepEqual((await get()).body.items,[]);
+ assert.deepEqual((await call('v').get('/2027/reminders')).body.items.map(i=>i.courseId),['child','harassment','disability']);
+});
+test('login reminders require an active desk employee and portal access',async()=>{
+ const {call,values}=setup();
+ for(const who of ['a','u','unknown'])assert.equal((await call(who).get('/2026/reminders')).status,403);
+ const employee=values.get('users/v');
+ employee.role='DESK';
+ assert.equal((await call('v').get('/2026/reminders')).status,200);
+ employee.noDesk=true;
+ assert.equal((await call('v').get('/2026/reminders')).status,403);
+ employee.noDesk=false;employee.status='INACTIVE';
+ assert.equal((await call('v').get('/2026/reminders')).status,403);
+});
