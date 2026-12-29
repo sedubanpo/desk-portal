@@ -65,6 +65,35 @@ export function createTrainingRouter({verifyIdToken,loadAccount,firestore,bucket
  const worker=async (uid,allowInactive=false)=>{const snap=await firestore.collection('users').doc(id(uid)).get();const u=snap.data();if(!snap.exists||!['ADMIN','STAFF','DESK','INSTRUCTOR'].includes(u.role)||(!allowInactive&&u.status!=='ACTIVE'))fail('활성 근무자 계정을 선택해 주세요.');const profile=(await firestore.collection('userProfiles').doc(uid).get()).data()||{};return trainingPerson(uid,u,profile);};
  const course=async(req,courseId)=>{if(!OPEN_COURSES.has(courseId))fail('현재 접수하지 않는 교육 과정입니다.',400);const custom=await root(req).collection('courses').doc(id(courseId)).get();return custom.exists?{id:custom.id,...custom.data()}:TRAINING_COURSES.find(c=>c.id===courseId)||fail('교육 과정을 찾지 못했습니다.');};
  const save=async(ref,body,req)=>firestore.runTransaction(async tx=>{const old=await tx.get(ref),v=old.exists?old.data():{};if(Number(body.version||0)!==Number(v.version||0))fail('다른 사용자가 수정했습니다. 새로고침 후 다시 저장해 주세요.',409);const next={...body,version:Number(v.version||0)+1,updatedAt:new Date().toISOString(),updatedBy:req.identity.uid};tx.set(ref,next);return {...next,id:ref.id};});
+ // The login alert is personal even when a desk worker can review other people's submissions.
+ router.get('/:year/reminders',async(req,res,next)=>{try{
+  const {uid,role,apps}=req.identity;
+  if(!apps?.deskPortal||!['STAFF','DESK'].includes(role))fail('데스크 근무자만 확인할 수 있습니다.',403);
+  const annual=root(req);
+  const [orgs,checks,courses,records]=await Promise.all([
+   readBusinesses(),registry.where('workerUid','==',uid).get(),
+   annual.collection('courses').get(),annual.collection('records').where('workerUid','==',uid).get()
+  ]);
+  const mine=new Map(checks.docs.map(d=>{const r=d.data();return [r.businessId,r.status];}));
+  const items=[];
+  for(const org of orgs){
+   const status=mine.get(org.id);
+   if(status==='pending'||status==='retry')items.push({kind:'check',businessId:org.id,name:org.name,status});
+  }
+  // No registered institution yet. Ask once, without assigning the employee to a branch.
+  if(!mine.size)items.push({kind:'check',status:'unassigned'});
+  const custom=new Map(courses.docs.map(d=>[d.id,d.data()]));
+  const byCourse=new Map(records.docs.map(d=>{const r=d.data();return [r.courseId,r];}));
+  for(const courseId of ['child','harassment','disability']){
+   const record=byCourse.get(courseId);
+   const status=record?.status||'missing';
+   if(record?.applicability==='exempt'||!['missing','revision'].includes(status))continue;
+   const preset=TRAINING_COURSES.find(c=>c.id===courseId);
+   const c=custom.get(courseId)||preset;
+   items.push({kind:'course',courseId,name:c.name||preset.name,mode:c.mode||preset.mode,status});
+  }
+  res.set('Cache-Control','private, no-store').json({uid,year:req.trainingYear,items});
+ }catch(e){next(e);}});
  router.get('/:year',async(req,res,next)=>{try{
   const admin=canManageTraining(req.identity),r=root(req);
   const [businessList,checks,cs,rs,ss,us,ps,icons]=await Promise.all([
