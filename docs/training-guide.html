@@ -57,12 +57,21 @@ section{margin-top:38px}
 .actions .btn:first-child{border-color:#dfa976;color:#8f380b}
 .catalog{margin:18px 0 22px;border:1px solid var(--studio-control);border-radius:14px}
 .course{justify-content:space-between;padding:16px 18px;gap:14px}
-.course+ .course{border-top:1px solid var(--studio-line)}
+.catalog article+article{border-top:1px solid var(--studio-line)}
 .course>div{flex:1 1 280px}
 .course p{font-size:13px;margin-top:4px}
 .course a{color:var(--studio-pressed)}
 .course:target,#harassment:target{background:#eef5ff;outline:2px solid var(--studio-action);border-radius:12px}
-#harassment{padding:20px;background:#f3f6fc;border-radius:12px}
+#online{background:#fffbf4;border:1px solid #f2cf9f;border-radius:16px;padding:24px}
+#online .catalog{background:white;border-color:#f1d4a9;border-radius:10px;margin-bottom:6px}
+#online .risk{color:#873807;font-weight:700}
+#online details{font-size:13px;color:#754921}
+#online summary{cursor:pointer;min-height:40px;line-height:1.5;padding:10px 0}
+#online details a{text-decoration:underline;text-underline-offset:3px;display:inline-block;padding:8px 0}
+#online details ul{padding-left:20px;margin:6px 0 0}
+#online details li+li{margin:0}
+#harassment{padding:16px 18px}
+#harassment p{font-size:13px;margin-top:4px}
 #harassment h3{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 #harassment span{font-size:12px;font-weight:700;background:#e0e9fe;padding:4px 8px;border-radius:5px;color:#234eae}
 #submit{border-top:1px solid var(--studio-control);padding-top:30px}
@@ -78,10 +87,10 @@ section{margin-top:38px}
 }
 @media(max-width:620px){
  .bar,.layout{width:calc(100% - 32px)}.bar{min-height:60px}.brand small,.tools .primary{display:none}nav{grid-template-columns:1fr 1fr}nav a{font-size:12px}
- body{font-size:14px}#check{padding:17px;margin-top:20px}.title h2{font-size:17px}.layout{padding:24px 0 50px}
+ body{font-size:14px}#check,#online{padding:16px;margin-top:20px}.title h2{font-size:17px}.layout{padding:24px 0 50px}
  section{margin-top:30px}h2{font-size:20px}h3{font-size:15px}
  .actions,.course{gap:10px}.course{padding:16px}.actions .btn,.course .btn,#submit .btn{flex:auto;width:100%}
- .btn{font-size:13px}#harassment{padding:16px}
+ .btn{font-size:13px}#harassment,#online .course{padding:13px}
 }
 @media print{header,aside,.actions,#submit .btn{display:none}.layout{width:100%;padding:0}body{font-size:11pt}.course,section#check,#harassment{break-inside:avoid}}
 </style></head>
@@ -98,13 +107,13 @@ section{margin-top:38px}
 <div class="layout">
  <aside><strong>진행 순서</strong><nav aria-label="진행 순서">
   <a href="#check"><span>01</span>필수 경력조회</a>
-  <a href="#online"><span>02</span>온라인 교육 4종</a>
-  <a href="#harassment"><span>03</span>학원 자체교육</a>
+  <a href="#online"><span>02</span>우선 필수 교육 3종</a>
+  <a href="#other"><span>03</span>그 밖의 의무교육</a>
   <a href="#submit"><span>04</span>수료증 제출</a>
  </nav></aside>
  <main>
   <h1><span id="year"></span> 법정 의무교육 안내</h1>
-  <p>등록된 사업자별로 경력조회를 먼저 진행하고, 교육 5종 중 본인에게 배정된 과정을 이수해 주세요.</p>
+  <p>데스크 근무자는 <b>사업자별 경력조회</b>와 <b>우선 필수 교육 3종</b>부터 진행하세요. 강사·근무자·조교 모두 본인에게 배정된 과정을 빠짐없이 이수해 주세요.</p>
   <section id="check">
    <div class="title"><span class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6zM8 12l3 3 5-6"/></svg>필수</span><h2>성범죄 경력 및 아동학대 관련 범죄전력 조회</h2></div>
    <p>강사·근무자·조교 모두 해당합니다. 두 곳에 등록됐다면 두 사업자의 절차를 각각 확인하세요.</p>
@@ -117,25 +126,39 @@ section{margin-top:38px}
    <div class="actions"><a class="btn" data-entry href="./training.html#check">사업자별 안내 및 신청 확인</a><a class="btn" target="_blank" rel="noopener noreferrer" href="https://crims.police.go.kr/main.do">경찰청 발급시스템 <svg aria-hidden="true"><use href="#out"/></svg></a></div>
   </section>
   <section id="online">
-   <h2>온라인 교육 4종</h2>
-   <p>경기도 평생학습포털 지식(GSEEK)에 <b>본인 실명으로 로그인</b>하고 ‘수강신청’을 누르세요. 모든 차시를 마친 뒤 과정별 수료증을 저장합니다. 비회원 시청으로는 수료증을 받을 수 없습니다.</p>
-   <p class="note">강좌의 교육 연도를 확인하세요. 같은 연도에 이미 이수했다면 기존 수료증을 제출해 주세요.</p>
+   <div class="title"><span class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6zM8 12l3 3 5-6"/></svg>우선 필수</span><h2>교육 3종</h2></div>
+   <p class="risk">교육을 실시하지 않으면 사업주 또는 기관장에게 과태료가 부과될 수 있습니다.</p>
+   <p>학원 자체교육은 일정을 먼저 확인하세요. 온라인 교육은 경기도 평생학습포털 지식(GSEEK)에 <b>본인 실명으로 로그인</b>하고 수강신청한 뒤, 모든 차시를 마치고 과정별 수료증을 저장하세요.</p>
    <div class="catalog">
+    <article id="harassment">
+     <h3><span>학원 자체교육</span>직장 내 성희롱 예방교육</h3>
+     <p>담당자에게 일정과 장소를 확인하고 참석하세요. 담당자가 참석 명단과 증빙을 등록합니다. 불참했다면 보충교육 일정을 문의하세요.</p>
+    </article>
     <article class="course" id="child"><div><h3>아동학대 신고의무자 교육</h3><p>신고의무자 및 공공부문 아동학대 예방교육 공통편을 선택하세요.</p></div><a class="btn" href="https://www.gseek.kr/course/online/job-mandatory/legal/child/child-abuse-prevention-2026" target="_blank" rel="noopener noreferrer" aria-label="아동학대 신고의무자 강좌 열기">강좌 열기 <svg aria-hidden="true"><use href="#out"/></svg></a></article>
     <article class="course" id="disability"><div><h3>직장 내 장애인 인식개선 교육</h3><p>직장에서의 장애 이해와 인식개선을 다루는 과정입니다.</p></div><a class="btn" href="https://www.gseek.kr/course/online/job-mandatory/legal/disability/disability-awareness-training" target="_blank" rel="noopener noreferrer" aria-label="직장 내 장애인 인식개선 강좌 열기">강좌 열기 <svg aria-hidden="true"><use href="#out"/></svg></a></article>
+   </div>
+   <details><summary>교육 미실시 과태료 근거 보기</summary>
+    <p>교육 실시 의무에 관한 규정입니다. 개인의 수료증 제출 상태만으로 과태료 부과 여부가 결정되지는 않습니다.</p>
+    <ul>
+     <li><a href="https://www.law.go.kr/lsLinkCommonInfo.do?lsJoLnkSeq=1030171289" target="_blank" rel="noopener noreferrer">직장 내 성희롱 예방교육 · 남녀고용평등법 제39조 제3항</a></li>
+     <li><a href="https://www.law.go.kr/lsLinkCommonInfo.do?chrClsCd=010202&amp;lsJoLnkSeq=1033125433" target="_blank" rel="noopener noreferrer">아동학대 신고의무자 교육 · 아동복지법 제75조 제3항</a></li>
+     <li><a href="https://law.go.kr/LSW/lsLinkCommonInfo.do?chrClsCd=010202&amp;lsJoLnkSeq=1030929579" target="_blank" rel="noopener noreferrer">직장 내 장애인 인식개선 교육 · 장애인고용촉진 및 직업재활법 제86조 제2항</a></li>
+    </ul>
+   </details>
+  </section>
+  <section id="other">
+   <h2>그 밖의 의무교육 2종</h2>
+   <p>대상자는 아래 두 과정도 이수해야 합니다. 지식(GSEEK)에서 본인 계정으로 수강하고 수료증을 각각 저장하세요.</p>
+   <div class="catalog">
     <article class="course" id="emergency"><div><h3>긴급복지지원 신고의무자 교육</h3><p>위기가구 발견과 긴급복지 신고 절차를 배웁니다.</p></div><a class="btn" href="https://www.gseek.kr/course/online/job-mandatory/legal/emergency/emergency-welfare-report-sign" target="_blank" rel="noopener noreferrer" aria-label="긴급복지지원 강좌 열기">강좌 열기 <svg aria-hidden="true"><use href="#out"/></svg></a></article>
     <article class="course" id="abuse"><div><h3>장애인학대 및 장애인 대상 성범죄 신고의무자 교육</h3><p>장애인 인식개선 교육과 구분해 별도 수료증을 받으세요.</p></div><a class="btn" href="https://www.gseek.kr/course/online/job-mandatory/legal/disability/disability-abuse-reporting-korean" target="_blank" rel="noopener noreferrer" aria-label="장애인학대 신고의무자 강좌 열기">강좌 열기 <svg aria-hidden="true"><use href="#out"/></svg></a></article>
    </div>
   </section>
-  <section id="harassment">
-   <h3><span>학원 자체교육</span>직장 내 성희롱 예방교육</h3>
-   <p>데스크에 일정과 장소를 확인한 뒤 참석하세요. 담당자가 참석 명단과 교육 증빙을 등록합니다. 참석하지 못했다면 보충교육 일정을 문의하세요.</p>
-  </section>
   <section id="submit">
    <h2>수료증 제출 및 검수 확인</h2>
    <ol>
-    <li>학원 계정으로 제출 창구에 로그인해 교육 연도와 대상 과정을 확인하세요.</li>
-    <li>‘수료증 제출’을 눌러 이수일을 입력하고 <b>성명·과정명·이수일</b>이 보이는 파일을 첨부한 뒤 저장하세요.</li>
+    <li>학원 계정으로 제출 창구에 로그인해 교육 연도와 대상 과정을 확인하세요. 같은 연도에 이미 이수한 온라인 과정은 기존 수료증을 제출하세요.</li>
+    <li>온라인 과정은 ‘수료증 제출’을 눌러 이수일을 입력하고 <b>성명·과정명·이수일</b>이 보이는 파일을 첨부한 뒤 저장하세요.</li>
     <li>‘검수 대기’로 바뀌면 제출된 상태입니다. ‘보완 요청’이 오면 검수 의견을 확인하고 수정한 파일을 다시 제출하세요.</li>
    </ol>
    <p class="note">PDF, JPG, PNG, WEBP · 파일당 10MB 이하. 계정이 없거나 대상 과정이 다르면 해당 관 데스크에 문의하세요.</p>

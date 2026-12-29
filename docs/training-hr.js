@@ -9,7 +9,7 @@ existing.before(nav);const training=document.createElement('section');training.i
 const reload=document.getElementById('deskHrReloadBtn');
 const subtitle=panel.querySelector('.desk-panel-sub'),originalSubtitle=subtitle.textContent;
 function choose(enabled){
- subtitle.textContent=enabled?'사업자별 필수 경력조회와 법정 의무교육 이수 현황을 확인하세요.':originalSubtitle;
+ subtitle.textContent=enabled?'사업자별 경력조회와 우선 필수 교육 3종의 진행 상태를 확인하세요.':originalSubtitle;
  existing.hidden=enabled;training.hidden=!enabled;if(reload)reload.hidden=enabled;nav.children[0].setAttribute('aria-pressed',String(!enabled));nav.children[1].setAttribute('aria-pressed',String(enabled));if(enabled&&!mounted){mounted=true;DeskTraining.mount(training,{getToken:()=>state.firebaseUser?.getIdToken(),base:DESK_CLOUD_API_BASE});}}
 initializeDeskFirebaseAuth_().then(auth=>{if(auth)auth.onAuthStateChanged(()=>{training._trainingAbort?.abort();training.replaceChildren();mounted=false;choose(false);});});
 nav.children[0].addEventListener('click',()=>choose(false));nav.children[1].addEventListener('click',()=>choose(true));

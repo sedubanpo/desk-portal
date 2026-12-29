@@ -1,6 +1,12 @@
 (function(){
 'use strict';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const priorityIds=['child','harassment','disability'];
+const priorityCourse=id=>priorityIds.includes(id);
+const requiredPriority=r=>priorityCourse(r.courseId)&&r.applicability==='required';
+const outstanding=r=>requiredPriority(r)&&r.status!=='approved';
+const needsFollowUp=r=>outstanding(r)&&r.status!=='submitted';
+const penaltyNotice='교육을 실시하지 않으면 사업주 또는 기관장에게 과태료가 부과될 수 있습니다.';
 const statusNames={missing:'미제출',submitted:'검수 대기',revision:'보완 요청',approved:'검수 완료'};
 const targetNames={pending:'대상 확인 필요',required:'교육 대상',exempt:'미대상'};
 const icon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M6 3h9l4 4v14H5V3h1zM14 3v5h5M8 12h8M8 16h5"/></svg>';
@@ -46,13 +52,28 @@ window.DeskTraining={mount(container,{getToken,base='https://desk-portal-api-fur
  const groupWorkers=()=>visibleWorkers().filter(w=>!data.manager||groupOf(w)===workerGroup);
  const findCourse=cid=>data.courses.find(c=>c.id===cid);
  const status=(r)=>r.applicability==='exempt'?'미대상':statusNames[r.status||'missing'];
- function rows(){const list=[];for(const w of groupWorkers())for(const c of data.courses){const r=data.records.find(r=>r.workerUid===w.uid&&r.courseId===c.id)||{workerUid:w.uid,workerName:w.name,courseId:c.id,applicability:groupOf(w)==='staff'?'required':'pending',status:'missing',version:0};if(groupOf(w)==='staff'&&r.applicability==='pending')r.applicability='required';if(workerFilter&&r.workerUid!==workerFilter)continue;if(statusFilter&&r.status!==statusFilter)continue;list.push(r);}return list;}
+ function rows(filter=statusFilter){const list=[];for(const w of groupWorkers())for(const c of data.courses){const r=data.records.find(r=>r.workerUid===w.uid&&r.courseId===c.id)||{workerUid:w.uid,workerName:w.name,courseId:c.id,applicability:groupOf(w)==='staff'?'required':'pending',status:'missing',version:0};if(groupOf(w)==='staff'&&r.applicability==='pending')r.applicability='required';if(workerFilter&&r.workerUid!==workerFilter)continue;if(filter==='priority' ? !outstanding(r) : filter&&r.status!==filter)continue;list.push(r);}return list;}
+ function prioritySummary(list,manager=false){
+  const required=list.filter(requiredPriority);
+  const waiting=required.filter(r=>r.status==='submitted').length;
+  const done=required.filter(r=>r.status==='approved').length;
+  const todo=required.length-waiting-done;
+  const pending=list.filter(r=>priorityCourse(r.courseId)&&r.applicability==='pending').length;
+  const items=[];
+  if(required.length){
+   items.push(`검수 완료 ${done}/${required.length}`);
+   if(todo)items.push(`${manager?'미제출·보완':'진행 필요'} ${todo}건`);
+   if(waiting)items.push(`검수 대기 ${waiting}건`);
+  }
+  if(pending)items.push(`대상 확인 필요 ${pending}건`);
+  return items.join(' · ')||'해당 과정 없음';
+ }
  function message(text,error=false){let el=container.querySelector('.tr-status');if(el){el.textContent=text;el.classList.toggle('error',error);}}
  async function action(fn){if(busy)return;busy=true;container.querySelectorAll('button,input,select,textarea').forEach(b=>b.disabled=true);try{await fn();}catch(e){if(events.signal.aborted)return;message(e.message,true);const formStatus=container.querySelector('.tr-form-status');if(formStatus)formStatus.textContent=e.message;}finally{busy=false;container.querySelectorAll('button,input,select,textarea').forEach(b=>b.disabled=false);}}
  async function load(){
   const result=await api('');
   data={businesses:[],checks:[],...result};
-  data.courses=['child','harassment','disability','emergency','abuse'].map(id=>result.courses.find(c=>c.id===id)).filter(Boolean);
+  data.courses=[...priorityIds,'emergency','abuse'].map(id=>result.courses.find(c=>c.id===id)).filter(Boolean);
   const invalidBusiness=businessId&&!selectedBusiness();
   if(!selectedBusiness())businessId=data.checks.find(r=>r.workerUid===data.user.uid&&r.status!=='received')?.businessId||data.checks.find(r=>r.workerUid===data.user.uid)?.businessId||data.businesses[0]?.id||'';
   editor=null;
@@ -162,25 +183,47 @@ window.DeskTraining={mount(container,{getToken,base='https://desk-portal-api-fur
     });
   if(admin&&!r)form.elements.workerUid.onchange=()=>{form.elements.category.value=categoryFor(available.find(w=>w.uid===form.elements.workerUid.value));};
  }
+ function courseLines(priority){
+  return data.courses.filter(c=>priorityCourse(c.id)===priority).map((c,i)=>`${i+1}. ${c.name} (${c.mode==='internal'?'학원 자체교육':'온라인'})`).join('\n');
+ }
  function share(kind){
   const org=selectedBusiness();
   if(kind==='guide')return copyText(guide(),'교육 안내 링크를 복사했습니다.');
   if(kind==='notice')return copyText(`[${org.name} · 필수 경력조회 안내]\n성범죄 경력 및 아동학대 관련 범죄전력 조회\n등록된 강사·근무자·조교는 사업자마다 각각 진행해 주세요.\n\n${org.notice}\n\n진행 방법\n${guide('check')}\n\n${org.name} 신청 사실 등록 (학원 계정 로그인)\n${linkTo('training','check',org.id)}`,org.name+' 경력조회 안내문을 복사했습니다.');
-  return copyText(`[${year}년 법정 의무교육 안내]\n\n먼저 등록된 각 사업자의 성범죄 경력 및 아동학대 관련 범죄전력 조회 절차를 확인해 주세요.\n\n교육 대상에 해당하는 과정만 이수해 주세요.\n${data.courses.map((c,i)=>`${i+1}. ${c.name} (${c.mode==='internal'?'학원 자체교육':'온라인'})`).join('\n')}\n\n교육 안내와 수강 방법\n${guide()}\n\n수료증 제출 및 검수 확인\n${linkTo('training')}`,'제출 요청문을 복사했습니다.');
+  return copyText(`[${year}년 법정 의무교육 안내]\n\n먼저 등록된 각 사업자의 성범죄 경력 및 아동학대 관련 범죄전력 조회 절차를 확인해 주세요.\n\n[우선 필수 교육 3종]\n${penaltyNotice}\n${courseLines(true)}\n\n[그 밖의 의무교육]\n${courseLines(false)}\n\n데스크 근무자는 우선 필수 교육부터 진행하고, 배정된 나머지 과정도 이수해 주세요. 자체교육은 참석 후 검수 결과를 확인하고, 온라인 과정은 수료증을 제출해 주세요.\n\n교육 안내와 수강 방법\n${guide()}\n\n수료증 제출 및 검수 확인\n${linkTo('training')}`,'제출 요청문을 복사했습니다.');
  }
- function personalCourses(list){
-  const eligible=list.filter(r=>r.applicability!=='exempt');
-  return `<div class="tr-list-head"><h3>교육 이수 현황</h3><span>미제출 <b>${eligible.filter(r=>r.status==='missing'&&r.applicability==='required').length}건</b> · 검수 완료 <b>${eligible.filter(r=>r.status==='approved').length}건</b> · 검수 대기 <b>${eligible.filter(r=>r.status==='submitted').length}건</b> · 보완 요청 <b>${eligible.filter(r=>r.status==='revision').length}건</b></span></div>
-   <div class="tr-lessons">${list.map(r=>{
+ function lessonRow(r){
     const c=findCourse(r.courseId);
     const actionName=r.applicability==='exempt'?'내역 보기':({approved:'검수 결과',submitted:'제출 내역',revision:'보완하기'})[r.status]||(c.mode==='internal'?'참여 안내':'수료증 제출');
-    return `<article class="tr-lesson">
+    const needsAction=needsFollowUp(r);
+    return `<article class="tr-lesson${needsAction?' tr-needs-action':''}">
      <div>${courseLabel(c)}<div class="tr-meta">${c.mode==='internal'?'학원 자체교육':'온라인'} · ${targetNames[r.applicability]||targetNames.pending}${c.dueDate?' · '+esc(c.dueDate)+'까지':''}</div>
+     ${needsAction&&r.status==='missing'&&c.mode==='internal'?'<p class="tr-meta">담당자에게 일정을 확인하고 참석하세요.</p>':''}
      ${r.reviewNote?`<p class="tr-feedback">${esc(r.reviewNote)}</p>`:''}</div>
-     <span class="tr-badge ${r.applicability==='exempt'?'':esc(r.status)}">${status(r)}</span>
-     <div class="tr-inline">${external(guide(c.id),'진행 방법 ↗','tr-shortcut')}<button class="${['보완하기','수료증 제출'].includes(actionName)?'tr-primary':''}" data-edit-record="${esc(r.workerUid)}" data-course="${esc(c.id)}" aria-label="${esc(c.name)} · ${actionName}">${actionName}</button></div>
+     <span class="tr-badge ${r.applicability==='exempt'?'':esc(r.status)}">${needsAction&&r.status==='missing'&&c.mode==='internal'?'참여 확인 필요':status(r)}</span>
+     <div class="tr-inline">${external(guide(c.id),'진행 방법 ↗','tr-shortcut')}<button class="${needsAction||['보완하기','수료증 제출'].includes(actionName)?'tr-primary':''}" data-edit-record="${esc(r.workerUid)}" data-course="${esc(c.id)}" aria-label="${esc(c.name)} · ${actionName}">${actionName}</button></div>
     </article>`;
-   }).join('')}</div>`;
+ }
+ function personalSummary(list){
+  const required=list.filter(r=>r.applicability!=='exempt');
+  const counts=['missing','revision','submitted','approved'].map(key=>`${statusNames[key]} ${required.filter(r=>r.status===key&&(key!=='missing'||r.applicability==='required')).length}건`);
+  const toDo=list.filter(needsFollowUp);
+  return `<div class="tr-personal-summary"><span>교육 ${list.length}종 · ${counts.join(' · ')}</span>
+   ${toDo.length?`<button data-act="next-priority">우선 진행할 교육 ${toDo.length}건 ↓</button>`:''}</div>`;
+ }
+ function personalCourses(list){
+  const first=list.filter(r=>priorityCourse(r.courseId));
+  const rest=list.filter(r=>!priorityCourse(r.courseId));
+  const required=rest.filter(r=>r.applicability==='required');
+  return `<section class="tr-priority" aria-labelledby="trPriorityTitle">
+   <div class="tr-list-head"><div class="tr-check-title"><h3 id="trPriorityTitle"><span class="tr-must">${svg('shield')}우선 필수</span> 교육 ${first.length}종</h3></div><strong class="tr-progress-text">${prioritySummary(first)}</strong></div>
+   <p>${penaltyNotice} ${first.some(r=>requiredPriority(r)&&r.status==='submitted')?'검수 대기 중인 과정은 다시 제출할 필요가 없습니다.':''}</p>
+   <div class="tr-lessons">${first.map(lessonRow).join('')}</div>
+  </section>
+  <section aria-labelledby="trOtherTitle">
+   <div class="tr-list-head"><h3 id="trOtherTitle">그 밖의 의무교육</h3><span>${required.length?'검수 완료 '+required.filter(r=>r.status==='approved').length+'/'+required.length+' · ':''}교육 대상인 과정은 모두 이수해 주세요.</span></div>
+   <div class="tr-lessons">${rest.map(lessonRow).join('')}</div>
+  </section>`;
  }
  function files(kind,r){return (r.files||[]).map(f=>`<button type="button" data-file="${esc(f.id)}" data-kind="${kind}" data-record="${esc(r.id)}">${icon}${esc(f.name)} · ${(f.size/1024).toFixed(0)}KB</button>`).join('');}
  function render(){
@@ -189,11 +232,12 @@ window.DeskTraining={mount(container,{getToken,base='https://desk-portal-api-fur
  container.innerHTML=`
  <header class="tr-head tr-compact-head">
   <div><h2>${data.manager?'법정 의무교육 관리':'법정 의무교육'}</h2>
-   <p class="tr-muted">${data.manager?'사업자별 경력조회 자료와 과정별 수료증을 확인하세요.':'등록 사업자의 경력조회 절차를 확인하고, 교육 대상인 과정의 수료증을 제출하세요.'}</p></div>
+   ${data.manager?'<p class="tr-muted">사업자별 경력조회 자료와 과정별 수료증을 확인하세요.</p>':personalSummary(list)}</div>
   <div class="tr-top-tools">${field('year','교육 연도',year,'number')}
    <button data-act="reload" aria-label="교육 현황 새로고침" title="새로고침">${svg('reload')}</button>
    ${external(guide(),svg('book')+'교육 안내문 보기','tr-link tr-primary')}
-   <button data-act="guide">${svg('copy')}안내 링크 복사</button></div>
+   <button data-act="guide">${svg('copy')}안내 링크 복사</button>
+   ${data.canEditInstructions&&!data.manager?'<button data-act="request">제출 요청문 복사</button>':''}</div>
  </header>
  <p class="tr-status" role="status" aria-live="polite"></p>
  ${selectedBusiness()?checkBanner():`<p class="tr-check">필수 · 성범죄 경력 및 아동학대 관련 범죄전력 조회 ${external(guide('check'),'진행 방법 보기')} 사업자 설정을 불러오려면 새로고침해 주세요.</p>`}
@@ -209,14 +253,15 @@ window.DeskTraining={mount(container,{getToken,base='https://desk-portal-api-fur
  const content=container.querySelector('.tr-content');
  if(view==='records'&&!data.manager)content.innerHTML=personalCourses(list);
  if(view==='records'&&data.manager){
- content.innerHTML=`<div class="tr-group-tabs" role="group" aria-label="근무자 구분"><button data-group="staff" aria-pressed="${workerGroup==='staff'}">${svg('briefcase')}실무자 <span>${visibleWorkers().filter(w=>groupOf(w)==='staff').length}</span></button><button data-group="instructors" aria-pressed="${workerGroup==='instructors'}">${svg('book')}강사 <span>${visibleWorkers().filter(w=>groupOf(w)==='instructors').length}</span></button></div><div class="tr-toolbar tr-filters">${data.manager?select('workerFilter','근무자',[['',workerGroup==='staff'?'전체 실무자':'전체 강사'],...groupWorkers().map(w=>[w.uid,w.name])],workerFilter):''}${select('statusFilter','제출 상태',[['','전체 상태'],...Object.entries(statusNames)],statusFilter)}</div><p class="tr-summary">교육 대상 ${required.length}건 중 검수 완료 ${approved}건 · 대상 확인 필요 ${list.filter(r=>r.applicability==='pending').length}건</p><p class="tr-help">실무자는 모든 과정의 기본 제출 대상입니다. 제출 후 검수를 거쳐 완료되며, 제외가 필요한 과정은 개별 변경할 수 있습니다.</p><div class="tr-worker-grid">${groupWorkers().filter(w=>list.some(r=>r.workerUid===w.uid)).map(w=>{const records=list.filter(r=>r.workerUid===w.uid),sent=records.filter(r=>['submitted','approved','revision'].includes(r.status)).length;return `<article class="tr-worker-card" data-position="${esc(w.position||'직급 미등록')}"><header>${personLabel(w)}<span class="tr-card-count">제출 ${sent} / ${records.length}</span></header><div class="tr-card-progress" aria-label="${esc(w.name)} 제출 ${sent}건 / ${records.length}건"><span style="width:${records.length?sent/records.length*100:0}%"></span></div><div class="tr-course-lights">${records.map(r=>`<button class="tr-course-light ${['submitted','approved','revision'].includes(r.status)?'is-on':'is-off'} ${r.status}" data-edit-record="${esc(w.uid)}" data-course="${esc(r.courseId)}" aria-label="${esc(w.name)} · ${esc(findCourse(r.courseId)?.name)} · ${status(r)} · 등록 및 검수">${courseLabel(findCourse(r.courseId))}<span class="tr-light-status"><i aria-hidden="true"></i>${status(r)}</span></button>`).join('')}</div><footer>교육 과정을 누르면 수료증 등록·검수가 열립니다.</footer></article>`;}).join('')||'<p class="tr-empty">해당 조건의 근무자가 없습니다.</p>'}</div>`;
+ const rowsForProgress=statusFilter?rows(''):list;
+ content.innerHTML=`<div class="tr-group-tabs" role="group" aria-label="근무자 구분"><button data-group="staff" aria-pressed="${workerGroup==='staff'}">${svg('briefcase')}실무자 <span>${visibleWorkers().filter(w=>groupOf(w)==='staff').length}</span></button><button data-group="instructors" aria-pressed="${workerGroup==='instructors'}">${svg('book')}강사 <span>${visibleWorkers().filter(w=>groupOf(w)==='instructors').length}</span></button></div><div class="tr-toolbar tr-filters">${data.manager?select('workerFilter','근무자',[['',workerGroup==='staff'?'전체 실무자':'전체 강사'],...groupWorkers().map(w=>[w.uid,w.name])],workerFilter):''}${select('statusFilter','제출 상태',[['','전체 상태'],['priority','우선 필수 · 검수 미완료'],...Object.entries(statusNames)],statusFilter)}</div><div class="tr-priority-summary" aria-label="선택한 근무자 범위의 우선 필수 교육 전체 현황"><span class="tr-must">${svg('shield')}우선 필수 3종</span><strong>${prioritySummary(rowsForProgress,true)}</strong><span>${penaltyNotice}</span><button data-act="priority-filter" aria-pressed="${statusFilter==='priority'}">${statusFilter==='priority'?'전체 상태 보기':'검수 미완료만 보기'}</button></div><p class="tr-summary">교육 대상 ${required.length}건 중 검수 완료 ${approved}건 · 대상 확인 필요 ${list.filter(r=>r.applicability==='pending').length}건</p><p class="tr-help">실무자는 모든 과정의 기본 제출 대상입니다. 제출 후 검수를 거쳐 완료되며, 제외가 필요한 과정은 개별 변경할 수 있습니다.</p><div class="tr-worker-grid">${groupWorkers().filter(w=>list.some(r=>r.workerUid===w.uid)).map(w=>{const records=list.filter(r=>r.workerUid===w.uid),sent=records.filter(r=>['submitted','approved','revision'].includes(r.status)).length;return `<article class="tr-worker-card" data-position="${esc(w.position||'직급 미등록')}"><header>${personLabel(w)}<span class="tr-card-count">제출 ${sent} / ${records.length}</span></header><div class="tr-card-progress" aria-label="${esc(w.name)} 제출 ${sent}건 / ${records.length}건"><span style="width:${records.length?sent/records.length*100:0}%"></span></div><div class="tr-course-lights">${records.map(r=>`<button class="tr-course-light ${requiredPriority(r)?'tr-priority-light ':''}${['submitted','approved','revision'].includes(r.status)?'is-on':'is-off'} ${r.status}" data-edit-record="${esc(w.uid)}" data-course="${esc(r.courseId)}" aria-label="${esc(w.name)} · ${esc(findCourse(r.courseId)?.name)} · ${requiredPriority(r)?'우선 필수 · ':''}${status(r)} · 등록 및 검수">${courseLabel(findCourse(r.courseId))}<span class="tr-light-status">${requiredPriority(r)?'<b>우선 필수</b>':'<i aria-hidden="true"></i>'}${status(r)}</span></button>`).join('')}</div><footer>교육 과정을 누르면 수료증 등록·검수가 열립니다.</footer></article>`;}).join('')||'<p class="tr-empty">해당 조건의 근무자가 없습니다.</p>'}</div>`;
  }
  if(view==='records'&&data.manager&&workerGroup==='staff'){const grid=content.querySelector('.tr-worker-grid'),cards=[...grid.querySelectorAll('.tr-worker-card')],positions=[...new Set(cards.map(c=>c.dataset.position))],order=['대표','원장','부원장','센터장','실장','과장','대리','주임','사원'];positions.sort((a,b)=>(order.includes(a)?order.indexOf(a):99)-(order.includes(b)?order.indexOf(b):99));for(const position of positions){cards.filter(c=>c.dataset.position===position).forEach(c=>grid.append(c));}}
  if(view==='courses'){content.innerHTML=`<p class="tr-help">실무자는 기본 제출 대상이며 강사는 대상 여부를 확인합니다. ${external(linkTo('training-guide-2026'),'2026 데스크 운영 자료 ↗','tr-shortcut')}</p><div class="tr-table-wrap" style="margin-top:16px"><table><thead><tr><th>교육 과정</th><th>진행 방식</th><th>제출 기한</th><th>관리</th></tr></thead><tbody>${data.courses.map(c=>`<tr><td>${courseLabel(c)}</td><td>${c.mode==='internal'?'자체교육':'외부교육'}</td><td>${esc(c.dueDate||'미설정')}</td><td><button data-edit-course="${esc(c.id)}">설정</button></td></tr>`).join('')}</tbody></table></div>`;}
  if(view==='sessions'){content.innerHTML=`<p>교육 내용과 참여 명단, 현장 사진·서명부·교안을 함께 보관합니다. 개인별 검수에서 이 기록을 연결할 수 있습니다.</p><button class="tr-primary" data-act="add-session">자체교육 기록 등록</button>${data.sessions.map(s=>`<article class="tr-session"><h3>${courseLabel(findCourse(s.courseId))}</h3><p><strong>${esc(s.date)} · ${esc(s.duration||'시간 미입력')} · 참여 ${(s.participants||[]).length}명</strong><br>${esc(s.location)} · ${esc(s.instructor)}</p><p>${esc(s.content)}</p><p class="tr-help">참여자: ${esc((s.participants||[]).map(p=>p.name).join(', '))}</p><div class="tr-files">${files('sessions',s)}</div><button data-edit-session="${esc(s.id)}">기록 · 증빙 수정</button></article>`).join('')||'<p class="tr-empty">등록된 자체교육 기록이 없습니다.</p>'}`;}
  }
- function courseGuidance(c){const descriptions={child:'아동학대의 징후를 이해하고, 의심 상황을 발견했을 때 신고와 대응 방법을 익히는 교육입니다.',emergency:'위기가구를 발견하고 긴급복지 지원으로 연결하는 방법을 알아보는 교육입니다.',abuse:'장애인학대와 장애인 대상 성범죄를 이해하고 신고 및 대응 방법을 익히는 교육입니다.',disability:'직장 내 장애인에 대한 편견을 줄이고 존중과 협력의 근무환경을 만드는 교육입니다.',harassment:'직장 내 성희롱을 예방하고 학원의 상담·신고 및 처리 절차를 확인하는 교육입니다.',safety:'어린이 응급상황 대응과 응급처치를 배우는 교육입니다. 이론과 실습의 진행 여부를 함께 확인합니다.',bus:'어린이통학버스 운영과 승하차·동승 보호 등 맡은 업무의 안전수칙을 확인하는 교육입니다.',privacy:'학생·학부모 등 개인정보를 안전하게 취급하고 유출을 예방하는 업무 수칙을 확인합니다.',pension:'가입한 퇴직연금 제도의 운영 방식과 가입자가 알아야 할 내용을 확인하는 교육입니다.'};const steps=c.mode==='internal'?['담당자에게 교육 일정과 참여 방법을 확인합니다.','학원 교육에 참여하고 안내된 자료와 내부 절차를 확인합니다.','담당자가 교육 내용·참여 명단·사진 등 증빙을 등록합니다.','개인 기록에 자체교육 증빙을 연결하고 검수 결과를 확인합니다.']:['교육 안내문에서 해당 과정의 수강 방법을 확인합니다.','본인 실명 계정으로 수강신청한 뒤 교육을 이수합니다.','성명·과정명·이수일이 보이는 수료증을 저장합니다.','이수일을 입력하고 수료증을 첨부해 저장합니다.'];return `<aside class="tr-course-guide">${courseLabel(c)}<h3>과정 안내</h3><p>${esc(c.description||descriptions[c.id]||'과정 안내에 따라 교육을 이수하고 증빙을 제출해 주세요.')}</p><h3>진행 순서</h3><ol>${steps.map(step=>`<li>${esc(step)}</li>`).join('')}</ol>${c.dueDate?`<p><strong>제출 기한 ${esc(c.dueDate)}</strong></p>`:''}${external(guide(c.id),'교육 안내문 보기 ↗')}<p class="tr-help">제출 후 검수 결과를 확인해 주세요. 보완 요청이 있으면 안내에 따라 수정합니다.</p></aside>`;}
- function openEditor(html,kind,r){editor={kind,r};const host=container.querySelector('.tr-editor-host');host.innerHTML=`<dialog class="tr-dialog ${kind==='records'?'tr-dialog-wide':''}" aria-label="교육 기록 입력"><form class="tr-editor"><div class="tr-head"><h3>${kind==='records'?'수료증 제출 · 검수':kind==='courses'?'교육 과정 설정':'자체교육 기록'}</h3><button type="button" data-act="close">닫기</button></div>${html}<p class="tr-help">${kind==='courses'?'설정은 선택한 교육 연도에만 저장됩니다.':'PDF, JPG, PNG, WEBP · 파일당 10MB 이하 · 기록별 최대 30개'}</p><div class="tr-actions"><button class="tr-primary" type="submit">${kind==='records'?'기록 및 수료증 저장':'기록 저장'}</button></div><p class="tr-form-status" role="status"></p></form></dialog>`;if(kind==='records'){const form=host.querySelector('form'),head=form.querySelector('.tr-head'),body=document.createElement('div'),fields=document.createElement('div');body.className='tr-record-layout';fields.className='tr-record-input';while(head.nextSibling)fields.append(head.nextSibling);body.innerHTML=courseGuidance(findCourse(r.courseId));body.append(fields);form.append(body);}host.querySelector('form').addEventListener('submit',submit);host.querySelector('dialog').showModal();host.querySelector('input,select,textarea')?.focus({preventScroll:true});}
+ function courseGuidance(c,r){const descriptions={child:'아동학대의 징후를 이해하고, 의심 상황을 발견했을 때 신고와 대응 방법을 익히는 교육입니다.',emergency:'위기가구를 발견하고 긴급복지 지원으로 연결하는 방법을 알아보는 교육입니다.',abuse:'장애인학대와 장애인 대상 성범죄를 이해하고 신고 및 대응 방법을 익히는 교육입니다.',disability:'직장 내 장애인에 대한 편견을 줄이고 존중과 협력의 근무환경을 만드는 교육입니다.',harassment:'직장 내 성희롱을 예방하고 학원의 상담·신고 및 처리 절차를 확인하는 교육입니다.',safety:'어린이 응급상황 대응과 응급처치를 배우는 교육입니다. 이론과 실습의 진행 여부를 함께 확인합니다.',bus:'어린이통학버스 운영과 승하차·동승 보호 등 맡은 업무의 안전수칙을 확인하는 교육입니다.',privacy:'학생·학부모 등 개인정보를 안전하게 취급하고 유출을 예방하는 업무 수칙을 확인합니다.',pension:'가입한 퇴직연금 제도의 운영 방식과 가입자가 알아야 할 내용을 확인하는 교육입니다.'};const steps=c.mode==='internal'?['담당자에게 교육 일정과 참여 방법을 확인합니다.','학원 교육에 참여하고 안내된 자료와 내부 절차를 확인합니다.','담당자가 교육 내용·참여 명단·사진 등 증빙을 등록합니다.','개인 기록에 자체교육 증빙을 연결하고 검수 결과를 확인합니다.']:['교육 안내문에서 해당 과정의 수강 방법을 확인합니다.','본인 실명 계정으로 수강신청한 뒤 교육을 이수합니다.','성명·과정명·이수일이 보이는 수료증을 저장합니다.','이수일을 입력하고 수료증을 첨부해 저장합니다.'];return `<aside class="tr-course-guide">${courseLabel(c)}${priorityCourse(c.id)&&r.applicability!=='exempt'?`<p class="tr-priority-note"><strong>우선 필수 교육</strong> · ${penaltyNotice}</p>`:''}<h3>과정 안내</h3><p>${esc(c.description||descriptions[c.id]||'과정 안내에 따라 교육을 이수하고 증빙을 제출해 주세요.')}</p><h3>진행 순서</h3><ol>${steps.map(step=>`<li>${esc(step)}</li>`).join('')}</ol>${c.dueDate?`<p><strong>제출 기한 ${esc(c.dueDate)}</strong></p>`:''}${external(guide(c.id),'교육 안내문 보기 ↗')}<p class="tr-help">제출 후 검수 결과를 확인해 주세요. 보완 요청이 있으면 안내에 따라 수정합니다.</p></aside>`;}
+ function openEditor(html,kind,r){editor={kind,r};const host=container.querySelector('.tr-editor-host');host.innerHTML=`<dialog class="tr-dialog ${kind==='records'?'tr-dialog-wide':''}" aria-label="교육 기록 입력"><form class="tr-editor"><div class="tr-head"><h3>${kind==='records'?'수료증 제출 · 검수':kind==='courses'?'교육 과정 설정':'자체교육 기록'}</h3><button type="button" data-act="close">닫기</button></div>${html}<p class="tr-help">${kind==='courses'?'설정은 선택한 교육 연도에만 저장됩니다.':'PDF, JPG, PNG, WEBP · 파일당 10MB 이하 · 기록별 최대 30개'}</p><div class="tr-actions"><button class="tr-primary" type="submit">${kind==='records'?'기록 및 수료증 저장':'기록 저장'}</button></div><p class="tr-form-status" role="status"></p></form></dialog>`;if(kind==='records'){const form=host.querySelector('form'),head=form.querySelector('.tr-head'),body=document.createElement('div'),fields=document.createElement('div');body.className='tr-record-layout';fields.className='tr-record-input';while(head.nextSibling)fields.append(head.nextSibling);body.innerHTML=courseGuidance(findCourse(r.courseId),r);body.append(fields);form.append(body);}host.querySelector('form').addEventListener('submit',submit);host.querySelector('dialog').showModal();host.querySelector('input,select,textarea')?.focus({preventScroll:true});}
  function recordEditor(uid,cid){const r=data.records.find(x=>x.workerUid===uid&&x.courseId===cid)||{workerUid:uid,workerName:data.workers.find(w=>w.uid===uid)?.name,courseId:cid,version:0};const c=findCourse(cid);openEditor(`<div class="tr-editor-labels">${personLabel(data.workers.find(w=>w.uid===uid)||{name:r.workerName})}${courseLabel(c)}</div>${c.description?`<p>${esc(c.description)}</p>`:''}<div class="tr-fields">${data.manager?select('applicability','대상 여부',Object.entries(targetNames),r.applicability||(groupOf(data.workers.find(w=>w.uid===uid)||{})==='staff'?'required':'pending')):''}${field('completedDate','이수일',r.completedDate,'date')}${data.manager?select('status','검수 상태',Object.entries(statusNames),r.status||'missing'):''}${data.manager?select('sessionId','자체교육 증빙 연결',[['','연결 안 함'],...data.sessions.filter(s=>s.courseId===cid&&(s.participants||[]).some(p=>p.uid===uid)&&(s.files||[]).length).map(s=>[s.id,s.date+' · '+s.location])],r.sessionId||''):''}${area('note','제출 메모 / 대상 여부 확인 근거',r.note)}${data.manager?area('reviewNote','검수 의견 / 보완 요청',r.reviewNote):`<p class="tr-full">담당자 검수 의견: ${esc(r.reviewNote||'없음')}</p>`}<label class="tr-full">수료증 첨부<input name="files" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp"></label></div><div class="tr-files">${files('records',r)}</div><p class="tr-help">교육 증빙만 첨부하세요. 경력조회 자료는 올리지 마세요. 파일을 추가하면 기존 증빙을 보관하고 검수 대기로 전환합니다.</p>`,'records',r);}
  function courseEditor(cid){const c=findCourse(cid)||{};openEditor(`<div class="tr-fields">${field('name','교육명',c.name)}${select('mode','진행 방식',[['online','외부교육 / 수료증'],['internal','학원 자체교육']],c.mode||'online')}${field('dueDate','내부 제출 기한',c.dueDate,'date')}${area('description','교육 안내 / 대상 확인 기준',c.description)}</div>`,'courses',c);}
  function sessionEditor(sid){const s=data.sessions.find(s=>s.id===sid)||{};openEditor(`<div class="tr-fields">${select('courseId','교육 과정',data.courses.map(c=>[c.id,c.name]),s.courseId||data.courses.find(c=>c.mode==='internal')?.id)}${field('date','교육일',s.date,'date')}${field('duration','교육 시간 (예: 60분)',s.duration)}${field('instructor','교육 진행자',s.instructor)}${field('location','장소 / 진행 방식',s.location)}${area('content','교육 프로그램 내용',s.content)}<label class="tr-full">참여 근무자</label><div class="tr-persons tr-full">${data.workers.map(w=>`<label><input name="participants" type="checkbox" value="${esc(w.uid)}" ${(s.participants||[]).some(p=>p.uid===w.uid)?'checked':''}>${esc(w.name)}</label>`).join('')}</div>${area('note','특이사항 / 불참자 보충교육 계획',s.note)}<label class="tr-full">현장 사진 · 서명부 · 교육자료<input name="files" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp"></label></div><div class="tr-files">${files('sessions',s)}</div>`,'sessions',s);}
@@ -228,6 +273,15 @@ window.DeskTraining={mount(container,{getToken,base='https://desk-portal-api-fur
  if(b.dataset.other){businessId=b.dataset.other;showDetails=true;render();return;}
  if(b.dataset.check){checkEditor(b.dataset.check);return;}
  switch(b.dataset.act){
+  case 'next-priority':{
+   const target=container.querySelector('.tr-needs-action [data-edit-record]');
+   target?.scrollIntoView({block:'center'});
+   target?.focus({preventScroll:true});
+   return;
+  }
+  case 'priority-filter':
+   statusFilter=statusFilter==='priority'?'':'priority';
+   render();container.querySelector('[data-act=priority-filter]').focus({preventScroll:true});return;
   case 'details':
    showDetails=!showDetails;
    container.querySelector('#trCheckDetails').hidden=!showDetails;
