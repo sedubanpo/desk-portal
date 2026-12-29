@@ -1387,7 +1387,7 @@ test('rollover uses current status and verified Intranet opening, preserves rece
   const store=memoryStore(docs), before=store.dump();
   const balances=new Map(statuses.map((_,i)=>['s'+i,0]));
   balances.set('s1',1); balances.set('s2',85000); balances.set('s3',-250); balances.set('s8',null); balances.delete('s13');
-  store.readOpenings=async ({monthName})=>monthName===month?balances:new Map();
+  store.readRosterBalances=async ({monthName})=>({openings:monthName===month?balances:new Map(),settled:new Map()});
   const api=createTuitionHandlers({store,now:()=>new Date('2026-12-29T07:30Z')});
   const summary=await api.getTuitionMonthSummary({monthName:month});
   assert.equal(summary.success,true,summary.message);
@@ -1412,7 +1412,7 @@ test('new month includes only verified positive inactive carryovers and dynamica
     docs['students/'+id]={name:'표본'+id,status,updatedAt:'2026-12-22T08:00Z'};
   }
   const store=memoryStore(docs),balances=new Map([['a',0],['b',12500],['c',0]]);
-  store.readOpenings=async()=>balances;
+  store.readRosterBalances=async()=>({openings:balances,settled:new Map()});
   const api=createTuitionHandlers({store,now:()=>new Date('2026-12-29T02:00Z')});
   const monthName='27-01s';
   const made=await api.createTuitionMonth({monthName,clientRequestId:'create-new-year'});

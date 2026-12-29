@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {studentOpening} from '../src/tuition/accrual-opening.js';
+import {createTuitionHandlers} from '../src/tuition/handlers.js';
+import {createTuitionStore} from '../src/tuition/store.js';
 import {chargeSummary,chargesByDeskName,createAccrualReader} from '../src/tuition/accruals.js';
 const m='2026-11',date=m+'-04';
 const lesson={id:'one',studentId:'a',date,teacher:'강사',className:'수학-개별(강사)-2h',start:'14:00',end:'16:00',sourceMinutes:120,payMinutes:120,billMinutes:120,rate:50000,reviewed:true,kind:'regular',warnings:[]};
@@ -222,13 +224,88 @@ test('rollover shares actual billing openings with tuition columns and does not 
   },intranetFinancials:{b:{periods:{'2027-01':{opening:{amount:1500}}}},c:{periods:{'2027-01':{opening:{amount:-3000}}}}}};
   const read=createAccrualReader(database(dbData),{now:()=>new Date('2026-12-29T02:00Z')});
   const payload={monthName:'27-01s'};
-  const [byId,bill]=await Promise.all([read.openings(payload),read(payload)]);
+  const [{openings:byId},bill]=await Promise.all([read.rosterBalances(payload),read(payload)]);
   assert.deepEqual([...byId].sort(),[['a',0],['b',1500],['c',-3000]]);
   assert.equal(bill.byName.중지학생.opening,0);
   assert.equal(bill.byName.일시정지학생.opening,1500);
   assert.equal(bill.byName.졸업학생.opening,-3000);
   assert.equal(bill.openings,undefined);
   dbData.intranetFinancials.b.periods['2027-01'].opening.amount=0;
-  assert.equal((await read.openings({...payload,forceRefresh:true})).get('b'),0);
+  assert.equal((await read.rosterBalances({...payload,forceRefresh:true})).openings.get('b'),0);
   assert.equal((await read(payload)).byName.일시정지학생,undefined);
+});
+
+test('exact final credit clears the old notice in December and drops the January row without posting money',async()=>{
+  const studentName='정산표본', studentId='a', month='2026-12';
+  const now=()=>new Date('2026-12-29T11:44:00Z');
+  const notice={studentName,guideAmount:875000,collectedAmount:0,outstandingAmount:875000,
+    contactCount:1,unpaidStatus:'안내완료',masterRegistrationStatus:'ACTIVE'};
+  const data={
+    students:{a:{name:studentName,status:'PAUSED',updatedAt:'2026-12-29T06:00Z'}},
+    tuitionMonthIndex:{dec:{monthName:'26-12s'},jan:{monthName:'27-01s'}},
+    tuitionMonthSnapshots:{
+      'tm_26-12s':{success:true,selectedMonth:'26-12s',rows:[notice],payments:[]},
+      'tm_27-01s':{success:true,selectedMonth:'27-01s',rows:[{studentName,studentId,unpaidStatus:'안내이전'}]}
+    },
+    intranetStudentPeriods:{dec:{studentId,month,lessons:[{...lesson,date:month+'-02',rateOverride:87500}]}},
+    intranetFinancials:{a:{studentId,periods:{'2026-11':{opening:{amount:0},paid:{amount:175000}}}}}
+  };
+  const before=structuredClone(data), db=database(data), store=createTuitionStore(db);
+  const read=createAccrualReader(db,{now});
+  store.readRosterBalances=read.rosterBalances;
+  const api=createTuitionHandlers({store,now});
+  const dec={monthName:'26-12s'}, jan={monthName:'27-01s'};
+  const summary=(await api.getTuitionBootstrapData()).summary;
+  assert.equal(summary.success,true,summary.message);
+  const row=summary.rows[0];
+  assert.equal(row.unpaidStatus,'납부완료');
+  assert.equal(row.outstandingAmount,0);
+  assert.equal(row.guideAmount,875000);
+  assert.equal(row.collectedAmount,0);
+  assert.equal(row.contactCount,1);
+  assert.deepEqual(summary.payments,[]);
+  assert.deepEqual(summary.kpi,{totalStudents:1,paidStudents:1,unpaidStudents:0,
+    collectedAmount:0,expectedAmount:875000,outstandingAmount:0});
+  assert.equal((await api.getTuitionMonthSummary({...dec,statusFilter:'안내완료'})).rows.length,0);
+  assert.equal((await api.getTuitionMonthSummary({...dec,statusFilter:'납부완료'})).rows.length,1);
+  const hist=await api.getTuitionStudentMonthlyHistory({studentName});
+  const final=hist.rows.find(r=>r.monthName===dec.monthName);
+  assert.equal(final.paid,true);assert.equal(final.outstandingAmount,0);
+  assert.equal((await api.getTuitionMonthSummary(jan)).rows.length,0);
+  assert.deepEqual(data,before);
+  const refreshed=async()=> (await api.getTuitionMonthSummary({...dec,forceRefresh:true})).rows[0];
+  data.intranetFinancials.a.periods['2026-11'].paid.amount=174999;
+  assert.equal((await refreshed()).unpaidStatus,'안내완료');
+  assert.equal((await api.getTuitionMonthSummary({...jan,forceRefresh:true})).rows.length,1);
+  data.intranetFinancials.a.periods['2026-11'].paid.amount=175000;
+  assert.equal((await refreshed()).unpaidStatus,'납부완료');
+  data.students.a.status='ACTIVE';
+  assert.equal((await refreshed()).unpaidStatus,'안내완료');
+  assert.equal((await api.getTuitionMonthSummary({...jan,forceRefresh:true})).rows.length,1);
+});
+
+test('no auto-settlement for unknown, excess, unpriced, future, refunded or ambiguous amounts',async()=>{
+  const studentName='표본', now=()=>new Date('2026-11-15T04:00Z');
+  const source={students:{a:{name:studentName,status:'STOPPED',statusChangedAt:'2026-11-04T00:00Z'}},
+    tuitionMonthSnapshots:{'tm_26-11s':{rows:[{studentName}]}},
+    intranetStudentPeriods:{nov:{month:m,studentId:'a',lessons:[lesson]}},
+    intranetFinancials:{a:{periods:{[m]:{opening:{amount:-100000}}}}}};
+  for (const [label,change] of [
+    ['baseline',()=>{}],
+    ['no credit',d=>d.intranetFinancials.a.periods[m].opening.amount=0],
+    ['exact amount differs',d=>d.intranetFinancials.a.periods[m].opening.amount=-100000.1],
+    ['unknown',d=>d.intranetFinancials.a.periods[m].opening.amount='-100000'],
+    ['manual payment',d=>d.intranetFinancials.a.periods[m].paid={amount:100}],
+    ['no source',d=>d.intranetStudentPeriods={}],
+    ['unpriced',d=>d.intranetStudentPeriods.nov.lessons.push({...lesson,id:'unpriced',rate:null})],
+    ['later',d=>d.intranetStudentPeriods.nov.lessons.push({...lesson,id:'later',date:m+'-17'})],
+    ['refund',d=>d.tuitionMonthSnapshots['tm_26-11s'].payments=[{studentName,amount:1}]],
+    ['other month',d=>d.students.a.statusChangedAt='2026-12-01T00:00Z'],
+    ['ambiguous',d=>d.students.b={name:studentName,status:'ACTIVE'}]
+  ]) {
+    const data=structuredClone(source);change(data);
+    const read=createAccrualReader(database(data),{now});
+    const {settled}=await read.rosterBalances({monthName:'26-11s'});
+    assert.equal(settled.has(studentName),label==='baseline',label);
+  }
 });
