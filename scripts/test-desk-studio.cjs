@@ -64,7 +64,7 @@ function fixtures() {
   window.fetch = async input => {
     const url = new URL(input,location.href);
     if (url.pathname.endsWith('/office/stream')) {
-      const data = {success:true,dateKey:url.searchParams.get('dateKey'),serverTime:new Date().toISOString(),previousPending:[],
+      const data = {success:true,dateKey:url.searchParams.get('dateKey'),serverTime:new Date().toISOString(),previousPending:[],sharedSeats:['main-director','annex-4f'],maxTasks:20,
         people:staff.map((p,i)=>({...p,key:p.uid,shifts:[shifts[i]]})),workers:{qa0:{seat:'main-1',task:{id:'task1',text:'수납 내역 확인',progress:55,startedAt:'2026-12-20T01:00:00.000Z',startedBy:staff[0].name}},qa1:{seat:'annex-4f'}}};
       return new Response(new ReadableStream({start(c){
         window.officeSnapshot=()=>structuredClone(data);
@@ -378,7 +378,7 @@ async function run(){
       assert.equal(await $('.mo-station .mo-workstation').count(),7);
       await checkOfficeMotion();
       assert.equal(await $('.mo-progress[role=progressbar]').getAttribute('aria-valuenow'),'55');
-      assert.equal(await $('.mo-main .mo-wall small').innerText(),'1 / 5석 사용');
+      assert.equal(await $('.mo-main .mo-wall small').innerText(),'1명 배치');
       await click('.mo-seat .mo-progress-control');
       await click('.mo-dialog[open] [data-percent="75"]');
       assert.equal(await $('.mo-dialog[open] output').innerText(),'75%');
@@ -885,6 +885,156 @@ async function run(){
       assert.equal(await $('[data-sm=rules],[data-sm=recommend]').count(),0);
       console.log('PASS receipts, payment dialog, teacher picker and restricted staff access');
     };
+    if(process.argv[3]==='office'){
+      await selectTab('dailyJournal');
+      await shown('.mo-seat.working');
+      const {createOffice}=await import('../services/desk-api/src/desk/office.js');
+      const staff=['김하늘','이보라','강수빈','송가람','권도연','이서연','류다현','홍성우']
+        .map((name,i)=>({uid:'qa'+i,name,status:'ACTIVE'}));
+      const records={'desk_portal/monthly_schedule/2026-12':{entries:staff.slice(0,7).map(s=>({
+        worker:s.name,start:'09:30',end:'18:30',date:day
+      }))}};
+      const store={
+        get:async key=>structuredClone(key.endsWith('/office')?records[key.slice(0,-7)]?.office:records[key]),
+        transaction:async(key,fn)=>{records[key]=fn(structuredClone(records[key]||null));}
+      };
+      const server=createOffice({store,loadStaffDirectory:async()=>staff,now:()=>day+'T04:50:00.000Z'});
+      const actor={...staff[0],role:'ADMIN'};
+      const initial=await server.snapshot(day);
+      let seq=0;
+      async function seed(i,seat,text){
+        const request={dateKey:day,operationId:'office-browser-seed-'+(++seq),workerKey:initial.people[i].key,version:0,seat,
+          ...(text?{action:'start',text,progress:20}:{action:'seat'}),...(seat==='main-classroom'?{classroom:'301호'}:{})};
+        assert((await server.mutate(request,actor)).success);
+      }
+      await seed(0,'main-1','진도 확인');
+      await seed(1,'main-director','학부모 면담');
+      await seed(2,'annex-4f','자료 정리');
+      await seed(3,'annex-4f','인쇄 및 배부');
+      await seed(4,'main-classroom','방학 수업 준비');
+      await seed(5,'main-2','문의 접수');
+      await seed(7,'main-director','입학 상담');
+      assert.equal((await server.mutate({dateKey:day,action:'presence',text:'동료 전용 상태',workerKey:initial.people[1].key,
+        operationId:'office-presence-private-01',version:1},actor)).success,true);
+      const breaks=[{uid:'qa2',start:Date.parse(day+'T04:45:00Z'),end:Date.parse(day+'T05:20:00Z')}];
+      const snap=async()=>({...await server.snapshot(day),breakSlots:breaks});
+      await p.exposeFunction('officeTestSave',async payload=>{
+        const result=await server.mutate(payload,actor);
+        return {result,state:await snap()};
+      });
+      await p.evaluate(snapshot=>{
+        window.pushOffice(snapshot);
+        const old=window.runServer;
+        window.runServer=async(method,payload)=>{
+          if(method!=='saveDeskOffice')return old(method,payload);
+          const {result,state}=await window.officeTestSave(payload);
+          window.pushOffice(state);return result;
+        };
+        Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+          writeText:async text=>{if(window.rejectCopy)throw Error('blocked');window.testCopy=text;}
+        }});
+      },await snap());
+      const seat=id=>'.mo-seat[data-seat-id="'+id+'"]';
+      const own='.mo-seat[data-occupant="'+initial.people[0].key+'"]';
+      const panel='.mo-dialog[open] ';
+      const send=async action=>{await click(panel+'[data-action="'+action+'"]');await shown('.mo-dialog[open]',false);};
+      const screen=async name=>{
+        if(process.env.PORTAL_QA_DIR)await $('.mo-content').screenshot({path:path.join(process.env.PORTAL_QA_DIR,name+'.png'),animations:'disabled'});
+      };
+      await shown('.mo-shared');
+      assert.equal(await $(seat('main-director')).count(),2);
+      assert.equal(await $(seat('annex-4f')).count(),2);
+      assert.equal(await $(seat('annex-4f')+'.on-break').count(),1);
+      await click('.mo-join[data-seat="annex-4f"]');
+      assert.equal(await $(panel+'[data-person]').inputValue(),initial.people[6].key);
+      assert.equal(await $(panel+'select[name=seat]').inputValue(),'annex-4f');
+      assert.equal(await $(panel+'option[value="main-2"]').isDisabled(),true);
+      await click(panel+'[data-action=seat]');
+      await shown(seat('annex-4f')+':nth-of-type(3)');
+      await p.keyboard.press('Escape');
+      await click(own+' [data-add-work]');
+      await $(panel+'[name=text]').fill('명일 시간표, 출결 확인');
+      await click(panel+'[data-add-row]');
+      await click(panel+'[data-action=start]');
+      await shown(panel+'.mo-form-error');
+      assert.match(await $(panel+'.mo-form-error').innerText(),/빈 칸/);
+      await $(panel+'[name=extraText]').fill('상담 후속 연락');
+      await click(panel+'[data-add-row]');
+      await $(panel+'[name=extraText]').last().fill('교재 주문');
+      await click(panel+'[data-add-row]');
+      await $(panel+'.mo-new-rows button').last().click();
+      assert.equal(await $(panel+'[data-action=start]').innerText(),'3건 업무 시작');
+      await shot('office-new-rows');
+      await send('start');
+      assert.equal(await $(own+' .mo-work-rows li').count(),4);
+      const follow=$(own+' .mo-work-rows li').filter({hasText:'상담 후속 연락'});
+      await follow.locator('.mo-progress-control').click();
+      await click(panel+'[data-percent="75"]');await click(panel+'button[type=submit]');await shown('.mo-dialog[open]',false);
+      assert.equal(await follow.locator('[role=progressbar]').getAttribute('aria-valuenow'),'75');
+      assert.equal(await $(own+' .mo-work-rows li').first().locator('[role=progressbar]').getAttribute('aria-valuenow'),'0');
+      await $(own+' [data-drag-worker]').scrollIntoViewIfNeeded();
+      const from=await $(own+' [data-drag-worker]').boundingBox(),to=await $(seat('main-director')+' .mo-name').first().boundingBox();
+      await p.mouse.move(from.x+from.width/2,from.y+from.height/2);
+      await p.mouse.down();await p.mouse.move(to.x+to.width/2,to.y+to.height/2,{steps:10});await p.mouse.up();
+      await p.waitForFunction(()=>document.querySelectorAll('.mo-seat[data-seat-id=main-director]').length===3);
+      await click('[data-office-copy]');await shown('.mo-copy-status');
+      const report=await p.evaluate(()=>window.testCopy);
+      assert.match(report,/2026년 12월 20일.*13:50/);
+      assert.match(report,/근무표 7명 · 자리 배치 8명 · 진행 업무 10건/);
+      assert.match(report,/원장실 · 홍성우 \(근무표 외\)/);
+      assert.match(report,/강의실 301호/);
+      assert.match(report,/휴게 중, 14:20 복귀 예정/);
+      assert.match(report,/상담 후속 연락 \(75%\)/);
+      assert.match(report,/명일 시간표, 출결 확인 \(0%\)/);
+      assert.doesNotMatch(report,/qa\d|undefined|\[object|동료 전용 상태/);
+      for(const s of staff)assert.equal(report.split(s.name).length-1,1);
+      await p.evaluate(()=>window.rejectCopy=true);
+      await click('[data-office-copy]');
+      assert.equal(await $(panel+'textarea[readonly]').inputValue(),report);
+      await p.keyboard.press('Escape');
+      await follow.locator('.mo-work-title').click();
+      assert.equal(await $(panel+'[name=text]').inputValue(),'상담 후속 연락');
+      await send('complete');
+      const dayData=records['desk_portal/daily_journal/'+day];
+      assert.deepEqual(Object.values(dayData.memos).map(m=>m.text),['상담 후속 연락']);
+      assert.equal(await $(own+' .mo-work-rows li').count(),3);
+      await screen('office-desktop');
+      const update=await snap();
+      const first=update.workers[initial.people[0].key];
+      first.tasks[first.task.id].text='가'.repeat(500);
+      await p.evaluate(x=>window.pushOffice(x),update);
+      for(const width of widths){
+        await p.setViewportSize({width,height:850});
+        for(const id of ['main','annex-4f']){
+          if(await $('.mo-room-tabs').isVisible())await click('[data-room-tab="'+id+'"]');
+          const overflow=await p.evaluate(()=>[...document.querySelectorAll('.mo-content,.mo-room,.mo-station,.mo-seat,.mo-work-rows,.mo-work-title,.mo-roster')].filter(el=>el.clientWidth&&el.scrollWidth>el.clientWidth+2).map(el=>[el.className,el.clientWidth,el.scrollWidth]));
+          assert.deepEqual(overflow,[],'office overflow '+width+': '+JSON.stringify(overflow));
+        }
+      }
+      await p.setViewportSize({width:390,height:850});
+      await p.evaluate(x=>window.pushOffice(x),await snap());
+      await click('[data-room-tab=main]');await screen('office-mobile');
+      await click('[data-room-tab=annex-4f]');await click('[data-office-copy]');
+      assert.match(await $(panel+'textarea[readonly]').inputValue(),/명일 시간표, 출결 확인/);
+      assert.doesNotMatch(await $(panel+'textarea[readonly]').inputValue(),/상담 후속 연락/);
+      await p.keyboard.press('Escape');
+      await p.evaluate(()=>{
+        state.cloudIdentity.role='STAFF';
+        window.pushOffice({updatedAt:'limited-access'});
+      });
+      assert.equal(await $(seat('annex-4f')+' [data-add-work]').count(),0);
+      assert.equal(await $(seat('annex-4f')+' .mo-progress-control:enabled').count(),0);
+      await click(seat('annex-4f')+' .mo-work-title:visible');
+      assert.equal(await $(panel+'[name=text]').getAttribute('readonly'),'');
+      assert.equal(await $(panel+'[data-action]').count(),0);
+      await p.keyboard.press('Escape');
+      await p.evaluate(()=>{window.pushOffice({workers:{}});});
+      await click('[data-office-copy]');
+      const noSeats=await $(panel+'textarea[readonly]').inputValue();
+      assert.match(noSeats,/근무표 7명 · 자리 배치 0명 · 진행 업무 0건/);
+      assert.match(noSeats,/미배치/);assert.doesNotMatch(noSeats,/홍성우/);
+      console.log('PASS shared seating, batch start, individual progress & journal, copy and manual fallback, mobile and long tasks');
+    }
     if(!process.argv[3] || process.argv[3]==='smoke') {
       await office();
       await toolbar();
