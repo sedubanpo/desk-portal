@@ -7,7 +7,10 @@ const book='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wi
 nav.innerHTML=`<button type="button" aria-pressed="true" aria-controls="deskHrRecruitingContent">${person}인사 관리</button><button type="button" aria-pressed="false" aria-controls="deskHrTrainingContent">${book}법정 의무교육</button>`;
 existing.before(nav);const training=document.createElement('section');training.id='deskHrTrainingContent';training.hidden=true;existing.after(training);let mounted=false;
 const reload=document.getElementById('deskHrReloadBtn');
-function choose(enabled){existing.hidden=enabled;training.hidden=!enabled;if(reload)reload.hidden=enabled;nav.children[0].setAttribute('aria-pressed',String(!enabled));nav.children[1].setAttribute('aria-pressed',String(enabled));if(enabled&&!mounted){mounted=true;DeskTraining.mount(training,{getToken:()=>state.firebaseUser?.getIdToken(),base:DESK_CLOUD_API_BASE});}}
+const subtitle=panel.querySelector('.desk-panel-sub'),originalSubtitle=subtitle.textContent;
+function choose(enabled){
+ subtitle.textContent=enabled?'사업자별 필수 경력조회와 법정 의무교육 이수 현황을 확인하세요.':originalSubtitle;
+ existing.hidden=enabled;training.hidden=!enabled;if(reload)reload.hidden=enabled;nav.children[0].setAttribute('aria-pressed',String(!enabled));nav.children[1].setAttribute('aria-pressed',String(enabled));if(enabled&&!mounted){mounted=true;DeskTraining.mount(training,{getToken:()=>state.firebaseUser?.getIdToken(),base:DESK_CLOUD_API_BASE});}}
 initializeDeskFirebaseAuth_().then(auth=>{if(auth)auth.onAuthStateChanged(()=>{training._trainingAbort?.abort();training.replaceChildren();mounted=false;choose(false);});});
 nav.children[0].addEventListener('click',()=>choose(false));nav.children[1].addEventListener('click',()=>choose(true));
 document.querySelectorAll('[data-desk-tab="recruiting"]').forEach(button=>button.addEventListener('click',()=>choose(false)));

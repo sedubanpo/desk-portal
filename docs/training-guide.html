@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>법정 의무교육 안내 · 에스에듀</title>
+<link rel="icon" href="./favicon.svg">
+<link rel="stylesheet" href="./desk-palette.css?v=20261220-blue">
+<style>
+*{box-sizing:border-box}
+html{scroll-padding-top:94px}
+body{margin:0;color:#172743;background:white;font:15px/1.65 Pretendard,system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}
+header{border-bottom:1px solid var(--studio-line);background:white;position:sticky;top:0;z-index:2}
+.bar,.layout{width:min(1080px,100% - 64px);margin:auto;display:flex}
+.bar,.brand,.tools,.actions,nav a,.course,.btn,.title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bar{min-height:70px;justify-content:space-between}
+.brand{font-weight:800;font-size:17px}
+.brand small{font-size:14px;font-weight:600;color:#506381;border-left:1px solid var(--studio-control);padding-left:12px}
+a,button{color:var(--studio-pressed);text-decoration:none;cursor:pointer;font:inherit}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #3878fb;outline-offset:3px}
+svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.btn{border-radius:9px;padding:9px 14px;font-size:14px;font-weight:700;background:white;min-height:42px;justify-content:center;border:1px solid var(--studio-control);color:var(--studio-text);gap:7px}
+.btn:hover{background:var(--studio-bg);border-color:var(--studio-edge)}
+.primary,.primary:hover{background:var(--studio-action);color:white;border-color:transparent}
+.primary:hover{background:var(--studio-pressed)}
+.btn:active{scale:.96}
+.layout{align-items:start;gap:60px;padding:42px 0 72px}
+aside{width:196px;flex:none;position:sticky;top:110px}
+aside strong{font-size:13px;color:#556987;display:block;margin:0 0 10px 14px}
+nav a{border-radius:9px;min-height:46px;padding:10px 14px;font-size:14px;color:#495e7a;font-weight:650;margin-bottom:4px}
+nav a:hover{background:#f6f8fc}
+nav a[aria-current]{background:var(--studio-tint);color:var(--studio-pressed)}
+nav span{font-size:12px;font-variant-numeric:tabular-nums;color:inherit}
+main{min-width:0;flex:1}
+h1,h2,h3,p,ol{margin:0}
+h1,h2,h3{line-height:1.4;letter-spacing:-.025em;text-wrap:balance}
+h1{font-size:clamp(27px,3vw,34px)}
+h2{font-size:22px;margin-bottom:10px}
+h3{font-size:16px}
+p,ol{color:#475c77}
+p{margin-top:6px}
+ol{padding-left:22px;margin-top:14px}
+li{padding-left:4px}
+li+li{margin-top:7px}
+li::marker{font-weight:750;color:var(--studio-pressed)}
+section{margin-top:38px}
+#check{margin-top:26px;background:#fffbf4;border:1px solid #f2cf9f;border-radius:16px;padding:24px}
+.title{align-items:center;margin-bottom:10px}
+.title h2{font-size:19px;margin:0;flex:1 1 345px}
+.tag{background:#ab410d;color:white;font-size:13px;font-weight:750;padding:3px 9px;border-radius:6px;display:inline-flex;align-items:center;gap:5px}
+#check li::marker{color:#a64212}
+#check .note{color:#8a400d}
+.note{font-size:13px;margin-top:12px}
+.actions{margin-top:18px}
+.actions .btn:first-child{border-color:#dfa976;color:#8f380b}
+.catalog{margin:18px 0 22px;border:1px solid var(--studio-control);border-radius:14px}
+.course{justify-content:space-between;padding:16px 18px;gap:14px}
+.course+ .course{border-top:1px solid var(--studio-line)}
+.course>div{flex:1 1 280px}
+.course p{font-size:13px;margin-top:4px}
+.course a{color:var(--studio-pressed)}
+.course:target,#harassment:target{background:#eef5ff;outline:2px solid var(--studio-action);border-radius:12px}
+#harassment{padding:20px;background:#f3f6fc;border-radius:12px}
+#harassment h3{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+#harassment span{font-size:12px;font-weight:700;background:#e0e9fe;padding:4px 8px;border-radius:5px;color:#234eae}
+#submit{border-top:1px solid var(--studio-control);padding-top:30px}
+#submit .primary{margin-top:20px}
+#copyBox{width:100%;max-width:420px;font:inherit;padding:10px;border-radius:6px;border:1px solid var(--studio-edge)}
+[hidden]{display:none!important}
+@media(max-width:880px){
+ aside{position:static;width:100%}aside strong{display:none}.layout{display:block;padding:18px 0 54px}
+ nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#f6f8fc;border-radius:10px;padding:4px;gap:3px;margin-bottom:22px}
+ nav a{padding:5px 8px;gap:6px;font-size:13px;margin:0;min-height:40px}
+ nav a[aria-current]{background:white;box-shadow:0 1px 4px #21427118}
+ html{scroll-padding-top:74px}
+}
+@media(max-width:620px){
+ .bar,.layout{width:calc(100% - 32px)}.bar{min-height:60px}.brand small,.tools .primary{display:none}nav{grid-template-columns:1fr 1fr}nav a{font-size:12px}
+ body{font-size:14px}#check{padding:17px;margin-top:20px}.title h2{font-size:17px}.layout{padding:24px 0 50px}
+ section{margin-top:30px}h2{font-size:20px}h3{font-size:15px}
+ .actions,.course{gap:10px}.course{padding:16px}.actions .btn,.course .btn,#submit .btn{flex:auto;width:100%}
+ .btn{font-size:13px}#harassment{padding:16px}
+}
+@media print{header,aside,.actions,#submit .btn{display:none}.layout{width:100%;padding:0}body{font-size:11pt}.course,section#check,#harassment{break-inside:avoid}}
+</style></head>
+<body>
+<svg aria-hidden="true" style="display:none"><symbol id="out" viewBox="0 0 24 24"><path d="M7 17 18 6M7 6h11v11"/></symbol></svg>
+<header><div class="bar">
+ <div class="brand"><img src="./favicon.svg" width="32" height="32" alt="">에스에듀 <small>강사·근무자·조교 안내</small></div>
+ <div class="tools">
+  <button class="btn" id="copy"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></svg><span role="status">안내 링크 복사</span></button>
+  <a href="./training.html" class="btn primary" data-entry>제출 창구 열기</a>
+ </div>
+ <input id="copyBox" aria-label="복사할 안내 링크" readonly hidden>
+</div></header>
+<div class="layout">
+ <aside><strong>진행 순서</strong><nav aria-label="진행 순서">
+  <a href="#check"><span>01</span>필수 경력조회</a>
+  <a href="#online"><span>02</span>온라인 교육 4종</a>
+  <a href="#harassment"><span>03</span>학원 자체교육</a>
+  <a href="#submit"><span>04</span>수료증 제출</a>
+ </nav></aside>
+ <main>
+  <h1><span id="year"></span> 법정 의무교육 안내</h1>
+  <p>등록된 사업자별로 경력조회를 먼저 진행하고, 교육 5종 중 본인에게 배정된 과정을 이수해 주세요.</p>
+  <section id="check">
+   <div class="title"><span class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6zM8 12l3 3 5-6"/></svg>필수</span><h2>성범죄 경력 및 아동학대 관련 범죄전력 조회</h2></div>
+   <p>강사·근무자·조교 모두 해당합니다. 두 곳에 등록됐다면 두 사업자의 절차를 각각 확인하세요.</p>
+   <ol>
+    <li><b>등록 사업자 확인</b>　학원 계정으로 로그인해 등록 사업자를 선택하고 해당 관의 안내를 읽으세요.</li>
+    <li><b>조회 동의</b>　온라인 발급동의를 안내받았다면 경찰청에서 ‘취업예정자 등 발급동의’를 선택합니다. 데스크에서 받은 기관 아이디와 검증번호로 시설명을 확인한 뒤 안내에 따라 동의하세요.</li>
+    <li><b>신청 사실 등록</b>　신청을 마치면 해당 사업자 화면에서 ‘신청 사실 등록’을 누르세요. 담당자가 자료를 받으면 ‘수령 완료’로 표시됩니다.</li>
+   </ol>
+   <p class="note">기존 근무자는 담당자에게 조회 방법을 먼저 확인하세요. 본인확인용 회보서를 제출하거나 수료증 칸에 조회 자료를 올리지 마세요.</p>
+   <div class="actions"><a class="btn" data-entry href="./training.html#check">사업자별 안내 및 신청 확인</a><a class="btn" target="_blank" rel="noopener noreferrer" href="https://crims.police.go.kr/main.do">경찰청 발급시스템 <svg aria-hidden="true"><use href="#out"/></svg></a></div>
+  </section>
+  <section id="online">
+   <h2>온라인 교육 4종</h2>
+   <p>경기도 평생학습포털 지식(GSEEK)에 <b>본인 실명으로 로그인</b>하고 ‘수강신청’을 누르세요. 모든 차시를 마친 뒤 과정별 수료증을 저장합니다. 비회원 시청으로는 수료증을 받을 수 없습니다.</p>
+   <p class="note">강좌의 교육 연도를 확인하세요. 같은 연도에 이미 이수했다면 기존 수료증을 제출해 주세요.</p>
+   <div class="catalog">
+    <article class="course" id="child"><div><h3>아동학대 신고의무자 교육</h3><p>신고의무자 및 공공부문 아동학대 예방교육 공통편을 선택하세요.</p></div><a class="btn" href="https://www.gseek.kr/course/online/job-mandatory/legal/child/child-abuse-prevention-2026" target="_blank" rel="noopener noreferrer" aria-label="아동학대 신고의무자 강좌 열기">강좌 열기 <svg aria-hidden="true"><use href="#out"/></svg></a></article>
+    <article class="course" id="disability"><div><h3>직장 내 장애인 인식개선 교육</h3><p>직장에서의 장애 이해와 인식개선을 다루는 과정입니다.</p></div><a class="btn" href="https://www.gseek.kr/course/online/job-mandatory/legal/disability/disability-awareness-training" target="_blank" rel="noopener noreferrer" aria-label="직장 내 장애인 인식개선 강좌 열기">강좌 열기 <svg aria-hidden="true"><use href="#out"/></svg></a></article>
+    <article class="course" id="emergency"><div><h3>긴급복지지원 신고의무자 교육</h3><p>위기가구 발견과 긴급복지 신고 절차를 배웁니다.</p></div><a class="btn" href="https://www.gseek.kr/course/online/job-mandatory/legal/emergency/emergency-welfare-report-sign" target="_blank" rel="noopener noreferrer" aria-label="긴급복지지원 강좌 열기">강좌 열기 <svg aria-hidden="true"><use href="#out"/></svg></a></article>
+    <article class="course" id="abuse"><div><h3>장애인학대 및 장애인 대상 성범죄 신고의무자 교육</h3><p>장애인 인식개선 교육과 구분해 별도 수료증을 받으세요.</p></div><a class="btn" href="https://www.gseek.kr/course/online/job-mandatory/legal/disability/disability-abuse-reporting-korean" target="_blank" rel="noopener noreferrer" aria-label="장애인학대 신고의무자 강좌 열기">강좌 열기 <svg aria-hidden="true"><use href="#out"/></svg></a></article>
+   </div>
+  </section>
+  <section id="harassment">
+   <h3><span>학원 자체교육</span>직장 내 성희롱 예방교육</h3>
+   <p>데스크에 일정과 장소를 확인한 뒤 참석하세요. 담당자가 참석 명단과 교육 증빙을 등록합니다. 참석하지 못했다면 보충교육 일정을 문의하세요.</p>
+  </section>
+  <section id="submit">
+   <h2>수료증 제출 및 검수 확인</h2>
+   <ol>
+    <li>학원 계정으로 제출 창구에 로그인해 교육 연도와 대상 과정을 확인하세요.</li>
+    <li>‘수료증 제출’을 눌러 이수일을 입력하고 <b>성명·과정명·이수일</b>이 보이는 파일을 첨부한 뒤 저장하세요.</li>
+    <li>‘검수 대기’로 바뀌면 제출된 상태입니다. ‘보완 요청’이 오면 검수 의견을 확인하고 수정한 파일을 다시 제출하세요.</li>
+   </ol>
+   <p class="note">PDF, JPG, PNG, WEBP · 파일당 10MB 이하. 계정이 없거나 대상 과정이 다르면 해당 관 데스크에 문의하세요.</p>
+   <a class="btn primary" href="./training.html" data-entry id="submitLink">수료증 제출·검수 창구 열기 <svg aria-hidden="true"><use href="#out"/></svg></a>
+  </section>
+ </main>
+</div>
+<script>
+const params=new URLSearchParams(location.search);
+const year=/^20\d\d$/.test(params.get('year'))?params.get('year'):new Intl.DateTimeFormat('en',{year:'numeric',timeZone:'Asia/Seoul'}).format();
+document.getElementById('year').textContent=year+'년';
+const anchors=[...document.querySelectorAll('nav a')];
+const courses=[...document.querySelectorAll('.course a')];
+if(year!=='2026')for(const a of courses){
+ a.href='https://www.gseek.kr/';a.firstChild.nodeValue='지식에서 검색 ';a.setAttribute('aria-label',a.closest('article').querySelector('h3').textContent+' · 지식에서 검색');
+}
+function updateLinks(){
+ const id=location.hash.slice(1);
+ const selected=courses.find(a=>a.closest('article').id===id);
+ markSection();
+ for(const link of document.querySelectorAll('[data-entry]')){
+  const target=new URL('training.html',location.href);
+  target.searchParams.set('year',year);
+  if(link.closest('#check'))target.hash='check';
+  else if(selected||id==='harassment')target.hash=id;
+  link.href=target.href;
+ }
+}
+const sections=anchors.map(a=>document.querySelector(a.hash));
+function markSection(){
+ const atEnd=innerHeight+scrollY>=document.documentElement.scrollHeight-2;
+ let current=atEnd?sections.at(-1):sections.filter(el=>el.getBoundingClientRect().top<130).at(-1)||sections[0];
+ if(!atEnd&&sections.at(-2).getBoundingClientRect().top<innerHeight*.55)current=sections.at(-2);
+ for(const link of anchors)if(link.hash==='#'+current.id)link.setAttribute('aria-current','location');else link.removeAttribute('aria-current');
+}
+addEventListener('scroll',markSection,{passive:true});
+updateLinks();addEventListener('hashchange',updateLinks);
+const copy=document.getElementById('copy'),box=document.getElementById('copyBox');
+let reset;
+copy.onclick=async()=>{
+ const url=new URL('training-guide.html',location.href);
+ url.searchParams.set('year',year);
+ clearTimeout(reset);
+ try{await navigator.clipboard.writeText(url.href);copy.lastElementChild.textContent='복사 완료';box.hidden=true;}
+ catch{box.value=url.href;box.hidden=false;box.select();copy.lastElementChild.textContent='직접 복사해 주세요';}
+ reset=setTimeout(()=>copy.lastElementChild.textContent='안내 링크 복사',3000);
+};
+</script></body></html>
