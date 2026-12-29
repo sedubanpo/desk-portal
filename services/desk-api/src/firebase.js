@@ -45,7 +45,7 @@ export function createFirebaseDependencies({ projectId, checkRevokedTokens, lega
   const workforce=createWorkforceHandlers({firestore,deskStore:createDeskStore(legacyDatabase),loadStaffDirectory:()=>loadStaffDirectory(firestore)});
   const tuitionStore=createTuitionStore(firestore);
   const getTuitionAccruals=createAccrualReader(firestore);
-  tuitionStore.readOpenings=getTuitionAccruals.openings;
+  tuitionStore.readRosterBalances=getTuitionAccruals.rosterBalances;
   const office=createOffice({store:createDeskStore(legacyDatabase),loadStaffDirectory:()=>loadStaffDirectory(firestore,['ADMIN','STAFF','DESK'])});
   return {
     slackInbox: {store:createDeskStore(legacyDatabase),secret:signingKey(projectId)},
