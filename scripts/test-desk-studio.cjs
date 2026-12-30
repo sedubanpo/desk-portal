@@ -102,6 +102,7 @@ function fixtures() {
     d.messageTemplates.tags=[{id:'t',label:'일정 안내',target:'학부모',icon:'calendar'}].map(normalizeDeskMessageTag_);
     d.messageTemplates.templates=[{id:'m',tagId:'t',target:'학부모',message:'{학생명} 학생의 수업 일정입니다.',title:'시간표 안내'}].map(normalizeDeskMessageTemplate_);
     d.supplies.data = normalizeDeskSuppliesSnapshot_({consumables:[]});
+    window.loadTestAttendance = ensureDeskAttendanceMonthLoaded_;
     window.readDifficultyForQA = loadTuitionDifficulty_;
     for(const name of ['ensureDeskAttendanceMonthLoaded_','ensureDeskMemoTypesLoaded_','ensureDeskMemoTemplatesLoaded_',
       'ensureDeskDailyJournalLoaded_','ensureDeskMessageTemplatesRemoteLoaded_','ensureDeskResponseGuidesRemoteLoaded_',
@@ -193,6 +194,97 @@ async function run(){
       await click(nav(name));
       await $(nav(name)).and($('[aria-current=page]')).waitFor({state:'attached'});
     };
+    if(process.argv[3]==='roster'){
+      await selectTab('monthlySchedule');
+      await p.setViewportSize({width:1784,height:1050});
+      await p.evaluate(()=>{
+        const d=state.desk;
+        const shifts=['이여름','강바다','문해솔','최윤서','신가람','오지우','홍이안'];
+        const row=(date,n)=>normalizeDeskShift_({id:date+'-'+n,date,worker:shifts[n],
+          start:['13:30','13:30','16:00','13:00','13:00','13:15','12:00'][n],
+          end:['22:30','22:30','22:30','19:00','19:00','22:15','19:00'][n],
+          role:['오후 데스크','오후 데스크','마감 담당','오전 데스크','운영 지원','오후 데스크','관리자'][n]});
+        const dec=(day)=>'2026-12-'+String(day).padStart(2,'0');
+        d.scheduleItems=Array.from({length:31},(_,i)=>(i>=27?[[5,0,2],[4,3,5,1,0],[5,1,0,2],[4,5,0]][i-27]:
+          [i%7,(i+1)%7,(i+3)%7]).map(n=>row(dec(i+1),n))).flat();
+        d.selectedDateKey=dec(31);
+        const api=runServer;
+        window.calls=[];
+        runServer=async(method,payload)=>{
+          if(method==='getDeskAttendanceMonthData')return {success:true,monthKey:payload.monthKey,requests:[],
+            records:[{uid:'qa0',dateKey:dec(25),name:'김하늘',clockIn:'2026-12-25T03:10:00Z'},
+              {uid:'qa1',dateKey:dec(25),name:'한예진',clockIn:'2026-12-25T01:10:00Z'},
+              {uid:'qa2',dateKey:dec(24),name:'미출근',clockIn:''}]};
+          return api(method,payload);
+        };
+        fetchDeskScheduleMonthRealtime_=async key=>{
+          window.calls.push(key);
+          if(window.calls.length===1)return new Promise(resolve=>window.failPreview=()=>resolve({success:false}));
+          return {success:true,monthKey:key,entries:[row('2027-01-01',1),row('2027-01-01',3),row('2027-01-02',2)]};
+        };
+        renderDeskMonthlySchedule_();
+      });
+      const jan='article[data-desk-date="2027-01-01"]';
+      const dec='article[data-desk-date="2026-12-31"]';
+      await shown('.desk-edge-status');
+      assert.equal(await $('.outside .desk-day-empty-state').count(),0);
+      await p.evaluate(()=>window.failPreview());
+      await click('[data-desk-retry-month="2027-01"]');
+      await shown(jan+' .desk-shift-chip');
+      assert.deepEqual(await p.evaluate(()=>window.calls),['2027-01','2027-01']);
+      assert.match(await $(jan+' .desk-day-num').innerText(),/1\/1 \(금\)/);
+      assert.equal(await $(jan+' .desk-shift-chip').count(),2);
+      assert.equal(await $('#deskKpiShiftCount').innerText(),'96건');
+      assert.equal(await $('.desk-calendar-week').count(),5);
+      assert.match(await $('.desk-calendar-week:not(.collapsed) .desk-calendar-week-head-sub').innerText(),/12월 기준 · 일정 15건/);
+      for(const width of [1784,1440,1120,970,768,390,320]){
+        await p.setViewportSize({width,height:950});
+        const overflow=await p.evaluate(()=>[...document.querySelectorAll('.desk-calendar-day,.desk-day-head,.desk-shift-time-detail,.desk-shift-chip')]
+          .filter(e=>e.offsetWidth&&e.scrollWidth>e.clientWidth+2).map(e=>[e.className,e.scrollWidth-e.clientWidth]));
+        assert.deepEqual(overflow,[],width+' '+JSON.stringify(overflow));
+        if(process.env.PORTAL_QA_DIR&&[1784,1440,390].includes(width)){
+          await $('.desk-calendar-week:not(.collapsed)').screenshot({path:path.join(process.env.PORTAL_QA_DIR,'boundary-'+width+'.png')});
+          await $('.sm-cards').screenshot({path:path.join(process.env.PORTAL_QA_DIR,'cards-'+width+'.png')});
+        }
+      }
+      await p.setViewportSize({width:1784,height:950});
+      await $('#deskWorkerSearch').fill('최윤서');
+      await shown(jan+' .desk-shift-chip');
+      assert.equal(await $(jan+' .desk-shift-chip').count(),1);
+      await $('#deskWorkerSearch').fill('');
+      await click(jan+' .desk-day-num');
+      await shown(jan+'.selected');
+      assert.equal(await $('#deskMonthInput').inputValue(),'2027-01');
+      assert.equal(await $('#deskKpiShiftCount').innerText(),'3건');
+      assert.equal(await $(dec+' .desk-shift-chip').count(),3);
+      await click(dec+' .desk-day-num');
+      await click('[data-desk-view="pattern"]');
+      await shown('.sm-month-body table');
+      assert.equal(await $('.sm-month-body button').count(),31);
+      const list='.sm-month-body [value="31"]';
+      assert.deepEqual(await $(list+' .sm-name-tag').allTextContents(),['신가람','오지우','이여름']);
+      assert.equal(await $('.sm-matrix tbody .sm-name-tag').count(),7);
+      const colors=await p.evaluate(()=>[...document.querySelectorAll('.sm-matrix tbody th .sm-name-tag')]
+        .map(e=>[e.style.getPropertyValue('--color'),getDeskWorkerPalette_(e.textContent).accent]));
+      assert(colors.every(([actual,wanted])=>actual===wanted));
+      assert.equal(new Set(colors.map(([color])=>color)).size,7);
+      await click('[data-sm=everyone]');
+      assert.equal(await $('.sm-day[value="31"] .sm-name-tag').count(),3);
+      await click('[data-sm=clear]');
+      assert.equal(await $(list+' .sm-name-tag').count(),3);
+      await p.evaluate(()=>{window.ensureDeskAttendanceMonthLoaded_=window.loadTestAttendance;});
+      await click('[data-sm=actual][value="1"]');
+      await shown('.sm-month-body table');
+      assert.deepEqual(await $('.sm-month-body .sm-name-tag').allTextContents(),['한예진','김하늘']);
+      await p.evaluate(()=>{state.cloudIdentity.role='STAFF'; renderDeskMonthlySchedule_();});
+      assert.deepEqual(await $('.sm-month-body .sm-name-tag').allTextContents(),['김하늘']);
+      await click('[data-sm=actual][value="0"]');
+      await click(list);
+      await shown(dec+'.selected');
+      assert.deepEqual(errors,[]);
+      console.log('PASS year boundary, retry, totals, filters, responsive shifts, roster, check-in access and day navigation');
+      return;
+    }
     if(process.argv[3]==='training'){
       await p.evaluate(()=>{
         const orig=window.fetch;
