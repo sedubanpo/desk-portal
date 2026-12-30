@@ -17741,7 +17741,7 @@
 <link rel="stylesheet" href="./supply-cards.css?v=20261220-blue">
 <link rel="stylesheet" href="./desk-calendar.css?v=20261220-blue">
 <script src="./fixed-schedule.js?v=20261224-ops"></script>
-<script src="./schedule-insights.js?v=20261224-ops2"></script>
+<script src="./schedule-insights.js?v=20261230-roster1"></script>
 <link rel="preload" as="style" href="./desk-studio.css?v=20261220-blue">
 <script defer src="./desk-calendar.js?v=20261106"></script>
 </head>
@@ -28727,7 +28727,7 @@
       return result;
     }
 
-    function ensureDeskMonthLoaded_(monthKey, force) {
+    function ensureDeskMonthLoaded_(monthKey, force, preview) {
       var key = String(monthKey || "").trim();
       if (!key) return Promise.resolve();
       if (shouldDeferPortalDataLoad_()) return Promise.resolve();
@@ -28755,18 +28755,21 @@
             state.desk.scheduleLatestVersions[dateKey] = res.latestVersions[dateKey];
           });
           state.desk.loadedMonths[key] = true;
-          renderDeskMonthlySchedule_();
+          if (!preview || state.desk.currentMonth === key) renderDeskMonthlySchedule_();
         })
         .catch(function(err) {
           if (state.desk.loadingMonths[key] !== request) return;
           delete state.desk.loadedMonths[key];
           state.desk.scheduleMonthErrors[key] = true;
           if (state.desk.currentMonth === key) renderDeskMonthlySchedule_();
-          else if (state.desk.activeTab === "monthlySchedule") alert(key + " 근무표 조회 실패로 작업을 중단했습니다. 다시 시도해 주세요.");
+          else if (!preview && state.desk.activeTab === "monthlySchedule") alert(key + " 근무표 조회 실패로 작업을 중단했습니다. 다시 시도해 주세요.");
         })
         .finally(function() {
           if (state.desk.loadingMonths[key] === request) {
             delete state.desk.loadingMonths[key];
+            if ((preview || state.desk.scheduleMonthErrors[key]) && key !== state.desk.currentMonth && deskCalendarEdgeMonths_().includes(key)) {
+              refreshDeskCalendarGrid_();
+            }
             updateDeskScheduleRetry_();
             renderDeskTodayWorkers_();
           }
@@ -28905,6 +28908,31 @@
       }
     }
 
+    // Only fetch dates in expanded weeks that intersect the selected month.
+    // The adjacent shifts are for display, never inputs to monthly totals or week actions.
+    function deskCalendarEdgeMonths_() {
+      var desk = state.desk, month = desk.currentMonth;
+      if (desk.activeTab !== "monthlySchedule" || desk.view !== "calendar" || !desk.loadedMonths[month]) return [];
+      var cells = buildDeskCalendarCells_(month);
+      var end = cells.length;
+      while (end > 7 && cells[end - 7].outside && cells[end - 1].outside) end -= 7;
+      return [0, end - 1].filter(function(i) {
+        return cells[i].outside && !isDeskPastWeekCollapsed_(month, Math.floor(i / 7) + 1);
+      }).map(function(i) { return cells[i].date.slice(0, 7); });
+    }
+
+    function refreshDeskCalendarGrid_() {
+      var focused = deskCalendarGridEl.contains(document.activeElement) ? document.activeElement : null;
+      var rowScroll = Array.from(deskCalendarGridEl.querySelectorAll(".desk-calendar-week-row"), row => row.scrollLeft);
+      renderDeskCalendar_(getDeskVisibleDeskItems_(getDeskMonthItems_(state.desk.currentMonth)));
+      deskCalendarGridEl.querySelectorAll(".desk-calendar-week-row").forEach((row, i) => row.scrollLeft = rowScroll[i] || 0);
+      if (focused) {
+        var attr = Array.from(focused.attributes).find(a => a.name.startsWith("data-desk-") && a.name !== "data-desk-copy-hide");
+        if (attr) deskCalendarGridEl.querySelector("[" + attr.name + '="' + CSS.escape(attr.value) + '"]')?.focus({preventScroll:true});
+      }
+      refreshLucideIcons_();
+    }
+
     function renderDeskCalendar_(items) {
       if (!deskCalendarGridEl) return;
       var monthKey = state.desk.currentMonth;
@@ -28914,9 +28942,23 @@
         if (!grouped[item.date]) grouped[item.date] = [];
         grouped[item.date].push(item);
       });
+      var adjacent = {};
+      deskCalendarEdgeMonths_().forEach(function(key) {
+        if (state.desk.loadedMonths[key]) {
+          getDeskVisibleDeskItems_(getDeskMonthItems_(key)).forEach(function(item) {
+            (adjacent[item.date] ||= []).push(item);
+          });
+        } else if (!state.desk.scheduleMonthErrors[key]) {
+          ensureDeskMonthLoaded_(key, false, true);
+        }
+      });
+      var populated = new Set(state.desk.scheduleItems.map(item => item.date));
       var rowsHtml = [];
       for (var week = 0; week < 6; week += 1) {
         var weekCells = cells.slice(week * 7, (week + 1) * 7);
+        if (weekCells.every(cell => cell.outside)) continue;
+        var mixedMonth = weekCells.some(cell => cell.outside);
+        var monthLabel = Number(monthKey.slice(5)) + "월";
         var weekSummary = buildDeskWeekSummaryData_(weekCells, grouped);
         var weekSummaryKey = buildDeskWeekSummaryKey_(monthKey, week + 1);
         var isCollapsed = isDeskPastWeekCollapsed_(monthKey, week + 1);
@@ -28931,13 +28973,23 @@
         if (!isCollapsed) {
           weekCells.forEach(function(cell, cellIndex) {
             var hideManager = !!(state.desk.hiddenManagerWeeks || {})[weekSummaryKey];
-            var dayItems = (grouped[cell.date] || []).filter(function(item) { return !hideManager || String(item.worker || '').trim() !== '홍성우'; }).sort(compareDeskShift_);
+            var cellMonth = cell.date.slice(0, 7);
+            var dayTitle = (cell.outside ? Number(cellMonth.slice(5)) + "/" : "") + formatDeskCalendarDayTitle_(cell.date, cell.day);
+            if (cell.outside && !state.desk.loadedMonths[cellMonth]) {
+              var failed = state.desk.scheduleMonthErrors[cellMonth];
+              weekCellHtml.push('<article class="desk-calendar-day outside"><div class="desk-day-head">' + escapeHtml(dayTitle) + '</div>' +
+                '<div class="desk-edge-status" role="status">' + (failed
+                  ? '근무표 조회 실패<button type="button" data-desk-retry-month="' + escapeHtml(cellMonth) + '">다시 불러오기</button>'
+                  : '일정 불러오는 중…') + '</div></article>');
+              return;
+            }
+            var dayItems = ((cell.outside ? adjacent : grouped)[cell.date] || []).filter(function(item) { return !hideManager || String(item.worker || '').trim() !== '홍성우'; }).sort(compareDeskShift_);
             var primaryItems = dayItems.filter(function(item) { return !item.unavailable; });
             var unavailableItems = dayItems.filter(function(item) { return !!item.unavailable; });
             var showUnavailable = !!state.desk.expandedUnavailableDates[cell.date];
             var isTodayCell = cell.date === getDeskDateKey_(new Date());
             var isSelectedCell = cell.date === state.desk.selectedDateKey;
-            var dayTitle = formatDeskCalendarDayTitle_(cell.date, cell.day);
+            var emptyText = populated.has(cell.date) ? '표시할 일정 없음' : '등록 일정 없음';
             weekCellHtml.push('<article class="desk-calendar-day' +
               (cell.outside ? ' outside' : '') +
               (isTodayCell ? ' today' : '') +
@@ -28956,7 +29008,7 @@
                     '<span class="desk-shift-meta">' + getDeskRoleBadgeHtml_(item) + '</span>' +
                     (item.note ? '<span class="desk-shift-note">' + escapeHtml(item.note) + '</span>' : '') +
                   '</button>';
-                }).join("") : '<div class="desk-day-empty-state"><i data-lucide="calendar-plus"></i><strong>등록 일정 없음</strong><span>' + (canManageDeskSchedule_() ? '일정 추가' : '조회 전용') + '</span></div>') +
+                }).join("") : unavailableItems.length ? '' : '<div class="desk-day-empty-state"><i data-lucide="calendar"></i><strong>' + emptyText + '</strong></div>') +
                 (unavailableItems.length ? (
                   '<button type="button" class="desk-shift-chip collapsed tone-unavailable" data-desk-toggle-unavailable="' + escapeHtml(cell.date) + '">' +
                     '<span class="desk-shift-name">근무 불가 ' + unavailableItems.length + '명 ' + (showUnavailable ? '접기' : '보기') + '</span>' +
@@ -28972,9 +29024,9 @@
                 ) : '') +
                 '<div class="desk-day-actions">' +
                   renderDeskDayVersionButton_(cell.date) +
-                  (canManageDeskSchedule_() ? '<button type="button" class="desk-day-empty-slot" data-desk-copy-hide="true" data-desk-add-date="' + escapeHtml(cell.date) + '"><i data-lucide="calendar-plus"></i><span>+ 이 날짜에 일정 추가</span></button>' +
+                  (canManageDeskSchedule_() ? '<button type="button" class="desk-day-empty-slot" data-desk-copy-hide="true" data-desk-add-date="' + escapeHtml(cell.date) + '"><i data-lucide="calendar-plus"></i><span>일정 추가</span></button>' +
                   '<button type="button" class="desk-day-copy-btn" data-desk-copy-hide="true" data-desk-copy-prev-week="' + escapeHtml(cell.date) + '"><i data-lucide="copy"></i><span>지난주 같은 요일 복사</span></button>' +
-                  (dayItems.length ? '<button type="button" class="desk-day-delete-btn" data-desk-copy-hide="true" data-desk-delete-date="' + escapeHtml(cell.date) + '"><i data-lucide="trash-2"></i><span>이 날짜 근무자 모두 삭제</span></button>' : '') : '') +
+                  (dayItems.length ? '<button type="button" class="desk-day-delete-btn" data-desk-copy-hide="true" data-desk-delete-date="' + escapeHtml(cell.date) + '"><i data-lucide="trash-2"></i><span>이날 일정 전체 삭제</span></button>' : '') : '') +
                 '</div>' +
               '</div>' +
             '</article>');
@@ -28985,11 +29037,11 @@
             '<div class="desk-calendar-week-head collapsible">' +
               '<div class="desk-calendar-week-head-main">' +
                 '<div class="desk-calendar-week-head-title">' + (week + 1) + '주차 · ' + escapeHtml(weekRangeText) + '</div>' +
-                '<div class="desk-calendar-week-head-sub">일정 ' + weekShiftCount + '건 · 집계 대상 ' + escapeHtml(formatDeskHours_(weekHours)) + '</div>' +
+                '<div class="desk-calendar-week-head-sub">' + (mixedMonth ? monthLabel + ' 기준 · ' : '') + '일정 ' + weekShiftCount + '건 · 집계 대상 ' + escapeHtml(formatDeskHours_(weekHours)) + '</div>' +
               '</div>' +
               '<div class="desk-calendar-week-head-actions">' +
                 renderDeskWeekSummaryTrigger_(week + 1, weekSummary, weekSummaryKey) +
-                (weekShiftCount && canManageDeskSchedule_() ? '<button type="button" class="desk-week-delete-btn" data-desk-week-delete="' + escapeHtml(weekSummaryKey) + '"><i data-lucide="trash-2"></i><span>이 주 전체 삭제</span></button>' : '') +
+                (weekShiftCount && canManageDeskSchedule_() ? '<button type="button" class="desk-week-delete-btn" data-desk-week-delete="' + escapeHtml(weekSummaryKey) + '"><i data-lucide="trash-2"></i><span>' + (mixedMonth ? '이 주 ' + monthLabel + ' 일정 삭제' : '이 주 전체 삭제') + '</span></button>' : '') +
                 '<button type="button" class="desk-manager-toggle" data-desk-manager-toggle="' + escapeHtml(weekSummaryKey) + '" aria-pressed="' + (!!(state.desk.hiddenManagerWeeks || {})[weekSummaryKey]) + '" title="홍성우 부원장 일정 표시 전환 · 저장된 일정은 유지됩니다"><i data-lucide="' + ((state.desk.hiddenManagerWeeks || {})[weekSummaryKey] ? 'eye' : 'eye-off') + '"></i><span>' + ((state.desk.hiddenManagerWeeks || {})[weekSummaryKey] ? '관리자 표시' : '관리자 숨기기') + '</span></button>' +
                 '<button type="button" class="desk-week-collapse-btn" aria-label="' + (week + 1) + '주차 ' + (isCollapsed ? '펼치기' : '접기') + '" aria-expanded="' + !isCollapsed + '" data-desk-week-toggle="' + escapeHtml(weekSummaryKey) + '">' + (isCollapsed ? '펼치기' : '접기') + '</button>' +
               '</div>' +
@@ -32722,10 +32774,11 @@
       }
       var hours = getDeskShiftDurationHours_(item);
       var ratio = hours ? Math.max(8, Math.min(100, Math.round((hours / 8.5) * 100))) : 0;
-      var label = formatDeskShiftTime_(item) + (hours ? (" · " + formatDeskHours_(hours)) : "");
+      var label = formatDeskShiftTime_(item);
       return '<span class="desk-shift-time-row">' +
         '<span class="desk-shift-time-gauge"><span style="width:' + ratio + '%;"></span></span>' +
-        '<span class="desk-shift-time-detail">' + escapeHtml(label || "시간 미입력") + '</span>' +
+        '<span class="desk-shift-time-detail"><span>' + escapeHtml(label || "시간 미입력") + '</span>' +
+          (hours ? '<b>' + escapeHtml(formatDeskHours_(hours)) + '</b>' : '') + '</span>' +
       '</span>';
     }
 
@@ -32913,7 +32966,7 @@
           alert("삭제할 주간 근무 일정이 없습니다.");
           return;
         }
-        var rangeText = formatDeskWeekRange_(cells);
+        var rangeText = formatDeskWeekRange_(cells.filter(cell => !cell.outside));
         if (!confirm(monthKey + " " + weekIndex + "주차(" + rangeText + ") 근무자 " + weekItems.length + "건을 모두 삭제할까요?")) {
           return;
         }
@@ -33122,6 +33175,7 @@
       }).finally(function() {
         if (!active()) return;
         delete a.loadingMonths[key];
+        DeskScheduleInsights.refreshAttendance(key);
         renderDeskAttendanceToday_();
         if (state.desk.view === "attendance") renderDeskAttendanceAdmin_();
       });
@@ -38543,7 +38597,10 @@
       document.getElementById("deskRefreshSchedule").addEventListener("click", async function() {
         this.disabled = true;
         this.setAttribute("aria-busy", "true");
-        try { await Promise.all([ensureDeskMonthLoaded_(state.desk.currentMonth, true), DeskScheduleInsights.reloadRules(), DeskFixedSchedule.reload()]); }
+        try {
+          await Promise.all([ensureDeskMonthLoaded_(state.desk.currentMonth, true), DeskScheduleInsights.reloadRules(),
+            DeskFixedSchedule.reload(), DeskScheduleInsights.reloadAttendance(), ...deskCalendarEdgeMonths_().map(key => ensureDeskMonthLoaded_(key, true, true))]);
+        }
         finally { this.disabled = false; this.removeAttribute("aria-busy"); }
       });
       document.getElementById("deskResetSchedule").addEventListener("click", function() {
@@ -38581,6 +38638,12 @@
 
       if (deskCalendarGridEl) {
         deskCalendarGridEl.addEventListener("click", function(event) {
+          var retry = event.target.closest("[data-desk-retry-month]");
+          if (retry) {
+            delete state.desk.scheduleMonthErrors[retry.dataset.deskRetryMonth];
+            refreshDeskCalendarGrid_();
+            return;
+          }
           var copyDay = event.target.closest('[data-desk-day-copy]');
           if (copyDay) { event.stopPropagation(); copyDeskDayScheduleImage_(copyDay); return; }
           var hideManager = event.target.closest('[data-desk-manager-toggle]');
@@ -38652,11 +38715,17 @@
           if (dayCell) {
             var focusDay = event.target.closest("[data-desk-day-select]");
             state.desk.selectedDateKey = dayCell.getAttribute("data-desk-date") || state.desk.selectedDateKey;
+            var targetMonth = state.desk.selectedDateKey.slice(0, 7);
+            if (targetMonth !== state.desk.currentMonth) {
+              state.desk.currentMonth = targetMonth;
+              var targetWeek = getDeskWeekIndex_(state.desk.selectedDateKey, targetMonth);
+              state.desk.expandedPastWeekKeys[buildDeskWeekSummaryKey_(targetMonth, targetWeek)] = true;
+            }
             state.desk.selectedShiftId = "";
             renderDeskMonthlySchedule_();
             if (focusDay) {
               var selectedDay = deskCalendarGridEl.querySelector("[data-desk-day-select][aria-pressed=true]");
-              if (selectedDay) selectedDay.focus({ preventScroll: true });
+              if (selectedDay) selectedDay.focus({ preventScroll: !dayCell.classList.contains("outside") });
             }
           }
         });
@@ -47930,7 +47999,7 @@ DeskMiniOffice.init({
 <link rel="stylesheet" href="./slack-journal.css?v=20261226-live">
 <link rel="stylesheet" href="./joint-payment.css?v=20261223-auto">
 <link rel="stylesheet" href="./tuition-assignees.css?v=20261229-visibility">
-<link rel="stylesheet" href="./schedule-insights.css?v=20261222-fixed1">
+<link rel="stylesheet" href="./schedule-insights.css?v=20261230-roster1">
 <script src="./desk-studio.js?v=20261220-1"></script>
 </body>
 </html>

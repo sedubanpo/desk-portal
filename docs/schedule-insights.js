@@ -196,7 +196,7 @@ const label = d=>d.num+'일 ('+weekdays[d.weekday]+')';
 const panel = name=>document.querySelector('[data-desk-view-panel="'+name+'"]');
 const empty=text=>`<p class="sm-empty">${text}</p>`;
 const viewNames=['pattern','ranking','staffing'];
-const defaults=()=>({people:[],selection:'auto',day:0,weekday:-1,metric:'minutes',minimum:2,byWeekday:0,lowOnly:0,fixed:0,from:540,to:1350,slot:null});
+const defaults=()=>({people:[],selection:'auto',actual:false,day:0,weekday:-1,metric:'minutes',minimum:2,byWeekday:0,lowOnly:0,fixed:0,from:540,to:1350,slot:null});
 let choice=defaults(), model, previous='', initialized=false;
 let heatResize, config=null, configState='idle', configRequest=0;
 const savedMinimum=()=>config?.minimum??2;
@@ -237,11 +237,11 @@ function card(id,value,sub){
   document.getElementById('deskKpi'+id).textContent=value;
   document.getElementById('deskKpi'+id+'Sub').textContent=sub;
 }
-function render(state,visible,peers,summary){
-  const {currentMonth:month,view,workerFilter,workerSearch,toneFilter}=state;
+function render(desk,visible,peers,summary){
+  const {currentMonth:month,view,workerFilter,workerSearch,toneFilter}=desk;
   mark(view);
   const data=rows=>rows.map(r=>[r.worker,r.date,r.start,r.end,r.resident,r.unavailable]);
-  const signature=JSON.stringify([month,view,canManageDeskSchedule_(),workerFilter,workerSearch,toneFilter,data(visible),data(peers),summary.nightCount]);
+  const signature=JSON.stringify([month,view,isDeskAdminAccount_(),state.cloudIdentity?.uid,canManageDeskSchedule_(),workerFilter,workerSearch,toneFilter,data(visible),data(peers),summary.nightCount]);
   if(previous===signature)return;
   if(!initialized){
     for(const id of viewNames){
@@ -251,6 +251,9 @@ function render(state,visible,peers,summary){
     initialized=true;
   }
   if(model?.month!==month){choice.day=0;choice.slot=null;}
+  if(choice.actual&&view==='pattern'&&(model?.month!==month||model.view!==view)){
+    ensureDeskAttendanceMonthLoaded_(month);
+  }
   const filters=JSON.stringify([workerFilter,workerSearch,toneFilter]);
   if(model && model.filters!==filters){choice.selection='auto';choice.day=0;}
   const days=monthData(month,visible);
@@ -267,6 +270,20 @@ function handle(event){
   const item=event.target.closest('[data-sm]');
   if(!item||!model||event.type!==(item.tagName==='SELECT'?'change':'click'))return;
   const key=item.dataset.sm;
+  if(key==='monthJump'){
+    const title=panel('pattern').querySelector('.sm-month-roster h4');
+    title.focus({preventScroll:true});
+    title.scrollIntoView({block:'start'});
+    return;
+  }
+  if(key==='actual'){
+    choice.actual=item.value==='1';
+    const area=panel('pattern');
+    if(choice.actual&&!state.desk.attendance.loadingMonths[model.month])ensureDeskAttendanceMonthLoaded_(model.month,true);
+    area.querySelector('.sm-month-roster').outerHTML=monthRoster();
+    area.querySelector('.sm-source [aria-pressed=true]').focus({preventScroll:true});
+    return;
+  }
   if(key==='rules')return editRules();
   if(key==='reloadRules')return reloadRules();
   if(key==='recommend')return recommend(item.value);
@@ -341,8 +358,8 @@ function draw(change){
   const target=panel(view);
   const animate=change!=='day';
   target.classList.toggle('sm-still',!animate);
-  target.innerHTML=(view==='pattern'?pattern(result):view==='ranking'?ranking():staffing(report))+
-    `<p class="sm-foot">근무표의 예정 시간을 분 단위로 계산합니다. 상주·근무 불가·시간 미입력 일정은 제외하고, 같은 사람의 중복 시간은 한 번만 셉니다.</p>`;
+  target.innerHTML=(view==='pattern'?pattern(result)+monthRoster():view==='ranking'?ranking():staffing(report))+
+    `<p class="sm-foot">근무 시간과 겹침률은 예정 시간을 분 단위로 계산합니다. 상주·근무 불가·시간 미입력 일정은 제외하고, 같은 사람의 중복 시간은 한 번만 셉니다.</p>`;
   if(view==='staffing'){
     const scroll=target.querySelector('.sm-hour-scroll');
     if(scroll){
@@ -373,8 +390,68 @@ function heading(title,subtitle,controls=''){
 function openDate(d){
   return `<button type="button" class="sm-open" data-sm="open" value="${d.num}" aria-label="${label(d)} 근무표 보기">근무표 보기 ↗</button>`;
 }
-const palette=['#3069e4','#8657cd','#d57515','#c3447e','#167f9d','#596985','#924557','#6f8030'];
-const colorOf=name=>palette[model.others.indexOf(name)%palette.length];
+const colorOf=name=>getDeskWorkerPalette_(name).accent;
+// The roster stays independent of the comparison selection. Actual check-ins
+// use the portal's existing permissions and never feed the overlap calculation.
+function nameTag(name){
+  const p=getDeskWorkerPalette_(name);
+  return `<span class="sm-name-tag" style="--color:${p.accent};--ink:${p.fg};--wash:${p.bg}">${esc(name)}</span>`;
+}
+function monthRoster(){
+  const {month,team}=model;
+  const admin=isDeskAdminAccount_();
+  const actual=!!choice.actual;
+  const title=Number(month.slice(5))+'월 근무 달력';
+  const description=actual?(admin?'출근 시간이 기록된 근무자':'내 출근 시간이 기록된 날')+' · 출근 시각순':
+    '전체 근무자 · '+(state.desk.toneFilter?'시간대 필터 적용 · ':'')+'근무 시작 시각순';
+  return `<section class="sm-month-roster" aria-label="${title}">
+    <div class="sm-line"><div><h4 tabindex="-1">${title}</h4><p>${description} · 날짜를 누르면 근무표가 열립니다.</p></div>
+      <div class="sm-source" role="group" aria-label="달력 표시 기준">
+        <button type="button" data-sm="actual" value="0" aria-pressed="${!actual}">근무 예정</button>
+        <button type="button" data-sm="actual" value="1" aria-pressed="${actual}">${admin?'출근 기록':'내 출근 기록'}</button>
+      </div>
+    </div>
+    <div class="sm-month-body">${monthTable(month,team,actual,admin)}</div>
+  </section>`;
+}
+function monthTable(month,days,actual,admin){
+  const byDate=new Map();
+  if(actual){
+    const a=state.desk.attendance;
+    if(a.errors[month])return '<p class="sm-empty" role="status">출근 기록을 불러오지 못했습니다. <button type="button" class="sm-open" data-sm="actual" value="1">다시 불러오기</button></p>';
+    if(a.loadingMonths[month]||!a.loadedMonths[month])return '<p class="sm-empty" role="status">출근 기록 불러오는 중…</p>';
+    for(const r of a.loadedMonths[month].records){
+      if(!r.clockIn||!r.name||(!admin&&(!state.cloudIdentity?.uid||r.uid!==state.cloudIdentity.uid)))continue;
+      if(!byDate.has(r.dateKey))byDate.set(r.dateKey,new Map());
+      const list=byDate.get(r.dateKey), id=r.uid||r.name;
+      const time=formatDeskAttendanceTime_(r.clockIn);
+      if(!list.has(id)||list.get(id).time>time)list.set(id,{name:r.name,time});
+    }
+  }
+  const cells=days.map(d=>{
+    const workers=actual?[...(byDate.get(d.date)?.values()||[])]:
+      [...d.staff].map(([name,entry])=>({name,time:intervals(entry.slots)}));
+    workers.sort((a,b)=>a.time.localeCompare(b.time)||a.name.localeCompare(b.name,'ko'));
+    const info=workers.map(w=>w.name+' '+w.time).join(' · ')||(actual?'출근 기록 없음':'근무 예정 없음');
+    return `<td><button type="button" data-sm="open" value="${d.num}" title="${esc(info)}"
+      aria-label="${label(d)} ${esc(info)} 근무표 보기"><span class="sm-date-line"><b>${d.num}</b>${workers.length?`<small>${workers.length}명</small>`:''}</span>
+      <span class="sm-names">${workers.map(w=>nameTag(w.name)).join('')||'<span class="sm-none">—</span>'}</span></button></td>`;
+  });
+  const blank='<td class="sm-spacer"></td>';
+  cells.unshift(...Array(days[0].weekday).fill(blank));
+  while(cells.length%7)cells.push(blank);
+  const rows=[];
+  for(let i=0;i<cells.length;i+=7)rows.push('<tr>'+cells.slice(i,i+7).join('')+'</tr>');
+  return `<table aria-label="${month} ${actual?'출근 기록':'근무 예정'}"><thead><tr>${weekdays.map(day=>'<th scope="col">'+day+'</th>').join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
+}
+function reloadAttendance(){
+  if(choice.actual&&model?.view==='pattern')return ensureDeskAttendanceMonthLoaded_(model.month,true);
+}
+function refreshAttendance(month){
+  if(!choice.actual||model?.view!=='pattern'||model.month!==month||state.desk.view!=='pattern')return;
+  const body=panel('pattern').querySelector('.sm-month-body');
+  if(body)body.innerHTML=monthTable(month,model.team,true,isDeskAdminAccount_());
+}
 function roster(){
   const {others,team}=model;
   const people=choice.people;
@@ -384,7 +461,7 @@ function roster(){
       <i aria-hidden="true"></i>${esc(name)} <small>${days}일</small></button>`;
   }).join('');
   return heading('근무 시간 비교',model.filtered?'상단 검색·근무자 필터로 첫 조합을 정합니다. 아래에서 다른 조합도 선택할 수 있습니다.':'이름을 눌러 함께 근무하는 요일과 시간을 비교하세요.',
-    `<div class="sm-actions"><b aria-live="polite">${people.length}명 선택</b><button type="button" data-sm="everyone">전체 선택</button><button type="button" data-sm="clear">선택 해제</button></div>`)+
+    `<div class="sm-actions"><b aria-live="polite">${people.length}명 선택</b><button type="button" data-sm="everyone">전체 선택</button><button type="button" data-sm="clear">선택 해제</button><button type="button" data-sm="monthJump">월간 근무 달력 ↓</button></div>`)+
     `<div class="sm-roster" role="group" aria-label="비교할 근무자">${buttons}</div>`;
 }
 function matrix(){
@@ -396,17 +473,16 @@ function matrix(){
       const {minutes,percent}=pair;
       const active=choice.people.length===2&&choice.people.includes(name)&&choice.people.includes(others[j]);
       const description=esc(name+' · '+others[j]+' 겹침률 '+percent+'% ('+duration(minutes)+')');
-      const level=percent===0?0:Math.ceil(percent/20);
-      return `<td><button type="button" class="sm-level-${level}" data-sm="pair" value="${i}-${j}"
+      return `<td><button type="button" style="--share:${percent}%;--shade:${percent?7+percent*.38:0}%" data-sm="pair" value="${i}-${j}"
         title="${description}" aria-label="${description} 두 명 비교" aria-pressed="${active}">${percent}%</button></td>`;
     }).join('');
-    return `<tr><th scope="row">${esc(name)}</th>${cells}</tr>`;
+    return `<tr style="--color:${colorOf(name)}"><th scope="row">${nameTag(name)}</th>${cells}</tr>`;
   }).join('');
   return `<div class="sm-matrix">
-    <div class="sm-line"><h4>전체 근무자 간 겹침률</h4><div class="sm-key" aria-hidden="true">0%${[0,1,2,3,4,5].map(n=>`<i class="sm-level-${n}"></i>`).join('')}100%</div></div>
-    <p>전체 ${others.length}명 · 시간대 필터만 적용됩니다. 숫자를 눌러 두 사람을 비교하세요.</p>
+    <h4>전체 근무자 간 겹침률</h4>
+    <p>전체 ${others.length}명 · 행의 색이 진할수록 겹침률이 높습니다. 숫자를 눌러 두 사람을 비교하세요.</p>
     <div class="sm-table-wrap"><table aria-label="두 사람씩 비교한 월간 근무 겹침률">
-    <thead><tr><th scope="col">근무자</th>${others.map(name=>`<th scope="col">${esc(name)}</th>`).join('')}</tr></thead>
+    <thead><tr><th scope="col">근무자</th>${others.map(name=>`<th scope="col">${nameTag(name)}</th>`).join('')}</tr></thead>
     <tbody>${rows}</tbody></table></div></div>`;
 }
 function summaryPanel(result){
@@ -436,16 +512,16 @@ function pattern(result){
   const cells=rows.map(d=>{
     const present=people.filter((_,i)=>d.shifts[i].length);
     const detail=esc(present.join(' · ')+(d.minutes?' / 전원 '+intervals(d.together):'')||'근무 없음');
-    const marks=people.map((name,i)=>`<i style="background:${d.shifts[i].length?colorOf(name):'#e3e9f3'}"></i>`).join('');
+    const marks=present.map(nameTag).join('');
     return `<button type="button" class="sm-day ${d.minutes?'shared':''}" data-sm="day" value="${d.num}"
       ${d.num===1?'style="grid-column:'+(d.weekday+1)+'"':''} ${d.union?'':'disabled'}
       aria-label="${label(d)} ${detail}" title="${detail}" aria-pressed="${d===selected}">
       <span>${d.num}</span><small>${d.minutes?clock(d.minutes):''}</small>
-      <span class="sm-marks" aria-hidden="true">${d.union?marks:''}</span></button>`;
+      <span class="sm-names" aria-hidden="true">${marks}</span></button>`;
   }).join('');
   return start+`<div class="sm-pattern sm-dates">
     <div class="sm-month">
-      <div class="sm-legend"><h4>날짜별 근무</h4>${people.map(n=>`<span style="--color:${colorOf(n)}">${esc(n)}</span>`).join('')}<span>전원 겹친 시간 (시·분)</span></div>
+      <div class="sm-legend"><h4>날짜별 근무표</h4>${people.map(n=>`<span style="--color:${colorOf(n)}">${esc(n)}</span>`).join('')}<span>전원 겹친 시간 (시·분)</span></div>
       <div class="sm-grid">${weekdays.map(day=>'<b>'+day+'</b>').join('')}${cells}</div>
     </div>
     <div class="sm-detail">${timeline(selected,people)}</div>
@@ -731,5 +807,5 @@ function staffing(report){
     ${low.length?`<ul>${days}</ul>`:empty('모든 분석 시간대에 기준 인원이 배치되었습니다.')}</div></div>
     <p class="sm-meta">상주 배치 ${model.summary.residentDays}일 · 야간/마감 ${model.summary.nightCount}건 · 주간 최대 ${duration(Math.round(model.summary.weeklyPeak*60))} ${esc(model.summary.weeklyPeakWorker)}</p>`;
 }
-window.DeskScheduleInsights={render,loading,reset,reloadRules};
+window.DeskScheduleInsights={render,loading,reset,reloadRules,refreshAttendance,reloadAttendance};
 })();
