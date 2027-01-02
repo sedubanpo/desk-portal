@@ -164,7 +164,10 @@ async function run(){
       if(process.argv[3]&&!process.argv[3].split(',').includes(tab))continue;
       await p.setViewportSize({width:1440,height:950});
       if(tab==='teacher')await p.evaluate(()=>seedTeacher());
-      else await $(nav(tab)).click();
+      else {
+        if(tab==='sCalendar'&&await $('#deskFavoritesList').isHidden())await $('#deskFavoritesToggle').click();
+        await $(nav(tab)).click();
+      }
       if(tab==='tuition')await p.evaluate(()=>seedTuition());
       await $(nav(tab)).and($('[aria-current=page]')).waitFor();
       await p.evaluate(()=>window.scrollTo(0,0));
@@ -191,9 +194,130 @@ async function run(){
     const shown = async (s,yes=true)=>$(s).first().waitFor({state:yes?'visible':'hidden'});
     const click = async s=>$(s).first().click();
     const selectTab=async name=>{
+      if(['sCalendar','consultationCard'].includes(name)&&await $('#deskFavoritesList').isHidden())await click('#deskFavoritesToggle');
       await click(nav(name));
       await $(nav(name)).and($('[aria-current=page]')).waitFor({state:'attached'});
     };
+    if(process.argv[3]==='cards'){
+      const f=k=>$('.cc [data-field="'+k+'"]');
+      const page=$('.cc iframe');
+      const html=()=>page.evaluate(el=>el.contentDocument.documentElement.outerHTML);
+      const stored={};
+      async function capture(name) {
+        const report=await page.evaluate(el=>{
+          const doc=el.contentDocument,b=doc.body;
+          return [b.scrollWidth-b.clientWidth,b.scrollHeight-b.clientHeight,Math.round(b.clientHeight-doc.querySelector('footer').getBoundingClientRect().bottom)];
+        });
+        assert.ok(report[0]<=1&&report[1]<=1&&report[2]>=20,'A4 bounds '+name+' '+report);
+        assert.equal(await $('.cc-print').isDisabled(),false,await $('.cc-warning').textContent());
+        stored[name]=await html();
+        if(process.env.PORTAL_QA_DIR){
+          await page.screenshot({path:path.join(process.env.PORTAL_QA_DIR,name+'.png')});
+        }
+      }
+      await p.evaluate(()=>{
+        window.cardReads=[];
+        state.firebaseFirestore={collection(col){
+          if(col!=='students')throw Error(col);
+          let prefix,field;
+          return {orderBy(k){field=k;return this},startAt(n){prefix=n;return this},endAt(){return this},limit(){return this},
+            async get(){
+              cardReads.push(prefix);
+              const data=['가상학생','동명학생','동명학생','중지학생'].map((name,i)=>({name,school:'예시중'+i,grade:2,status:i===3?'PAUSED':'ACTIVE',
+                motherContact:'0100000000'+i,firstAttendanceDate:'2026-09-12',subjects:['수학','과학']}));
+              const docs=field==='name'?data.map((r,i)=>({id:String(i),data:()=>r})).filter(d=>d.data().name.startsWith(prefix)):[];
+              return {docs,size:docs.length};
+            }};
+        }};
+        window.fetch=async (url,opts)=>{
+          const u=new URL(url,location.href);
+          if(!u.pathname.includes('studentIntakeApi/v1/inquiries')||opts.headers.Authorization!=='Bearer test')throw Error('Unexpected request');
+          const n=u.searchParams.get('query');
+          cardReads.push(n);
+          if(n==='권한없음')return new Response('',{status:403});
+          if(n==='지연문의')await new Promise(r=>setTimeout(r,600));
+          return Response.json(u.pathname.endsWith('/report')?{id:'q1',complete:true,fields:[{label:'수강 희망 과목',value:'영어'},{label:'특이사항',value:'입학 상담 예약'}]}:
+            {inquiries:[{name:n,school:'예시고',grade:'고1',guardianPhone:'01000000000',id:'q1',channel:'홈페이지'}]});
+        };
+      });
+      await shown('#deskFavoritesList',false);
+      await selectTab('consultationCard');
+      await shown('.cc-print:enabled');
+      await f('name').fill('가상학생');
+      await p.waitForFunction(()=>document.querySelector('[data-field="school"]').value==='예시중0');
+      assert.equal(await f('guardian').inputValue(),'010-0000-0000');
+      await shot('student-view');
+      await $('.cc summary').nth(2).click();
+      await f('notes').fill('수업 진도 확인\n<img src=x> 학습 목표 상담');
+      await capture('student');
+      assert.ok(stored.student.includes('&lt;img src=x&gt;'));
+      await f('name').fill('동명학생');
+      await shown('.cc-results button');
+      assert.equal(await $('.cc-results button').count(),2);
+      assert.equal(await f('notes').inputValue(),'');
+      assert.equal(await f('guardian').inputValue(),'');
+      await $('.cc-results button').last().click();
+      assert.equal(await f('school').inputValue(),'예시중2');
+      await f('name').fill('중지학생');
+      await shown('.cc-message[data-tone=warn]');
+      assert.equal(await f('school').inputValue(),'');
+      await click('.cc [data-mode=inquiry]');
+      await f('name').fill('가상문의');
+      await shown('.cc-message[data-tone=ok]');
+      assert.equal(await f('subject').inputValue(),'영어');
+      assert.equal(await f('school').inputValue(),'예시고');
+      await capture('inquiry');
+      for(const width of widths){
+        await p.setViewportSize({width,height:width<700?844:950});
+        await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+        const overflow=await p.evaluate(()=>[document.documentElement,document.querySelector('.main'),document.querySelector('.cc-editor'),document.querySelector('.cc-stage')].map(el=>el.scrollWidth-el.clientWidth));
+        assert.ok(overflow.every(delta=>delta<=2),'overflow at '+width+' '+overflow);
+        await shot('inquiry-'+width);
+      }
+      await p.setViewportSize({width:1440,height:950});
+      await f('name').fill('권한없음');
+      await shown('.cc-message[data-tone=warn]');
+      assert.match(await $('.cc-message').textContent(),/권한/);
+      await f('name').fill('지연문의');
+      await f('name').press('Enter');
+      await p.waitForFunction(()=>cardReads.includes('지연문의'));
+      await click('.cc-walk input');
+      const reads=await p.evaluate(()=>cardReads.length);
+      assert.ok(await $('.cc [data-field]').evaluateAll(els=>els.every(el=>(el.type==='checkbox'?!el.checked:!el.value)&&!el.disabled&&!el.readOnly)));
+      await capture('walk');
+      await f('registered').check();
+      assert.equal(await page.evaluate(el=>el.contentDocument.querySelector('[data-register]').textContent),'✓');
+      await f('registered').uncheck();
+      await page.evaluate(el=>{el.contentWindow.print=()=>{window.cardPrint=true}});
+      await click('.cc-print');
+      assert.ok(await p.evaluate(()=>window.cardPrint));
+      await f('name').fill('직접기입');
+      await p.waitForTimeout(750);
+      assert.equal(await p.evaluate(()=>cardReads.length),reads);
+      assert.equal(await f('school').inputValue(),'');
+      await $('.cc summary').nth(2).click();
+      await f('notes').fill('상담 내용 '.repeat(400));
+      assert.ok(await $('.cc-print').isDisabled());
+      await f('notes').fill('직접 작성');
+      assert.ok(await $('.cc-print').isEnabled());
+      await click('.cc-walk input');
+      assert.equal(await f('name').inputValue(),'지연문의');
+      await click('.cc-walk input');
+      assert.equal(await f('name').inputValue(),'직접기입');
+      await p.evaluate(()=>DeskConsultation.reset());
+      assert.equal(await page.count(),0);
+      if(process.env.PORTAL_QA_DIR){
+        for(const [type,body] of Object.entries(stored)){
+          const url=origin+'/'+type+'.html';
+          await p.route(url,r=>r.fulfill({contentType:'text/html',body}));
+          await p.goto(url);
+          await p.pdf({path:path.join(process.env.PORTAL_QA_DIR,type+'.pdf'),printBackground:true,preferCSSPageSize:true});
+        }
+      }
+      assert.deepEqual(errors,[]);
+      console.log('Consultation menu, lookups, editing, blank printing, privacy, A4 and responsive layout passed');
+      return;
+    }
     if(process.argv[3]==='roster'){
       await selectTab('monthlySchedule');
       await p.setViewportSize({width:1784,height:1050});

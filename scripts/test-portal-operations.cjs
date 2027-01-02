@@ -1169,6 +1169,7 @@ async function plans(browser){
         return Response.json({success:true,item:{...body.item,id:'f'.repeat(32),version:'1'}});
       };
     });
+    if(await $('#deskFavoritesList').isHidden())await $('#deskFavoritesToggle').click();
     await $('[data-desk-tab=sCalendar]').first().click();
     await $('.sc [data-act=add]').first().click();
     const field=n=>$('.sc-dialog [name='+n+']'),save=$('.sc-dialog [type=submit]');
