@@ -216,7 +216,7 @@ function sheet(){
   const title=enrolled()?'재원생 상담카드':'입학상담카드';
   doc.title=title;
   doc.body.className=enrolled()?'student':'inquiry';
-  doc.body.innerHTML='<header><div><div class="brand"><img alt="" src="./assets/desk-portal-logo.svg">에스학원 · 반포관</div><h1>'+title+'</h1></div>'+
+  doc.body.innerHTML='<header><div class="brand"><img alt="" src="./s-academy-logo.png" width="54" height="54"><div><span>에스학원 · 반포관</span><h1>'+title+'</h1></div></div>'+
     '<div class="meta"><b>상담일</b><span data-out="date"></span><b>상담자</b><span data-out="counselor"></span></div></header>'+
     section(1,'학생 정보',cell('name')+cell('school')+cell('grade')+cell('guardian')+cell('studentPhone')+cell('otherPhone')+cell('status')+cell('address',4),
       enrolled()?'':'<span class="option register"><span class="box" data-register></span>등록</span>')+
@@ -314,7 +314,7 @@ function mount(){
     sheet();
     fit();
   });
-  paper.src='./consultation-sheet.html?v=20270102-1';
+  paper.src='./consultation-sheet.html?v=20270102-logo1';
   $('.cc-page').append(paper);
   observer=new ResizeObserver(fit);
   observer.observe($('.cc-paper'));
