@@ -17785,7 +17785,15 @@
         <p class="workspace-nav-label">데스크 업무</p>
           <section class="desk-subtabs">
             <button class="desk-subtab active" type="button" data-desk-tab="dailyJournal"><i data-lucide="notebook-pen" aria-hidden="true"></i><span>일일 업무일지</span></button>
-            <button class="desk-subtab" type="button" data-desk-tab="sCalendar"><i data-lucide="calendar-check-2" aria-hidden="true"></i><span>에스 캘린더</span></button>
+            <div id="deskFavorites" class="hidden">
+              <button class="desk-subtab" type="button" id="deskFavoritesToggle" aria-expanded="false" aria-controls="deskFavoritesList">
+                <i data-lucide="star" aria-hidden="true"></i><span>업무 즐겨찾기</span><i data-lucide="chevron-down" aria-hidden="true"></i>
+              </button>
+              <div id="deskFavoritesList" role="group" aria-label="업무 즐겨찾기" hidden>
+                <button class="desk-subtab" type="button" data-desk-tab="sCalendar"><i data-lucide="calendar-check-2" aria-hidden="true"></i><span>에스 캘린더</span></button>
+                <button class="desk-subtab" type="button" data-desk-tab="consultationCard"><i data-lucide="printer" aria-hidden="true"></i><span>상담카드 출력</span></button>
+              </div>
+            </div>
             <button class="desk-subtab" type="button" data-desk-tab="routines"><i data-lucide="list-checks" aria-hidden="true"></i><span>루틴 업무 분배</span></button>
             <button class="desk-subtab" type="button" data-desk-tab="responseCenter"><i data-lucide="headphones" aria-hidden="true"></i><span>응대 센터</span></button>
             <button class="desk-subtab" type="button" data-desk-tab="monthlySchedule"><i data-lucide="calendar-days" aria-hidden="true"></i><span>월별 근무표</span></button>
@@ -19536,6 +19544,7 @@
           </section>
 
           <section class="desk-panel hidden sc" data-desk-panel="sCalendar" aria-label="에스 캘린더"></section>
+          <section class="desk-panel hidden cc" data-desk-panel="consultationCard" aria-label="상담카드 출력"></section>
           <section class="desk-panel hidden" data-desk-panel="routines"></section>
           <section class="desk-panel hidden" data-desk-panel="responseCenter">
             <div class="desk-response-shell">
@@ -22501,7 +22510,7 @@
         }
       };
       var config = configMap[state.activeModule] || configMap.expense;
-      var pageNames = { sCalendar:"에스 캘린더", routines:"루틴 업무 분배", dailyJournal: "일일 업무일지", responseCenter: "응대 센터", monthlySchedule: "월별 근무표", supplies: "물품 관리", recruiting: "인사 관리", messageTemplates: "메시지 템플릿" };
+      var pageNames = { consultationCard:"상담카드 출력", sCalendar:"에스 캘린더", routines:"루틴 업무 분배", dailyJournal: "일일 업무일지", responseCenter: "응대 센터", monthlySchedule: "월별 근무표", supplies: "물품 관리", recruiting: "인사 관리", messageTemplates: "메시지 템플릿" };
       var currentPage = document.getElementById("workspaceCurrentPage");
       if (currentPage) currentPage.textContent = state.activeModule === "expense" ? (pageNames[state.desk.activeTab] || config.title) : config.title;
       Array.prototype.forEach.call(deskTabEls, function(btn) {
@@ -28471,6 +28480,7 @@
       if (state.desk.activeTab === "supplies") renderDeskSupplies_();
       if (state.desk.activeTab === "dailyJournal") renderDeskDailyJournal_();
       if (state.desk.activeTab === "recruiting") renderDeskRecruiting_();
+      window.DeskConsultation?.sync(state.activeModule === "expense" && state.desk.activeTab === "consultationCard");
       window.DeskSCalendar?.sync({
         active: state.activeModule === "expense" && state.desk.activeTab === "sCalendar" && state.cloudApiReady,
         user: state.cloudIdentity, base: DESK_CLOUD_API_BASE,
@@ -31565,7 +31575,11 @@
       var calendarTab = document.querySelector('[data-desk-tab="sCalendar"]');
       var canUseCalendar = ["ADMIN", "STAFF", "DESK"].indexOf(identity.role) !== -1;
       if (calendarTab) calendarTab.classList.toggle("hidden", !canUseCalendar);
-      if (state.desk.activeTab === "sCalendar" && !canUseCalendar) state.desk.activeTab = "dailyJournal";
+      document.getElementById("deskFavorites").classList.toggle("hidden", !canUseCalendar);
+      if (!canUseCalendar && ["sCalendar","consultationCard"].includes(state.desk.activeTab)) {
+        window.DeskConsultation?.reset();
+        state.desk.activeTab = "dailyJournal";
+      }
       var roleLabel = isDeskAdminAccount_() ? "관리자" : "실무자";
       if (deskGlobalUserNameEl) {
         var displayName = position ? (name + " · " + position) : name;
@@ -31606,6 +31620,7 @@
       if (window.DeskFixedSchedule?.pending() && !confirm("저장하지 않은 고정 스케줄이 있습니다. 로그아웃할까요?")) return;
       window.TuitionAssignees?.reset();
       window.DeskSCalendar?.reset();
+      window.DeskConsultation?.reset();
       if (deskStaffStatusUnsubscribe_) deskStaffStatusUnsubscribe_();
       deskStaffStatusUnsubscribe_ = null;
       deskStaffStatusByName_ = {};
@@ -34614,7 +34629,7 @@
 
     function renderDeskLiveFeed_() {
       if (!deskLiveFeedEl) return;
-      var show = state.activeModule === "expense" && state.desk.activeTab !== "sCalendar";
+      var show = state.activeModule === "expense" && !["sCalendar","consultationCard"].includes(state.desk.activeTab);
       deskLiveFeedEl.classList.toggle("active", show);
       deskLiveFeedEl.classList.toggle("collapsed", show && !!state.desk.daily.liveFeedCollapsed);
       if (mainShellEl) mainShellEl.classList.toggle("expense-live-mode", show);
@@ -37479,6 +37494,18 @@
     }
 
     function bindEvents() {
+      var favoritesToggle = document.getElementById("deskFavoritesToggle");
+      var favoritesList = document.getElementById("deskFavoritesList");
+      favoritesToggle.addEventListener("click", function() {
+        favoritesList.hidden = !favoritesList.hidden;
+        favoritesToggle.setAttribute("aria-expanded", String(!favoritesList.hidden));
+      });
+      favoritesList.addEventListener("keydown", function(event) {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        favoritesToggle.click();
+        favoritesToggle.focus();
+      });
       var menuToggle = document.getElementById("workspaceMenuToggle");
       var workspaceMenu = document.getElementById("workspaceMenu");
       function setMenuExpanded(expanded) {
@@ -44680,6 +44707,7 @@ window.SeduHubAdapter={
               state.cloudIdentity = null;
               state.cloudApiReady = false;
               window.DeskSCalendar?.reset();
+              window.DeskConsultation?.reset();
               if (wasSignedIn) {
                 state.portalAccessKey = "";
                 resetDeskOperatorViews_();
@@ -44708,6 +44736,7 @@ window.SeduHubAdapter={
               state.cloudIdentity = null;
               state.cloudApiReady = false;
               window.DeskSCalendar?.reset();
+              window.DeskConsultation?.reset();
               window.DeskMemoDrafts?.resetView();
               entryErrorTextEl.textContent = err.message || "근무자 권한을 확인하지 못했습니다.";
             });
@@ -44770,6 +44799,7 @@ window.SeduHubAdapter={
       document.querySelectorAll("dialog[open]").forEach(el => el.close());
       document.querySelectorAll(".modal-overlay").forEach(el => el.style.display = "none");
       window.DeskSCalendar?.reset();
+      window.DeskConsultation?.reset();
       window.DeskFixedSchedule?.reset?.();
       window.DeskMemoDrafts?.resetView();
       deskJournalMemoListEl.replaceChildren();
@@ -48000,6 +48030,8 @@ DeskMiniOffice.init({
 <link rel="stylesheet" href="./joint-payment.css?v=20261223-auto">
 <link rel="stylesheet" href="./tuition-assignees.css?v=20261229-visibility">
 <link rel="stylesheet" href="./schedule-insights.css?v=20261230-roster1">
+<link rel="stylesheet" href="./consultation-card.css?v=20270102-1">
+<script src="./consultation-card.js?v=20270102-1"></script>
 <script src="./desk-studio.js?v=20261220-1"></script>
 </body>
 </html>
